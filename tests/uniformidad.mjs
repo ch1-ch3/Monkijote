@@ -4,7 +4,7 @@ import { Engine, N, KEYS } from '../js/engine.js';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
-const CRIT_32 = 53.486; // χ² 1 % con 32 g.l.
+const CRIT_32 = 62.487; // χ² 0,1 % con 32 g.l. (con 1 % fallaba por azar ~1 de cada 20 corridas)
 
 // 1) RNG: randInt(33) y un módulo "feo" (3) sin sesgo
 {
@@ -15,7 +15,7 @@ const CRIT_32 = 53.486; // χ² 1 % con 32 g.l.
   ok(maxd <= 0.05 && chi < CRIT_32, `RNG randInt(33) x1M: desvío máx ${(maxd*100).toFixed(2)} %, χ²=${chi.toFixed(2)} (crit ${CRIT_32})`);
   const c3 = [0, 0, 0]; for (let i = 0; i < 300000; i++) c3[randInt(3)]++;
   const chi3 = c3.reduce((s, x) => s + (x - 100000) ** 2 / 100000, 0);
-  ok(chi3 < 9.21, `RNG randInt(3) x300k: χ²=${chi3.toFixed(2)} (crit 9,21 con 2 g.l.)`);
+  ok(chi3 < 13.816, `RNG randInt(3) x300k: χ²=${chi3.toFixed(2)} (crit 13,82 con 2 g.l., 0,1 %)`);
 }
 
 // 2) Motor: 100 monos, tiempo virtual, ≥1.000.000 de teclas
@@ -53,7 +53,7 @@ const CRIT_32 = 53.486; // χ² 1 % con 32 g.l.
     if (w[k] === 0) { ceros += o; continue; }
     const ex = nm * w[k] / tot; chi += (o - ex) ** 2 / ex; dfs++;
   }
-  ok(ceros === 0 && chi < 11.34, `Mono con pesos A5 B3 ␣2 E10: ${nm} letras, teclas de peso 0 = ${ceros}, χ²=${chi.toFixed(2)} (crit 11,34 con 3 g.l.)`);
+  ok(ceros === 0 && chi < 16.266, `Mono con pesos A5 B3 ␣2 E10: ${nm} letras, teclas de peso 0 = ${ceros}, χ²=${chi.toFixed(2)} (crit 16,27 con 3 g.l., 0,1 %)`);
   const pe = eng.effective();
   ok(Math.abs(pe[4] - 0.5 * (10/20) - 0.5/N) < 1e-12, 'Distribución efectiva refleja el cambio de pesos (E)');
   let chi2 = 0; const n1 = eng.observedByMonkey.subarray(N, 2 * N);

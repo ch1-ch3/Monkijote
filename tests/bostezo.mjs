@@ -112,6 +112,15 @@ const R = {};
   ok(contagioOcupado === 0, 'Ocupados: con los vecinos comiendo o dormidos, nadie se contagia (150 corridas)');
 }
 
+// 4b) Dos bostezos separados a la vez: La ley los muestra en una sola línea
+{
+  const w = mundo(11); run(w, 1000);
+  w.ev.disparar('bostezo', w.t, { id: 5 }); w.ev.disparar('bostezo', w.t, { id: 94 });
+  run(w, w.t + 200);
+  const lineas = w.ev.resumen(w.t).filter(l => /bosteza/.test(l)), n = w.ev.activos.filter(i => i.name === 'bostezo').reduce((s, i) => s + i.activos.size, 0);
+  ok(lineas.length === 1 && lineas[0] === `${n} monos bostezan y no teclean`, `La ley: dos bostezos a la vez en una línea («${lineas.join(' · ')}»)`);
+}
+
 // 5) Programador: el bostezo entra con el peso del grito y sale con esa frecuencia
 {
   ok(PROGRAMADOR.pesos.bostezo === PROGRAMADOR.pesos.grito, `Programador: peso del bostezo ${PROGRAMADOR.pesos.bostezo} = peso del grito ${PROGRAMADOR.pesos.grito}`);

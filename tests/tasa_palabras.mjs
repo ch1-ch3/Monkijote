@@ -109,11 +109,16 @@ for (const v of VELOCIDADES) {
   console.log(`Máximo de palabras ≥4 en una ventana de 2 s (1×): ${burst}`);
   fila.porLargo = lens.map(L => ({ L, n: byLen[L], cada: secs / byLen[L] })); fila.rafagaMax2s = burst;
 }
-// la tasa de palabras escala con la velocidad: misma probabilidad por letra
-const r1 = resumen.find(x => x.velocidad === 1);
-for (const x of resumen) if (x.velocidad !== 1) {
-  const esperado = r1.cada4 / x.velocidad, rel = Math.abs(x.cada4 - esperado) / esperado;
-  ok(rel < 0.15, `[${x.velocidad}×] ≥4 cada ${x.cada4.toFixed(1)} s ≈ 1× ÷ ${x.velocidad} = ${esperado.toFixed(1)} s (±15 %)`);
+// la tasa de palabras escala con la velocidad: misma probabilidad por letra.
+// Se compara cada velocidad con la probabilidad combinada de todas, usando el ruido de un conteo de Poisson
+// (|z| < 3,5 → falso fallo ≈ 0,2 % por corrida con 4 velocidades). Antes: ±15 % contra 1×, que fallaba por azar.
+{
+  const hits = x => x.porHora4 * HORAS, letras = x => x.letrasPorSeg * HORAS * 3600;
+  const p = resumen.reduce((s, x) => s + hits(x), 0) / resumen.reduce((s, x) => s + letras(x), 0);
+  for (const x of resumen) {
+    const esp = p * letras(x), z = (hits(x) - esp) / Math.sqrt(esp);
+    ok(Math.abs(z) < 3.5, `[${x.velocidad}×] ${hits(x)} palabras ≥4 en ${Math.round(letras(x))} letras; esperado ${esp.toFixed(0)} con la misma probabilidad por letra (z=${z.toFixed(2)}, límite 3,5)`);
+  }
 }
 writeFileSync(new URL('../progreso/F5_tasa.json', import.meta.url), JSON.stringify({ horas: HORAS, resumen }, null, 1));
 console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo OK');

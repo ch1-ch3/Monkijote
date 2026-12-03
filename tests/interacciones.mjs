@@ -10,7 +10,7 @@ import { writeFileSync } from 'node:fs';
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
 const pct = x => (x * 100).toFixed(1) + ' %';
-const CRIT_32 = 53.486; // χ² 1 % con 32 g.l.
+const CRIT_32 = 62.487; // χ² 0,1 % con 32 g.l. (con 1 % fallaba por azar)
 const STEP = 16;        // ms por "cuadro"
 
 // Corre el motor de t0 a t1 y junta los eventos.

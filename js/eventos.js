@@ -612,6 +612,7 @@ export class Eventos {
   resumen(now = this.last) {
     const out = [];
     const orden = [...this.activos].sort((a, b) => GLOBALES.has(b.name) - GLOBALES.has(a.name)); // los globales primero
+    let bostezan = null;
     for (const i of orden) {
       const id = i.ids[0];
       if (i.name === 'dormido') out.push(`${mono(id)} dormido: escribe solo Z`);
@@ -619,12 +620,17 @@ export class Eventos {
       else if (i.name === 'paignton') out.push(now < i.golpe ? `${mono(id)} escribe solo S (x2)` : `${mono(id)}: teclado roto, ritmo 0`);
       else if (i.name === 'gritadera') out.push(i.fase === 'descanso' ? `Gritadera (${i.nivel}): descansan, teclean x0,3` : `Gritadera (${i.nivel}, ${i.fase}): ${i.set.size} monos gritan y no teclean`);
       else if (i.name === 'grito') out.push(`${mono(id)} grita y no teclea`);
-      else if (i.name === 'bostezo') out.push(i.activos.size > 1 ? `${i.activos.size} monos bostezan y no teclean` : `${mono([...i.activos][0] ?? id)} bosteza y no teclea`);
+      else if (i.name === 'bostezo') { // varios bostezos a la vez (de contagios distintos) van en una sola línea
+        if (bostezan) { for (const m of i.activos) bostezan.ids.add(m); continue; }
+        bostezan = { pos: out.length, ids: new Set(i.activos.size ? i.activos : [id]) }; out.push('');
+      }
       else if (i.name === 'tos') out.push(`${mono(id)} tose y no teclea`);
       else if (i.name === 'resbalon') out.push(`${mono(id)} fuera del escritorio`);
       else if (i.name === 'critico') out.push(`${mono(id)} aplaude`);
       else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
     }
+    if (bostezan) { const n = bostezan.ids.size;
+      out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }
     return out;
   }
   // Color para resaltar en la pantalla las letras de los monos en un evento que cambia pesos.

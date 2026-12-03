@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "random-monkeys", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.mjs"], "port": 8138 }
+  ]
+}
