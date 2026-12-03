@@ -41,6 +41,9 @@ const eventos = new Eventos(engine, { slots: scene.slots, now: performance.now()
   addPeel: (x, y, k) => { const p = { x, y, k }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
   removePeel: p => { const i = scene.peels.indexOf(p); if (i >= 0) scene.peels.splice(i, 1); } });
 scene.eventos = eventos;
+// F11: el lugar del mono echado por el Quijote queda con el pelaje del nuevo (se guarda por lugar)
+for (const [id, v] of Object.entries(ui.pelajes || {})) if (scene.slots[id]) scene.slots[id].variant = v;
+eventos.onPelaje = (id, v) => { ui.pelajes = { ...(ui.pelajes || {}), [id]: v }; saveUI(ui); };
 
 // F5 (D20): paneles desplegables, cerrados al inicio (o como se dejaron la última vez)
 const el = (tag, id) => { const e = document.createElement(tag); if (id) e.id = id; return e; };
@@ -54,7 +57,7 @@ const tools = new Herramientas(document.getElementById('tools'), canvas, engine,
   onApply: (tool, id) => { if (tool === 'molestar') eventos.onMolestar(id, performance.now()); law.update();
     cues.push({ t: Math.round(performance.now()), nombre: 'interaccion:' + tool, id }); audio?.onInteraccion(tool, id); } });
 tools.onBossNear = id => eventos.onBossNear(id, performance.now()); // gancho del jefe: despierta a los dormidos
-tools.jefe.eventos = eventos; // F7 (D30): el jefe va solo a despertar a los que llevan 10 s dormidos
+tools.jefe.eventos = eventos; eventos.hayJefe = true; // F7 (D30): el jefe va solo a despertar a los que llevan 10 s dormidos · F11: el Quijote solo sale con jefe
 // F5 (D22): velocidad ½x–3x; se guarda y La ley se actualiza al toque
 const velocidad = new Velocidad(document.getElementById('tools'), engine, { inicial: ui.velocidad,
   onChange: v => { ui.velocidad = v; saveUI(ui); law.update(); } });
@@ -97,7 +100,7 @@ const prueba = modoPrueba(MODO_PRUEBA) ? new PanelPrueba(stage, eventos, {
   fire: (name, opts) => !!eventos.disparar(name, performance.now(), opts),
   info: () => { // una línea: qué está pasando y qué sonó en los últimos 4 s (agrupado)
     const ahora = performance.now();
-    const enCurso = eventos.activos.map(i => i.name === 'gritadera' ? `gritadera ${i.nivel}, ${NOM_FASE[i.fase]} (${i.set.size})` : i.name).join(', ') || 'nada';
+    const enCurso = eventos.activos.map(i => i.name === 'gritadera' ? `gritadera ${i.nivel}, ${NOM_FASE[i.fase]} (${i.set.size})` : i.name === 'quijote' ? `quijote ${i.fase} (${eventos.quijoteLetras(i)}/${i.L})` : i.name).join(', ') || 'nada';
     const n = {}; for (const x of cues) if (ahora - x.t < 4000 && !x.nombre.startsWith('gritadera_')) n[x.nombre] = (n[x.nombre] || 0) + 1;
     const son = Object.entries(n).map(([k, v]) => v > 1 ? k + ' ×' + v : k).join(', ') || '—';
     return audio ? `Ahora: ${enCurso} · Sonó: ${son}` : `Ahora: ${enCurso} · (activá el sonido abajo)`;
@@ -204,7 +207,7 @@ function loop(now) {
   tools.update(now);
   for (const h of detector.poll()) {
     const rare = h.palabra.length >= RARE_LEN;
-    screen.mark(h.inicio, h.inicio + h.palabra.length - 1, rare ? 2 : 1, now);
+    screen.mark(h.inicio, h.fin, rare ? 2 : 1, now); // F11: fin real (si en el medio cayó una letra forzada, la saltea)
     wordsPanel.add(h); hallazgos.add(h, rare, now);
     eventos.onWord(h.palabra, now);
   }

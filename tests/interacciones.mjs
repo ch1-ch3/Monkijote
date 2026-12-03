@@ -58,7 +58,8 @@ const chiUniform = counts => { const n = counts.reduce((a, b) => a + b, 0), e = 
   const after = run(eng, t0 + 30000, t0 + 90000);
   const rAfter = after.length / 60 / eng.totalRate;
   ok(eng.monkeys.every((m, i) => m.rate === base[i] && m.uniform && m.mods.length === 0), 'Banana vencida: todos vuelven a su ritmo base y a pesos uniformes, sin modificadores');
-  ok(Math.abs(rAfter - 1) <= 0.03, `Banana vencida: ritmo medido ×${rAfter.toFixed(3)} del base`);
+  const zAfter = (after.length - 60 * eng.totalRate) / Math.sqrt(60 * eng.totalRate); // ruido de Poisson (antes ±3 %: fallaba por azar)
+  ok(Math.abs(zAfter) < 4, `Banana vencida: ritmo medido ×${rAfter.toFixed(3)} del base (z=${zAfter.toFixed(2)}, límite 4)`);
 }
 
 // 2) Molestar: entropía baja y ≥50 % de la masa cae en la tecla elegida y sus vecinas

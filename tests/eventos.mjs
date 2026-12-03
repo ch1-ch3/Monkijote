@@ -4,7 +4,7 @@ import { banana, molestar, lawNumbers } from '../js/interacciones.js';
 import { Jefe, JEFE_VISITA, ruta, puntoEscritorio } from '../js/herramientas.js';
 import { JEFE } from '../js/interacciones.js';
 import { buildSlots } from '../js/scene.js';
-import { Eventos, PROGRAMADOR, CFG, LISTA, walkerPos } from '../js/eventos.js';
+import { Eventos, PROGRAMADOR, CFG, LISTA, walkerPos, GLOBO_EY } from '../js/eventos.js';
 import { TARGET } from '../js/law.js';
 import { WordDetector } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
@@ -111,7 +111,7 @@ const resumen = {};
     const w = mundo(77); const cues = []; w.ev.cue = (n, id) => cues.push([n, id]); run(w, 1000);
     w.ev.disparar('dormido', w.t, { id: 55 });
     let ey = null, susto = false;
-    run(w, w.t + 25000, { onFrame: t => { if (!ey) ey = w.ev.bubbles.find(b => b.who === 'jefe' && b.text === '¡EY!'); if (w.eng.monkeys[55].mods.some(x => x.type === 'susto' && x.from <= t && t < x.until)) susto = true; } });
+    run(w, w.t + 25000, { onFrame: t => { if (!ey) ey = w.ev.bubbles.find(b => b.who === 'jefe' && b.text === GLOBO_EY); if (w.eng.monkeys[55].mods.some(x => x.type === 'susto' && x.from <= t && t < x.until)) susto = true; } });
     ok(ey && susto && cues.some(c => c[0] === 'ey' && c[1] === 55) && cues.some(c => c[0] === 'despertar'), 'Jefe despertador: globo «¡EY!» del jefe, cue "ey" (carraspeo) y el mono se sobresalta un instante');
   }
 

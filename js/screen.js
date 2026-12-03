@@ -9,6 +9,8 @@ import { drawGlyph, drawText, GW, GH } from './font.js';
 import { KEYS, KEY_INDEX } from './engine.js';
 import { PAL } from './paleta.js';
 const SPACE = KEY_INDEX.get(' ');
+const QUIJOTE_COLOR = '#d59bff'; // F11: el mismo violeta que TINTA_QUIJOTE (eventos.js)
+const CORTE_COLOR = '#ff6b5e';   // F11: cuando lo cortan
 
 // Zonas en píxeles lógicos de la escena (640×360). La grilla de letras depende de la escala real (setScale).
 export const SCR = { x: 33, y: 3, w: 434, h: 89, cols: 0, rows: 0 };
@@ -33,6 +35,7 @@ export class Screen {
     this.shown = ''; this.marks = []; this.markVer = 0; this.frozen = false; this.frozenCount = 0; this.first = 0;
     this.visible = []; // F3: cuánto estuvo a la vista cada destacado (ms), del resaltado a salir por arriba
     this.status = '';  // texto de estado (verde LED) en la fila de la etiqueta; lo pone main.js
+    this.quijote = null; // F11: { autor, k, L, texto, fase } mientras un mono escribe el Quijote (lo pone scene.js)
     this.cv = null; this.setScale(2, 1);
   }
   setScale(D, f) {
@@ -81,7 +84,8 @@ export class Screen {
     let golpe = 0;
     if (!this.frozen) for (let i = n - 1; i >= 0 && n - i <= 64 && eng.available(i) && now - eng.tBuf[i % eng.cap] < GOLPE_MS; i--) golpe++;
     const blink = this.frozen ? 1 : Math.floor(now / CURSOR_MS) & 1 ? 0 : 1;
-    const key = n + '|' + this.markVer + '|' + (hover ? hover.r + ',' + hover.c : '') + '|' + tintVer + '|' + golpe + '|' + blink + '|' + this.status;
+    const q = this.quijote, qKey = q ? q.k + q.fase : '';
+    const key = n + '|' + this.markVer + '|' + (hover ? hover.r + ',' + hover.c : '') + '|' + tintVer + '|' + golpe + '|' + blink + '|' + this.status + '|' + qKey;
     if (key === this.shown) return this.cv;
     this.shown = key;
     const c = this.c; c.clearRect(0, 0, g.w, g.h);
@@ -99,12 +103,12 @@ export class Screen {
     for (const m of this.marks) for (let i = Math.max(m.a, base); i <= m.b && i - base < cells.length; i++) cells[i - base] = Math.max(cells[i - base], m.kind);
     for (let r = 0; r < g.rows; r++) for (let col = 0; col < g.cols; col++) {
       const i = this.indexAt(r, col); if (i < 0) continue;
-      const age = n - 1 - i, mk = cells[r * g.cols + col];
+      const age = n - 1 - i, forz = eng.forcedAt ? eng.forcedAt(i) : false, mk = forz ? 0 : cells[r * g.cols + col]; // F11: una forzada nunca es parte de una palabra
       const k = eng.keyAt(i); if (k === SPACE && !mk) continue; // espacio: nada que dibujar
       const x = ox + col * cw, y = oy + r * ch;
       if (mk) { c.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; c.fillRect(x, y, cw, ch); }
       let color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? PAL.blanco : age < 2 * g.cols ? PAL.texto : PAL.textoViejo;
-      if (tint && tint.size && !mk && age >= golpe) { const tc = tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
+      if (tint && tint.size && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
       if (k !== SPACE) drawGlyph(c, KEYS[k], color, f, x, y);
     }
     // cursor de bloque en la celda de la próxima letra
@@ -116,7 +120,26 @@ export class Screen {
       c.strokeStyle = PAL.banana; c.lineWidth = f;
       c.strokeRect(ox + hover.c * cw - f / 2, oy + hover.r * ch - f / 2, cw + f, ch + f);
     }
+    if (q) this._quijote(c, q, blink);
     return this.cv;
+  }
+  // F11: el Quijote en un recuadro sobre el flujo (que sigue corriendo atenuado detrás), letra por letra.
+  _quijote(c, q, blink) {
+    const g = this.g, f = g.f, cw = GW * f, ch = GH * f, cols = g.cols - 4;
+    const lineas = []; let lin = '';
+    for (const w of q.texto.split(' ')) { const cand = lin ? lin + ' ' + w : w; if (cand.length > cols && lin) { lineas.push(lin); lin = w; } else lin = cand; }
+    lineas.push(lin);
+    const cortado = q.fase !== 'escribe';
+    const cab = cortado
+      ? (q.via === 'companero' && q.fase === 'frenado' ? `EL #${q.avisador + 1} DELATÓ AL #${q.autor + 1} Y FUE A BUSCAR AL JEFE` : q.via === 'companero' ? 'NO ES AL AZAR: EL JEFE SE LO LLEVA' : 'NO ES AL AZAR: EL JEFE LO CORTÓ') + ` · ${q.k}/${q.L}`
+      : `MONO #${q.autor + 1} ESCRIBE EL QUIJOTE · ${q.k}/${q.L} LETRAS SIN ERRORES`;
+    const h = (lineas.length + 1) * ch + 4 * f, top = g.ty + Math.max(0, Math.floor((g.h - g.ty - h) / 2));
+    c.fillStyle = 'rgba(0,0,0,.72)'; c.fillRect(0, g.ty, g.w, g.h - g.ty);          // el flujo sigue, atenuado
+    c.fillStyle = '#140a1f'; c.fillRect(g.tx + cw, top - 2 * f, g.w - 2 * g.tx - 2 * cw, h + 2 * f);
+    c.strokeStyle = cortado ? CORTE_COLOR : QUIJOTE_COLOR; c.lineWidth = f; c.strokeRect(g.tx + cw + f / 2, top - 2 * f + f / 2, g.w - 2 * g.tx - 2 * cw - f, h + f);
+    drawText(c, cab, g.tx + 2 * cw, top, cortado ? CORTE_COLOR : PAL.led, f);
+    lineas.forEach((l, i) => drawText(c, l, g.tx + 2 * cw, top + (i + 1) * ch + 2 * f, QUIJOTE_COLOR, f));
+    if (!cortado && blink) { const last = lineas[lineas.length - 1].length; c.fillStyle = QUIJOTE_COLOR; c.fillRect(g.tx + 2 * cw + last * cw, top + lineas.length * ch + 4 * f, cw, ch - 3 * f); }
   }
 }
 

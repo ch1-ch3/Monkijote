@@ -157,6 +157,10 @@ export class Audio {
       case 'dormido': this._roncar(id, true); break;
       case 'ey': this.tocar('carraspeo', { x: this.scene?.boss?.x ?? this.xMono(id), gain: NIVEL.carraspeo * 1.2, bus: 'voces' }); break; // F7: el jefe lo despierta
       case 'despertar': this._roncar(id, false); this._duck(this.tocar('hoo', { id, gain: NIVEL.hoo, rate: 1.25, bus: 'voces' })); break;
+      // F11 (D37), con sonidos que ya están (D28): el "ahem" del jefe, pasos del mono nuevo y un clic al sentarse
+      case 'ahem': this.tocar('carraspeo', { x: this.scene?.boss?.x ?? this.xMono(id), gain: NIVEL.carraspeo * 1.3, bus: 'voces' }); break;
+      case 'entra': this.tocar('pasos', { x: W / 2, gain: NIVEL.pasos * 0.5, dur: 2.5 }); break;
+      case 'sentarse': this.clic(id, 2); break;
       case 'apagon': this._apagon(true); break;
       case 'luz': this._apagon(false); break;
       case 'paignton': for (let i = 0; i < 5; i++) this.tocar('teclas', { id, offset: this.marcas[i % this.marcas.length] || 0, dur: 0.07, gain: NIVEL.teclas * 1.6, cuando: i * 0.11 }); break;
@@ -214,6 +218,7 @@ export class Audio {
     let n = 0;
     for (const e of evs) {
       const s = this.scene.slots[e.monkeyId];
+      if (e.forced) { this.clic(e.monkeyId, 1.4); continue; } // F11: el del Quijote se oye tecla por tecla
       if (s && s.k === 3 && this.rnd() < 0.3 && n < 3) { this.clic(e.monkeyId); n++; }
     }
   }

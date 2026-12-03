@@ -21,6 +21,8 @@ export class WordDetector {
     }
     this.next = from;   // próxima letra por procesar
     this.run = '';      // últimas letras seguidas (sin espacios ni signos), máx. maxLen
+    this.idx = [];      // F11: índice absoluto de cada letra de la racha (las forzadas se saltean)
+    this.n = 0;         // F11: letras al azar procesadas (posición sin contar las forzadas)
     this.pending = [];  // hallazgos que todavía podrían crecer
   }
 
@@ -28,33 +30,36 @@ export class WordDetector {
   // [{palabra, inicio, autores:[monkeyId...], t}] (inicio = índice absoluto de la primera letra).
   poll() {
     const e = this.engine, out = [];
-    if (e.count - this.next > e.cap) { this.next = e.count - e.cap; this.run = ''; this.pending.length = 0; } // pestaña dormida
+    if (e.count - this.next > e.cap) { this.next = e.count - e.cap; this.run = ''; this.idx.length = 0; this.pending.length = 0; } // pestaña dormida
     for (; this.next < e.count; this.next++) this._letter(this.next, out);
     return out;
   }
 
   _letter(i, out) {
     const e = this.engine, k = e.keyAt(i);
-    if (!IS_LETTER[k]) { this._flush(out); this.run = ''; return; }
-    this.run += KEYS[k];
-    if (this.run.length > this.maxLen) this.run = this.run.slice(1);
+    // F11: las letras forzadas (no al azar) son transparentes: el detector ve el flujo de los monos al azar
+    if (e.forcedAt && e.forcedAt(i)) return;
+    this.n++;
+    if (!IS_LETTER[k]) { this._flush(out); this.run = ''; this.idx.length = 0; return; }
+    this.run += KEYS[k]; this.idx.push(i);
+    if (this.run.length > this.maxLen) { this.run = this.run.slice(1); this.idx.shift(); }
     // sufijo más largo que sea palabra
     for (let len = this.run.length; len >= MIN_LEN; len--) {
       const s = this.sets[len];
       if (!s) continue;
       const w = this.run.slice(this.run.length - len);
       if (s.has(w)) {
-        const inicio = i - len + 1;
+        const inicio = this.idx[this.idx.length - len];
         // la nueva coincidencia absorbe a las pendientes que contiene (CASA → CASAS)
         this.pending = this.pending.filter(p => p.inicio < inicio);
-        this.pending.push({ palabra: w, inicio, fin: i });
+        this.pending.push({ palabra: w, inicio, fin: i, n0: this.n - len + 1 });
         break;
       }
     }
     // un hallazgo es definitivo cuando ya ninguna palabra más larga puede contenerlo
     if (this.pending.length) {
       const keep = [];
-      for (const p of this.pending) (i - p.inicio + 1 > this.maxLen ? out.push(this._build(p)) : keep.push(p));
+      for (const p of this.pending) (this.n - p.n0 + 1 > this.maxLen ? out.push(this._build(p)) : keep.push(p));
       this.pending = keep;
     }
   }
@@ -63,8 +68,8 @@ export class WordDetector {
 
   _build(p) {
     const e = this.engine, autores = [];
-    for (let j = p.inicio; j <= p.fin; j++) autores.push(e.monkeyAt(j));
-    return { palabra: p.palabra, inicio: p.inicio, autores, t: e.get(p.fin)?.t ?? 0 };
+    for (let j = p.inicio; j <= p.fin; j++) if (!(e.forcedAt && e.forcedAt(j))) autores.push(e.monkeyAt(j));
+    return { palabra: p.palabra, inicio: p.inicio, fin: p.fin, autores, t: e.get(p.fin)?.t ?? 0 };
   }
 }
 
@@ -86,6 +91,7 @@ export class PrefixTracker {
     const e = this.engine; let improved = false;
     if (e.count - this.next > e.cap) { this.next = e.count - e.cap; this.state = 0; }
     for (; this.next < e.count; this.next++) {
+      if (e.forcedAt && e.forcedAt(this.next)) continue; // F11: las forzadas no cuentan para el "Mejor"
       const c = KEYS[e.keyAt(this.next)];
       let s = this.state;
       while (s > 0 && this.target[s] !== c) s = this.fail[s - 1];
@@ -94,7 +100,7 @@ export class PrefixTracker {
       this.state = s;
       if (s > this.best) {
         this.best = s; improved = true;
-        this.autores = []; for (let j = this.next - s + 1; j <= this.next; j++) this.autores.push(e.monkeyAt(j));
+        this.autores = []; for (let j = this.next; this.autores.length < s && j >= 0; j--) if (!(e.forcedAt && e.forcedAt(j))) this.autores.unshift(e.monkeyAt(j));
       }
     }
     return improved;

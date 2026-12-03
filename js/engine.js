@@ -28,8 +28,10 @@ export class Engine {
     this.keyBuf = new Uint8Array(capacity);
     this.idBuf = new Uint16Array(capacity);
     this.tBuf = new Float64Array(capacity);
+    this.fBuf = new Uint8Array(capacity); // F11: 1 = letra forzada (no es al azar)
     this.count = 0;                       // letras totales emitidas
-    this.observed = new Float64Array(N);  // frecuencia observada por tecla
+    this.forcedCount = 0;                 // F11: de esas, cuántas fueron forzadas (fuera de la estadística)
+    this.observed = new Float64Array(N);  // frecuencia observada por tecla (solo letras al azar)
     this.monkeys = [];
     this._dirty = true;
     this._pEff = new Float64Array(N);
@@ -40,6 +42,7 @@ export class Engine {
         p: new Float64Array(N).fill(1 / N), cum: new Float64Array(N), uniform: true, nextT: 0,
         // F3: estado base (setRate/setWeights) y modificadores con vencimiento que se apilan encima
         baseRate: 0, baseW: null, mods: [], nextB: Infinity,
+        forced: null, // F11: cola de letras forzadas { keys, ts, i } (null = ninguna)
       };
       m.baseRate = m.rate; m.rate = m.baseRate * this.speed;
       m.nextT = now + this._interval(m);
@@ -114,6 +117,35 @@ export class Engine {
   get totalSpeedRate() { return this.totalBaseRate * this.speed; }
   get totalBaseRate() { let s = 0; for (const m of this.monkeys) s += m.baseRate; return s; }
 
+  // ---- F11 (D37): letras forzadas (solo se agrega; D11) ----
+  // Un mono teclea un texto fijo, letra por letra, a `rate` teclas/s de reloj real (no depende de la velocidad),
+  // con intervalos de 1/rate ± jitter. Esas letras entran al flujo (se ven en la pantalla) pero quedan marcadas
+  // como forzadas: no suman a `observed` ni a stats().letters, y el detector y el "Mejor" las saltean.
+  // No cambia el proceso al azar del mono: para que no teclee al azar a la vez, el que llama agrega un modificador ×0.
+  // Devuelve los instantes de cada letra (ms del reloj del motor).
+  forzar(id, texto, { from = this._last, rate = 3, jitter = 0.15 } = {}) {
+    const m = this.monkeys[id];
+    if (!m) throw new RangeError('mono inexistente: ' + id);
+    if (!(rate > 0) || !isFinite(rate)) throw new RangeError('ritmo inválido');
+    const keys = Array.from(texto, c => { const k = KEY_INDEX.get(c); if (k === undefined) throw new RangeError('tecla inexistente: ' + c); return k; });
+    const ts = [], dt = 1000 / rate; let t = from;
+    for (let i = 0; i < keys.length; i++) { t += dt * (1 - jitter + 2 * jitter * this.rng.randFloat()); ts.push(t); }
+    m.forced = { keys, ts, i: 0 };
+    return ts.slice();
+  }
+  // Corta la cola: las letras con instante ≤ t todavía salen (aunque el motor se actualice después); el resto no.
+  // Devuelve cuántas letras de la cola quedan (tecleadas o por salir); 0 si ya no tenía cola.
+  soltar(id, t = this._last) {
+    const m = this.monkeys[id], q = m && m.forced; if (!q) return 0;
+    let n = q.i; while (n < q.ts.length && q.ts[n] <= t) n++;
+    q.keys.length = n; q.ts.length = n;
+    if (q.i >= n) m.forced = null;
+    return n;
+  }
+  // Estado de la cola: { tecleadas, total } o null.
+  forzadas(id) { const q = this.monkeys[id].forced; return q ? { tecleadas: q.i, total: q.keys.length } : null; }
+  forcedAt(i) { return this.fBuf[i % this.cap] === 1; }
+
   // Recalcula ritmo y pesos efectivos del mono en el instante t; borra los vencidos; agenda el próximo borde.
   // Al cambiar el ritmo, vuelve a sortear la próxima tecla desde t (el proceso exponencial no tiene memoria).
   _apply(m, t = this._last) {
@@ -153,6 +185,11 @@ export class Engine {
     this._last = now;
     const ev = [];
     for (const m of this.monkeys) {
+      if (m.forced) { // F11: letras forzadas que ya tocan (no usan el azar)
+        const q = m.forced;
+        while (q.i < q.ts.length && q.ts[q.i] <= now) { ev.push({ t: q.ts[q.i], monkeyId: m.id, key: q.keys[q.i], forced: true }); q.i++; }
+        if (q.i >= q.ts.length) m.forced = null;
+      }
       for (;;) {
         const lim = Math.min(now, m.nextB);
         while (m.nextT <= lim && m.nextT < m.nextB) {
@@ -168,7 +205,9 @@ export class Engine {
     for (const e of ev) {
       const i = this.count % this.cap;
       this.keyBuf[i] = e.key; this.idBuf[i] = e.monkeyId; this.tBuf[i] = e.t;
-      this.count++; this.observed[e.key]++; this.observedByMonkey[e.monkeyId * N + e.key]++;
+      this.count++;
+      if (e.forced) { this.fBuf[i] = 1; this.forcedCount++; } // F11: se ve en el flujo, no entra a la estadística
+      else { this.fBuf[i] = 0; this.observed[e.key]++; this.observedByMonkey[e.monkeyId * N + e.key]++; }
     }
     return ev;
   }
@@ -204,14 +243,15 @@ export class Engine {
   recentRate(now, windowMs = 2000) {
     let c = 0;
     for (let i = this.count - 1; i >= 0 && this.count - i <= this.cap; i--) {
-      if (this.tBuf[i % this.cap] < now - windowMs) break; c++;
+      if (this.tBuf[i % this.cap] < now - windowMs) break;
+      if (!this.fBuf[i % this.cap]) c++; // F11: las forzadas no son ritmo al azar
     }
     return c / (windowMs / 1000);
   }
 
   // Estado real para "La ley".
   stats() {
-    return { N, monkeys: this.monkeys.length, letters: this.count, totalRate: this.totalRate,
+    return { N, monkeys: this.monkeys.length, letters: this.count - this.forcedCount, totalRate: this.totalRate,
       pEff: this.effective(), uniform: this.isUniform() };
   }
 }

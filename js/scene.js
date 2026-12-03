@@ -32,8 +32,8 @@ export function buildSlots() {
 
 const ANIM_MS = 110;
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-const PRI = { comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, bostezo: 4, grito: 4, tos: 3, shh: 3, critico: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe']);
+const PRI = { comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, bollo: 2, molestar: 1 };
+const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 const BUB_COL = { normal: '#1b2230', grito: '#c0262d', zzz: '#3a5bc7', golpe: '#a0430a' };
 export const MAX_PEELS = 40;
@@ -147,6 +147,9 @@ export class Scene {
       case 'susto': return ['gritar', 1];
       case 'bostezo': { const u = (now - from) / (until - from); return ['estirarse', u > 0.3 && u < 0.85 ? 1 : 0]; } // F7: bosteza, se estira, baja             // F7: el "¡EY!" del jefe lo sobresalta
       case 'tos': return Math.floor((now - from) / 180) & 1 ? ['parado', 0] : ['gritar', 1]; // F7b: sacudones de tos
+      // F11: el del Quijote teclea sin parar (más rápido que el resto) mientras le quedan letras; los vecinos, de pie, lo miran
+      case 'quijote': return this.engine.monkeys[id].forced ? ['teclear', Math.floor(now / 80) % 4] : ['parado', 0];
+      case 'mirar': return ['aplaudir', 0];
       case 'critico': return ['aplaudir', now - from < EV.critico.mirarMs ? 0 : Math.floor(now / 160) & 1];
       case 'bollo': return ['gritar', 1];
       case 'molestar': return now - from < MOLESTAR.shoutMs ? ['gritar', Math.floor(now / 120) & 1] : ['enojado', typing ? m.phase : 0];
@@ -221,6 +224,7 @@ export class Scene {
     c.clearRect(0, 0, this.hud.width, this.hud.height);
     if (!this.dark) {
       const tint = ev ? ev.tintas(now) : null, g = this.screen.g;
+      this.screen.quijote = ev && ev.quijotePantalla ? ev.quijotePantalla() : null; // F11: el Quijote, grande en la pantalla
       c.drawImage(this.screen.update(this.hoverCell, now, tint, ev ? ev.ver : 0), g.x0, g.y0);
       if (this.strip) { const s = this.strip; c.drawImage(s.update(now, this.screen.frozen), s.x0, s.y0); }
       const sy = Math.round(11 * D) + Math.max(0, Math.floor((Math.round(10 * D) - GH * f) / 2));
@@ -248,7 +252,7 @@ export class Scene {
   _drawWalker(c, w, p) {
     const s = this.slots[w.id], sz = CELL * p.k;
     if (p.estado === 'caminar') { c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(p.x - 5 * p.k), Math.round(p.y - p.k), 10 * p.k, 2 * p.k); }
-    drawSprite(c, s.variant, p.estado, p.frame, Math.round(p.x - sz / 2), Math.round(p.y - sz), p.k);
+    drawSprite(c, w.variant ?? s.variant, p.estado, p.frame, Math.round(p.x - sz / 2), Math.round(p.y - sz), p.k); // F11: el que se va y el nuevo tienen su pelaje
   }
   // Piedra de Paignton: la saca (último segundo de SSSS), la levanta y la baja sobre el teclado.
   _rock(c, s, mod, now) {

@@ -1,6 +1,7 @@
 // F4: eventos al azar de la sala. Lógica sin DOM (se prueba con Node: tests/eventos.mjs).
 // Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
 // La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
+import { VARIANTS } from './sprites.js';
 
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
@@ -8,6 +9,7 @@ export const PROGRAMADOR = {
   pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5 }, // F7: bostezo con el peso del grito
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
+  quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
   reintento: 5000,                    // si no se puede ahora (otro evento global en curso), reintenta
 };
 
@@ -34,6 +36,19 @@ export const CFG = {
     },
   },
   resbalon: { vel: 30, caidaMs: 1800 },                               // vel: px/s a escala 1
+  // F11 (D37): un mono escribe sin errores el comienzo del Quijote (S15: mayúsculas, sin tildes, las 33 teclas) a ~3
+  // teclas/s (S14). El jefe llega cuando va entre el 40 y el 60 % (corte), lo echa y entra un mono con otro pelaje.
+  quijote: {
+    texto: 'EN UN LUGAR DE LA MANCHA, DE CUYO NOMBRE NO QUIERO ACORDARME, NO HA MUCHO TIEMPO QUE VIVIA UN HIDALGO DE LOS DE LANZA EN ASTILLERO, ADARGA ANTIGUA, ROCIN FLACO Y GALGO CORREDOR.',
+    rate: 3, jitter: 0.15, corte: [0.4, 0.6], vecinos: [2, 4], mirarMs: [700, 2500],
+    pausaMs: 1800,          // el jefe se queda al lado (globo) antes de llevárselo
+    vel: 60,                // px/s a escala 1 al salir (el paso del jefe: JEFE_VISITA.vel)
+    velNuevo: 40,           // el mono nuevo entra caminando
+    esperaNuevoMs: [2500, 4500],
+    // Quién lo corta: el jefe (que llega justo en la letra del corte) o un compañero de los que miran, que lo frena
+    // («¡UH UH AH AH!», sonidos de mono: los monos no hablan) y va corriendo a la puerta a avisarle al jefe. Nunca se va solo: siempre se lo lleva el jefe.
+    pCompanero: 0.5, velAviso: 55, avisoMs: 700, // velAviso: px/s a escala 1 (corre); avisoMs: en la puerta, avisando
+  },
   // F5: el bollo sale tras sinRarasFactor × (espera media entre "raras") sin ninguna. La espera media sale del ritmo
   // real (letrasPorRara ÷ letras/s sin modificadores), así se adapta a la velocidad: ~13 min con 1×, ~4,4 min con 3×.
   // letrasPorRara: medido en tests/tasa_palabras.mjs (12 h × 4 velocidades: 1 palabra de ≥5 cada ~53.000 letras).
@@ -43,6 +58,7 @@ export const CFG = {
 export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
+  quijote: 'Quijote',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -50,9 +66,13 @@ const GLOBALES = new Set(['apagon', 'gritadera']);
 export const TIPOS = {
   dormido: 'dormido (solo Z)', apagon: 'apagón x0', paignton: 'Paignton (solo S) x2', roto: 'teclado roto x0',
   grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', bollo: 'tirando un bollo x0',
+  quijote: 'escribe el Quijote (no es azar: no cuenta) x0', mirar: 'mirando al del Quijote x0',
 };
+// Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
+export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
+export const TINTA_QUIJOTE = '#d59bff'; // F11: color de las letras forzadas en la pantalla
 
-const CELL = 16, AISLE_X = 320;
+const CELL = 16, AISLE_X = 320, ENTRADA = { x: 320, y: 372 }; // ENTRADA: la puerta (abajo, fuera de cuadro), la del jefe
 export const kAt = y => (y < 150 ? 1 : y < 238 ? 2 : 3); // misma perspectiva que el jefe
 const center = s => ({ x: s.x + CELL * s.k / 2, y: s.y + 10 * s.k });
 const pad2 = n => String(n).padStart(2, '0');
@@ -107,7 +127,7 @@ export function walkerPos(w, now) {
   };
   let p, estado = 'caminar', flip = false;
   if (now < w.fallAt) p = along(now - w.t0);
-  else if (now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); estado = 'caido'; }
+  else if (now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); estado = w.aviso ? 'caminar' : 'caido'; } // F11: el que avisa al jefe no se cae
   else { p = along(w.end - now); flip = true; }
   return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: estado === 'caido' ? (Math.floor((now - w.fallAt) / 300) & 1) : Math.floor(now / 140) % 4, flip };
 }
@@ -139,6 +159,8 @@ export class Eventos {
     this.nextT = now + this._u(prog.intervalo);
     this.nextG = now + this._u(prog.gritadera);
     this.nextTos = prog.tos ? now + this._u(prog.tos) : Infinity;
+    this.nextQ = prog.quijote ? now + this._u(prog.quijote) : Infinity; // F11
+    this.onPelaje = () => {}; // F11: gancho para guardar el pelaje nuevo de un lugar (main.js)
     this.lastRare = now;
   }
 
@@ -186,6 +208,7 @@ export class Eventos {
   _end(inst, now) {
     if (inst.done) return;
     inst.done = true; inst.fin = now;
+    if (inst.name === 'quijote') this.engine.soltar(inst.escritor, now); // F11: si se corta de golpe, no sigue tecleando
     this.activos = this.activos.filter(i => i !== inst);
     // F7: los que ya vencen (until ≤ now) se dejan vencer solos en el motor: quitarlos acá los cortaba con el reloj
     // del cuadro anterior y se colaba alguna letra en los últimos ms del efecto.
@@ -230,6 +253,8 @@ export class Eventos {
       else { this.disparar('gritadera', now); this.nextG = now + this._u(this.prog.gritadera); }
     }
     if (now >= this.nextTos) { this.disparar('tos', now); this.nextTos = now + this._u(this.prog.tos); }
+    // F11 (S16): si el jefe está ocupado, hay un apagón o no hay a quién, reintenta en unos segundos
+    if (now >= this.nextQ) this.nextQ = now + (this.disparar('quijote', now) ? this._u(this.prog.quijote) : this.prog.reintento);
   }
   _sortear(now) {
     const opts = Object.entries(this.prog.pesos);
@@ -292,7 +317,7 @@ export class Eventos {
   despertarPorJefe(id, now = this.last) {
     const inst = this.activos.find(i => i.name === 'dormido' && i.ids[0] === id);
     if (!inst) return false;
-    this._bubble(null, 'jefe', '¡EY!', now, now + 1300, 'grito', true);
+    this._bubble(null, 'jefe', GLOBO_EY, now, now + 1300, 'grito', true);
     this.cue('ey', id);
     this._despertar(inst, now, 'visita');
     this.engine.addModifier(id, { type: 'susto', tag: 'susto', rateMul: 0, from: now, duration: this.cfg.dormido.sustoMs, now });
@@ -313,7 +338,7 @@ export class Eventos {
 
   // ---- 2. Corte de luz: ritmo 0 para todos ----
   _apagon(now) {
-    if (this.globalActivo()) return null;
+    if (this.globalActivo() || this.activo('quijote')) return null; // F11: el Quijote sigue tecleando aunque no haya luz: no se cruzan
     const c = this.cfg.apagon, dur = this._u(c.ms), ids = this.slots.map(s => s.id);
     const inst = this._start('apagon', ids, now, dur + c.parpadeoMs, false);
     inst.oscuroHasta = now + dur;
@@ -355,7 +380,7 @@ export class Eventos {
     });
     this._at(fin, inst, t => {
       this._end(inst, t);
-      this._bubble(null, id, 'TECLADO NUEVO', t, t + 1500, 'normal', true);
+      this._bubble(null, id, '¡UH AH!', t, t + 1500, 'normal', true);
       this._log(t, `Le cambiaron el teclado al mono #${id + 1}`, `Teclado nuevo para #${id + 1}`);
       this.cue('teclado', id);
     });
@@ -572,7 +597,7 @@ export class Eventos {
     this.cue('levantarse', id);
     this._at(fallAt, inst, t => {
       this.removePeel(peel);
-      this._bubble(inst, { walker: w }, '¡UPS!', t, t + 1300, 'golpe');
+      this._bubble(inst, { walker: w }, '¡IIIH!', t, t + 1300, 'golpe');
       this._log(t, `${mono(id)} se resbaló con una cáscara de banana`, `#${id + 1} se resbalo: cascara`);
       this.cue('resbalon', id);
     });
@@ -586,7 +611,7 @@ export class Eventos {
     id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
     const c = this.cfg.critico, inst = this._start('critico', [id], now, c.ms);
     this._mod(inst, id, { type: 'critico', rateMul: 0, from: now, until: inst.end });
-    this._bubble(inst, id, '¡BRAVO!', now + c.mirarMs, inst.end);
+    this._bubble(inst, id, '¡UH UH AH AH!', now + c.mirarMs, inst.end);
     this._log(now, palabra ? `${mono(id)} aplaudió «${palabra}»` : `${mono(id)} aplaudió`, palabra ? `#${id + 1} aplaudio ${palabra}` : `#${id + 1} aplaudio`);
     this._at(now + c.mirarMs, inst, () => this.cue('aplauso', id));
     this._at(inst.end, inst, t => this._end(inst, t));
@@ -605,6 +630,154 @@ export class Eventos {
     this._at(t1, inst, () => this.cue('bollo', id));
     this._at(inst.end, inst, t => this._end(inst, t));
     return inst;
+  }
+
+  // ---- 10. Quijote (F11, D37) ----
+  // Un mono libre (filas de adelante) teclea el comienzo del Quijote, exacto, a ~3 teclas/s: letras forzadas del motor
+  // (no al azar: fuera de la estadística). 2–4 vecinos se dan vuelta a mirar y no teclean. El jefe sale con anticipación
+  // (herramientas.js: Jefe) para llegar justo en la letra del corte (40–60 % del texto): globo «¡UH UH! ¡AH AH!», carraspeo,
+  // se lo lleva a la salida y al rato entra un mono con otro pelaje que se sienta en el mismo lugar.
+  // opts: id (quién escribe), corte (cuántas letras alcanza a escribir). No sale con el jefe en escena ni en un apagón.
+  _quijote(now, { id, corte, via } = {}) {
+    if (!this.hayJefe || this.activo('quijote') || this.activo('apagon') || this.getBoss()) return null; // sin jefe no hay quién lo eche
+    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
+    const c = this.cfg.quijote, L = c.texto.length, a = Math.ceil(c.corte[0] * L), b = Math.floor(c.corte[1] * L);
+    const kc = corte != null ? Math.max(1, Math.min(L - 1, Math.round(corte))) : a + Math.floor(this.rnd() * (b - a + 1));
+    const inst = this._start('quijote', [id], now, Infinity);
+    Object.assign(inst, { escritor: id, kc, L, fase: 'escribe', mirones: new Map(), variante0: this.slots[id].variant });
+    inst.tagQ = this._mod(inst, id, { type: 'quijote', rateMul: 0, from: now, until: Infinity }).tag;
+    inst.ts = this.engine.forzar(id, c.texto.slice(0, kc), { from: now, rate: c.rate, jitter: c.jitter });
+    inst.tCorte = inst.ts[kc - 1];
+    // los vecinos más cercanos que estén libres se dan vuelta a mirar (cada uno cuando se da cuenta)
+    const nv = c.vecinos[0] + Math.floor(this.rnd() * (c.vecinos[1] - c.vecinos[0] + 1));
+    for (const v of this.vec[id]) {
+      if (inst.mirones.size >= nv) break;
+      if (this.ocupado(v, now)) continue;
+      const t = now + this._u(c.mirarMs);
+      inst.ids.push(v); this.taken.add(v);
+      inst.mirones.set(v, this._mod(inst, v, { type: 'mirar', rateMul: 0, from: t, until: Infinity, now }).tag);
+      this._bubble(inst, v, this._pick(['¡UH?', '¡OOH!', '¿UH UH?']), t, t + 1200);
+    }
+    // quién lo corta: el jefe, o un compañero que lo frena y va a avisarle (si hay alguno mirando)
+    inst.via = inst.mirones.size && (via === 'companero' || (via == null && this.rnd() < c.pCompanero)) ? 'companero' : 'jefe';
+    this._log(now, `${mono(id)} escribe sin errores el comienzo del Quijote`, `#${id + 1} escribe el Quijote`);
+    this.cue('quijote', id);
+    if (inst.via === 'companero') this._at(inst.tCorte, inst, t => this._frenarQuijote(inst, t));
+    return inst;
+  }
+  // Para el jefe: a quién tiene que ir a cortar y para cuándo ({ id, tCorte }), o null.
+  // aviso: true si lo frena un compañero (el jefe sale recién cuando le avisan: avisadoEn).
+  quijotePendiente() {
+    const i = this.activo('quijote');
+    return i && (i.fase === 'escribe' || i.fase === 'frenado') ? { id: i.escritor, tCorte: i.tCorte, aviso: i.via === 'companero', avisadoEn: i.avisadoEn ?? null } : null;
+  }
+  // Para la pantalla grande: lo que lleva escrito del Quijote, mientras el mono sigue en la sala (o null).
+  quijotePantalla() {
+    const i = this.activo('quijote');
+    if (!i || !['escribe', 'frenado', 'pillado', 'sale'].includes(i.fase)) return null;
+    const k = this.quijoteLetras(i);
+    return { autor: i.escritor, k, L: i.L, texto: this.cfg.quijote.texto.slice(0, k), fase: i.fase, via: i.via, avisador: i.avisador ?? null };
+  }
+  quijoteActivo(id) { const i = this.activo('quijote'); return !!i && i.escritor === id && (i.fase === 'escribe' || i.fase === 'frenado'); }
+  // Letras del Quijote que lleva escritas (en vivo).
+  quijoteLetras(inst) {
+    if (inst.cortado != null) return inst.cortado;
+    let k = 0; while (k < inst.ts.length && inst.ts[k] <= this.last) k++;
+    return Math.min(k, this.engine.forzadas(inst.escritor)?.tecleadas ?? k);
+  }
+  // El jefe llegó al escritorio: corta la cola en este instante, globo y carraspeo ("ahem").
+  jefeLlegaQuijote(id, now = this.last) {
+    const inst = this.activo('quijote');
+    if (!inst || inst.escritor !== id || (inst.fase !== 'escribe' && inst.fase !== 'frenado')) return false;
+    if (inst.fase === 'escribe') this._cortarQuijote(inst, now); else inst.fase = 'pillado'; // si lo frenó un compañero, ya está cortado
+    this._bubble(inst, 'jefe', GLOBO_JEFE_QUIJOTE, now, now + this.cfg.quijote.pausaMs + 600, 'grito', true);
+    this.cue('ahem', id);
+    this._log(now, inst.via === 'companero' ? `El jefe llegó al ${mono(id)} (lo frenaron en la letra ${inst.cortado} de ${inst.L}) (no es al azar)`
+      : `El jefe cortó al ${mono(id)} en la letra ${inst.cortado} de ${inst.L} (no es al azar)`, 'El jefe lo corta: no es azar');
+    return true;
+  }
+  _cortarQuijote(inst, now) {
+    const id = inst.escritor;
+    inst.fase = 'pillado'; inst.tLlega = now;
+    this.engine.soltar(id, now);
+    let k = 0; while (k < inst.ts.length && inst.ts[k] <= now) k++;
+    inst.cortado = k; // letras que alcanzó a escribir (las de instante ≤ now salen igual)
+    this.engine.removeModifiers(id, { tag: inst.tagQ });
+    inst.tagS = this._mod(inst, id, { type: 'susto', rateMul: 0, from: now, until: Infinity }).tag;
+  }
+  // El jefe arranca hacia la salida con el mono (r: su ruta { pts, cum, t0 }); el mono va detrás, al mismo paso.
+  quijoteSeVa(id, r, now = this.last) {
+    const inst = this.activo('quijote');
+    if (!inst || inst.escritor !== id || inst.fase !== 'pillado') return false;
+    inst.fase = 'sale';
+    this.engine.removeModifiers(id, { tag: inst.tagS });
+    this._mod(inst, id, { type: 'caminar', rateMul: 0, from: now, until: Infinity });
+    // los que miraban vuelven a teclear
+    for (const [v, tag] of inst.mirones) { this.engine.removeModifiers(v, { tag }); this.taken.delete(v); }
+    inst.ids = inst.ids.filter(x => !inst.mirones.has(x));
+    this.bubbles = this.bubbles.filter(b => !(b.inst === inst && inst.mirones.has(b.who)));
+    const s = this.slots[id], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
+    const pts = [P0, ...r.pts], dt0 = this._tramo(P0, r.pts[0], this.cfg.quijote.vel), cum = [0, dt0];
+    for (let i = 1; i < r.pts.length; i++) cum.push(dt0 + r.cum[i] - r.cum[0]);
+    const w = { inst, id, pts, cum, t0: r.t0 ?? now, fallAt: Infinity, fallEnd: Infinity, end: (r.t0 ?? now) + cum[cum.length - 1], variant: s.variant, quijote: 'sale' };
+    this.walkers.push(w);
+    this._log(now, `El jefe echa al ${mono(id)} de la sala (no llegó a terminar el Quijote)`, `El jefe echa a #${id + 1}`);
+    this._at(w.end, inst, t => this._quijoteFuera(inst, w, t));
+    return true;
+  }
+  _tramo(a, b, vel) { return Math.hypot(b.x - a.x, b.y - a.y) / (vel * kAt((a.y + b.y) / 2)) * 1000; }
+  _ruta(pts, t0, vel) { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + this._tramo(pts[i - 1], pts[i], vel)); return { pts, cum, t0 }; }
+  // Un compañero (el que mira más cerca) lo delata en la letra del corte con sonidos de mono. Después corre a la puerta
+  // «¡JEFE!», le avisa y vuelve a su lugar; el jefe sale de la puerta recién entonces (herramientas.js: _quijoteYa).
+  _frenarQuijote(inst, t) {
+    if (inst.fase !== 'escribe') return;
+    const id = inst.escritor, c = this.cfg.quijote;
+    this._cortarQuijote(inst, t); inst.fase = 'frenado';
+    const [v, tag] = [...inst.mirones][0];
+    inst.mirones.delete(v); inst.avisador = v;
+    this.engine.removeModifiers(v, { tag });
+    this.bubbles = this.bubbles.filter(b => !(b.inst === inst && b.who === v));
+    this._bubble(inst, v, '¡UH UH AH AH!', t, t + 900, 'grito');
+    this.cue('uhuh', v); // delata al mono: sonidos de mono
+    this._log(t, `${mono(v)} delató al ${mono(id)} en la letra ${inst.cortado} de ${inst.L} y fue a avisarle al jefe`, `#${v + 1} frena a #${id + 1}`);
+    const s = this.slots[v], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
+    const t0 = t + 900, r = this._ruta([P0, { x: AISLE_X, y: P0.y }, { ...ENTRADA }], t0, c.velAviso), ida = r.cum[r.cum.length - 1];
+    const w = { inst, id: v, pts: r.pts, cum: r.cum, t0, fallAt: t0 + ida, fallEnd: t0 + ida + c.avisoMs, end: t0 + 2 * ida + c.avisoMs, aviso: true };
+    this._mod(inst, v, { type: 'caminar', rateMul: 0, from: t, until: Infinity });
+    this.walkers.push(w);
+    this._at(t0, inst, tt => { this._bubble(inst, { walker: w }, '¡UH UH! ¡AH AH!', tt, tt + 2200, 'grito'); this.cue('levantarse', v); });
+    this._at(t0 + 1200, inst, () => this.cue('uhuh', v)); // sigue llamando mientras corre
+    this._at(t0 + ida, inst, () => this.cue('uhuh', v));  // en la puerta, al jefe
+    this._at(w.fallAt, inst, tt => { inst.avisadoEn = tt; this._log(tt, `${mono(v)} le avisó al jefe`, `#${v + 1} avisa al jefe`); });
+    this._at(w.end, inst, tt => { // vuelve a sentarse y teclea al azar otra vez
+      this.walkers = this.walkers.filter(x => x !== w);
+      this.engine.removeModifiers(v, { type: 'caminar' }); this.taken.delete(v); inst.ids = inst.ids.filter(x => x !== v);
+    });
+  }
+  _quijoteFuera(inst, w, t) {
+    this.walkers = this.walkers.filter(x => x !== w);
+    inst.fase = 'espera';
+    this._at(t + this._u(this.cfg.quijote.esperaNuevoMs), inst, tt => this._quijoteEntra(inst, tt));
+  }
+  // Entra un mono con otro pelaje desde la salida y camina hasta el escritorio vacío.
+  _quijoteEntra(inst, t) {
+    const id = inst.escritor, s = this.slots[id], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
+    let nv = Math.floor(this.rnd() * (VARIANTS - 1)); if (nv >= inst.variante0) nv++;
+    inst.fase = 'entra'; inst.variante = nv;
+    const r = this._ruta([{ ...ENTRADA }, { x: AISLE_X, y: P0.y }, P0], t, this.cfg.quijote.velNuevo);
+    const w = { inst, id, pts: r.pts, cum: r.cum, t0: t, fallAt: Infinity, fallEnd: Infinity, end: t + r.cum[r.cum.length - 1], variant: nv, quijote: 'entra' };
+    this.walkers.push(w);
+    this.cue('entra', id);
+    this._at(w.end, inst, tt => this._quijoteSienta(inst, tt));
+  }
+  _quijoteSienta(inst, t) {
+    const id = inst.escritor;
+    this.slots[id].variant = inst.variante; // el lugar queda con el pelaje nuevo
+    this._end(inst, t);
+    this._bubble(null, id, '¡UH AH!', t, t + 1300, 'normal', true);
+    this._log(t, `Entró un mono nuevo y se sentó en el lugar #${id + 1}: teclea al azar, como todos`, `Mono nuevo en el lugar #${id + 1}`);
+    this.cue('sentarse', id);
+    this.onPelaje(id, inst.variante);
   }
 
   // ---- para La ley y la escena ----
@@ -628,14 +801,26 @@ export class Eventos {
       else if (i.name === 'resbalon') out.push(`${mono(id)} fuera del escritorio`);
       else if (i.name === 'critico') out.push(`${mono(id)} aplaude`);
       else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
+      else if (i.name === 'quijote') out.push(this._resumenQuijote(i));
     }
     if (bostezan) { const n = bostezan.ids.size;
       out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }
     return out;
   }
+  // F11: P(azar) = 1/33^k en vivo (k = letras seguidas del texto; 33 = teclas del motor).
+  _resumenQuijote(i) {
+    const k = this.quijoteLetras(i), N = this.engine.N || 33, lg = Math.round(k * Math.log10(N));
+    const p = `P(azar) = 1/${N}^${k}` + (k > 1 ? ` ≈ 10^-${lg}` : '');
+    if (i.fase === 'escribe') return `${mono(i.escritor)} escribe el Quijote: ${k} letras seguidas, ${p} (no cuentan: no es azar)`;
+    if (i.fase === 'frenado') return `${mono(i.avisador)} delató al ${mono(i.escritor)} en la letra ${k} y fue a buscar al jefe: ${p}`;
+    if (i.fase === 'pillado') return `El jefe cortó al ${mono(i.escritor)} en la letra ${k} de ${i.L}: ${p}`;
+    if (i.fase === 'sale') return `El jefe se lleva al ${mono(i.escritor)}: el Quijote quedó en ${k} de ${i.L} letras`;
+    return `Lugar #${i.escritor + 1} vacío: llega un mono nuevo`;
+  }
   // Color para resaltar en la pantalla las letras de los monos en un evento que cambia pesos.
+  // F11: la clave 'forzadas' colorea las letras que no son al azar (las del Quijote), aunque el evento ya haya terminado.
   tintas(now = this.last) {
-    const t = new Map();
+    const t = new Map([['forzadas', TINTA_QUIJOTE]]);
     for (const i of this.activos) {
       if (i.name === 'dormido') t.set(i.ids[0], '#7fb4ff');
       else if (i.name === 'paignton') t.set(i.ids[0], '#ffa24d');

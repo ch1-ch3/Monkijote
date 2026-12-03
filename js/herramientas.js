@@ -62,6 +62,8 @@ export class Jefe {
     this.patrulla = null;   // { hecho: ms de recorrida ya hechos, desde: instante en que la retomó } mientras recorre
     this.visita = null;     // { id, fase: 'ida' | 'pausa' | 'vuelta', r: ruta, hasta }
     this.pos = null; this.visitas = [];
+    this.quijotes = []; // F11: { id, sale, llega } de cada vez que fue a cortar al del Quijote
+  if (eventos) eventos.hayJefe = true; // el Quijote solo sale si hay jefe: siempre lo echa él
   }
   get active() { return this.scene.boss !== null; }
   get visitando() { return this.visita ? this.visita.id : null; }
@@ -80,12 +82,51 @@ export class Jefe {
     for (const d of this.eventos.dormidosPendientes(now, JEFE_VISITA.esperaMs)) if (d.id !== this.visita?.id) return d.id;
     return null;
   }
-  _irA(id, desde, now) {
+  _pts(id, desde) {
     const sl = this.scene.slots[id], dst = puntoEscritorio(sl), pts = [desde];
     if (Math.abs(desde.x - PASILLO) > 0.5) pts.push({ x: PASILLO, y: desde.y });
     pts.push({ x: PASILLO, y: dst.y }, dst);
-    this.visita = { id, fase: 'ida', r: ruta(pts, now), desde: now };
+    return pts;
+  }
+  _irA(id, desde, now, kind = 'dormido') {
+    this.visita = { id, fase: 'ida', r: ruta(this._pts(id, desde), now), desde: now, kind };
+    if (kind === 'quijote') { this.quijotes.push({ id, sale: now }); this.log.push({ t: now, ev: 'quijote', id }); return; }
     this.visitas.push({ id, sale: now }); this.log.push({ t: now, ev: 'visita', id });
+  }
+  // F11 (D37): ¿hay que salir ya a cortar al del Quijote? Sale cuando la caminata desde donde está (o desde la entrada)
+  // lo hace llegar justo en la letra del corte. Tiene prioridad sobre los dormidos y la recorrida (las retoma después).
+  _quijoteYa(now) {
+    const q = this.eventos?.quijotePendiente?.();
+    if (!q || this.visita?.kind === 'quijote') return null;
+    const desde = this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada };
+    if (q.aviso) return q.avisadoEn != null && now >= q.avisadoEn ? { ...q, desde } : null; // lo frenó un compañero: sale cuando le avisan
+    return now + ruta(this._pts(q.id, desde), 0).fin >= q.tCorte ? { ...q, desde } : null;
+  }
+  _moverQuijote(v, now) {
+    if (v.fase === 'ida') {
+      if (!this.eventos.quijoteActivo(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya no está
+      if (now >= v.r.fin) {
+        v.fase = 'pausa'; v.hasta = now + (this.eventos.cfg?.quijote?.pausaMs ?? JEFE_VISITA.pausaMs);
+        this.quijotes[this.quijotes.length - 1].llega = now;
+        this.eventos.jefeLlegaQuijote(v.id, now);
+      }
+      return { ...enRuta(v.r, now), parado: v.fase === 'pausa' };
+    }
+    if (v.fase === 'pausa') {
+      const p = enRuta(v.r, now);
+      if (now < v.hasta) return { ...p, parado: true };
+      // se lo lleva: por el pasillo hasta la salida (la entrada, abajo); el mono camina detrás
+      const r = ruta([p, { x: PASILLO, y: p.y }, { ...JEFE_VISITA.entrada }], now);
+      this.visita = { id: v.id, fase: 'llevar', r, kind: 'quijote' };
+      this.eventos.quijoteSeVa(v.id, r, now);
+      return this._mover(now);
+    }
+    // llevar
+    if (now < v.r.fin) return enRuta(v.r, now);
+    const fin = enRuta(v.r, now);
+    this.visita = null;
+    if (this.patrulla) { this._volver(fin, now); return this._mover(now); } // vuelve a la recorrida desde la puerta
+    return this._mover(now);
   }
   _volver(desde, now) {
     const pts = [desde, { x: PASILLO, y: desde.y }];
@@ -97,7 +138,13 @@ export class Jefe {
   }
   // Posición del jefe en este cuadro (null = fuera de escena).
   _mover(now) {
+    const q = this._quijoteYa(now);
+    if (q) {
+      if (this.patrulla && !this.visita) this.patrulla.hecho += now - this.patrulla.desde; // guarda la recorrida
+      this._irA(q.id, q.desde, now, 'quijote');
+    }
     const v = this.visita;
+    if (v && v.kind === 'quijote') return this._moverQuijote(v, now);
     if (v) {
       if (v.fase === 'ida') {
         if (!this.eventos.dormido(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya lo despertaron
@@ -200,10 +247,10 @@ export class Herramientas {
   update(now) {
     this.jefe.update(now);
     while (this.pendingPeels.length && this.pendingPeels[0].at <= now) this.scene.addPeel(this.pendingPeels.shift().id);
-    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando;
+    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando, quij = this.jefe.visita?.kind === 'quijote';
     const dis = cd > 0 || busy;
     if (this.bJefe.disabled !== dis) this.bJefe.disabled = dis;
-    const txt = busy ? 'El jefe está recorriendo...' : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
+    const txt = busy ? 'El jefe está recorriendo...' : quij ? `El jefe va a buscar al #${vis + 1}` : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
     if (this.jefeLabel.textContent !== txt) this.jefeLabel.textContent = txt;
     this.cd.style.width = (cd > 0 ? (1 - cd / JEFE.cooldownMs) * 100 : 0) + '%';
   }
