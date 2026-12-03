@@ -1,0 +1,225 @@
+import { Engine, KEYS } from './engine.js';
+import { Screen, Hallazgos } from './screen.js';
+import { Scene, W, H, escalaTexto } from './scene.js';
+import { LawPanel, TARGET, velTxt } from './law.js';
+import { WordDetector, PrefixTracker } from './words.js';
+import { PALABRAS } from './palabras.js';
+import { WordsPanel, loadState, saveState } from './historial.js';
+import { Debug } from './debug.js';
+import { Herramientas, Velocidad } from './herramientas.js';
+import * as INTER from './interacciones.js';
+import { Eventos, NOMBRES } from './eventos.js';
+import { MAX_PEELS } from './scene.js';
+import { aplicarCSS, PAL } from './paleta.js';
+import { cargarFuente, vga, faltantes } from './font.js';
+import { Paneles, BitacoraPanel, creditos, loadUI, saveUI } from './paneles.js';
+import { Audio, ControlesAudio, loadAudioPrefs, saveAudioPrefs } from './audio.js';
+import { PanelPrueba, modoPrueba } from './prueba.js';
+
+// MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
+const MODO_PRUEBA = true;
+
+// F5: paleta como variables CSS y fuente VGA lista antes de armar el atlas de glifos.
+aplicarCSS();
+const fuenteOk = await cargarFuente().catch(() => false);
+if (!fuenteOk) console.warn('No se pudo cargar la fuente VGA');
+
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('scene');
+const hud = document.getElementById('hud');
+const tip = document.getElementById('tip');
+canvas.width = W; canvas.height = H;
+
+const ui = loadUI();
+const engine = new Engine({ now: performance.now(), speed: ui.velocidad });
+const screen = new Screen(engine);
+const scene = new Scene(canvas, engine, screen);
+const hallazgos = new Hallazgos(); scene.strip = hallazgos;
+const debug = new Debug(document.getElementById('debug'), engine);
+// F4: eventos al azar (las cáscaras son las de la escena: las bananas y el resbalón comparten piso)
+const eventos = new Eventos(engine, { slots: scene.slots, now: performance.now(), getBoss: () => scene.boss, getPeels: () => scene.peels,
+  addPeel: (x, y, k) => { const p = { x, y, k }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
+  removePeel: p => { const i = scene.peels.indexOf(p); if (i >= 0) scene.peels.splice(i, 1); } });
+scene.eventos = eventos;
+
+// F5 (D20): paneles desplegables, cerrados al inicio (o como se dejaron la última vez)
+const el = (tag, id) => { const e = document.createElement(tag); if (id) e.id = id; return e; };
+const lawEl = el('aside', 'law'), wordsEl = el('aside', 'words'), bitEl = el('aside', 'bitacora'), credEl = el('aside', 'creditos');
+const law = new LawPanel(lawEl, engine);
+law.eventos = now => eventos.resumen(now);
+const bitacora = new BitacoraPanel(bitEl, eventos);
+creditos(credEl);
+
+const tools = new Herramientas(document.getElementById('tools'), canvas, engine, scene, {
+  onApply: (tool, id) => { if (tool === 'molestar') eventos.onMolestar(id, performance.now()); law.update();
+    cues.push({ t: Math.round(performance.now()), nombre: 'interaccion:' + tool, id }); audio?.onInteraccion(tool, id); } });
+tools.onBossNear = id => eventos.onBossNear(id, performance.now()); // gancho del jefe: despierta a los dormidos
+tools.jefe.eventos = eventos; // F7 (D30): el jefe va solo a despertar a los que llevan 10 s dormidos
+// F5 (D22): velocidad ½x–3x; se guarda y La ley se actualiza al toque
+const velocidad = new Velocidad(document.getElementById('tools'), engine, { inicial: ui.velocidad,
+  onChange: v => { ui.velocidad = v; saveUI(ui); law.update(); } });
+
+// F6: sonido. El navegador exige un clic: botón "Activar sonido" (o, si ya se activó otra vez, el primer clic o
+// tecla en la página). Silencio (M) y volumen se guardan. Todos los cue quedan registrados (debug) aunque no suene.
+const audioPrefs = loadAudioPrefs();
+let audio = null, activando = null;
+const cues = [];
+eventos.cue = (nombre, id) => { cues.push({ t: Math.round(performance.now()), nombre, id }); if (cues.length > 300) cues.shift(); audio?.cue(nombre, id); };
+const volReal = () => (audioPrefs.mute ? 0 : audioPrefs.vol);
+const controlesAudio = new ControlesAudio(document.getElementById('tools'), { prefs: audioPrefs,
+  onActivar: () => activarSonido(), onMute: () => audio?.setVol(volReal()), onVol: () => audio?.setVol(volReal()) });
+function activarSonido() {
+  if (activando) return activando;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { console.info('Este navegador no tiene Web Audio: la página sigue sin sonido'); return null; }
+  controlesAudio.render(false, true);
+  const ctx = new AC({ latencyHint: 'interactive' });
+  const a = new Audio(ctx, { engine, eventos, scene, vol: volReal() });
+  activando = (async () => {
+    try { await ctx.resume(); await a.cargar(); } catch (e) { console.info('No se pudo cargar el sonido:', e.message); activando = null; controlesAudio.render(false); return null; }
+    audio = a; window.RM.audio = a;
+    audioPrefs.activado = true; saveAudioPrefs(audioPrefs);
+    controlesAudio.render(true);
+    return a;
+  })();
+  return activando;
+}
+if (audioPrefs.activado) { // ya lo había activado: arranca con el primer gesto
+  const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); activarSonido(); };
+  addEventListener('pointerdown', go, true); addEventListener('keydown', go, true);
+}
+const origCallBoss = tools.callBoss.bind(tools);
+tools.callBoss = (now = performance.now()) => { const ok = origCallBoss(now); if (ok) { cues.push({ t: Math.round(now), nombre: 'interaccion:jefe', id: null }); audio?.onInteraccion('jefe', null); } return ok; };
+
+// MODO PRUEBA: un botón por evento (y por nivel de gritadera), pausa de los eventos al azar y estado en vivo.
+const NOM_FASE = { inicio: 'arranca', subida: 'sube', pico: 'PICO', bajada: 'baja', descanso: 'descanso' };
+const prueba = modoPrueba(MODO_PRUEBA) ? new PanelPrueba(stage, eventos, {
+  fire: (name, opts) => !!eventos.disparar(name, performance.now(), opts),
+  info: () => { // una línea: qué está pasando y qué sonó en los últimos 4 s (agrupado)
+    const ahora = performance.now();
+    const enCurso = eventos.activos.map(i => i.name === 'gritadera' ? `gritadera ${i.nivel}, ${NOM_FASE[i.fase]} (${i.set.size})` : i.name).join(', ') || 'nada';
+    const n = {}; for (const x of cues) if (ahora - x.t < 4000 && !x.nombre.startsWith('gritadera_')) n[x.nombre] = (n[x.nombre] || 0) + 1;
+    const son = Object.entries(n).map(([k, v]) => v > 1 ? k + ' ×' + v : k).join(', ') || '—';
+    return audio ? `Ahora: ${enCurso} · Sonó: ${son}` : `Ahora: ${enCurso} · (activá el sonido abajo)`;
+  } }) : null;
+// F6: además de la gritadera al azar, un botón por nivel (gritadera:grupito | media | sala)
+const MENU = { ...NOMBRES, 'gritadera:grupito': 'Gritadera: grupito', 'gritadera:media': 'Gritadera: media sala', 'gritadera:sala': 'Gritadera: sala entera' };
+debug.eventMenu(MENU, name => { const [ev, nivel] = name.split(':'); return !!eventos.disparar(ev, performance.now(), nivel ? { nivel } : {}); }, () => {
+  const now = performance.now(), s = x => Math.max(0, Math.round((x - now) / 1000));
+  return `Próximo evento en ${s(eventos.nextT)} s · gritadera en ${(s(eventos.nextG) / 60).toFixed(1).replace('.', ',')} min · bollo tras ${(eventos.umbralBollo() / 60000).toFixed(1).replace('.', ',')} min sin raras · en curso: ${eventos.activos.map(i => i.name).join(', ') || 'nada'} · sonido: ${audio ? (audioPrefs.mute ? 'silenciado' : 'activo') + ', ' + audio.voces + ' voces (máx. ' + audio.vocesMax + ')' : 'sin activar'} · cues: ${cues.slice(-5).map(c => c.nombre + (c.id != null ? ' #' + (typeof c.id === 'number' ? c.id + 1 : c.id) : '')).join(', ') || '—'}`;
+});
+
+// F2: palabras, historial, récord y absurdo. Umbrales medidos en tests/tasa_palabras.mjs.
+const RARE_LEN = 5; // ≥5 letras: palabra rara (con 1x, 1 cada ~9 min); las de 4 letras (1 cada ~36 s) ya se destacan
+const state = loadState();
+const detector = new WordDetector(engine, PALABRAS);
+const quijote = new PrefixTracker(engine, TARGET, { best: state.quijote.best, autores: state.quijote.autores });
+const wordsPanel = new WordsPanel(wordsEl, state, {
+  onReset: () => { state.quijote = { best: 0, autores: [] }; quijote.best = 0; quijote.autores = []; state.letras = 0; lettersOffset = engine.count; save(); },
+});
+let lettersOffset = 0; // letras de esta visita que ya están sumadas en state.letras
+const totalLetters = () => state.letras + (engine.count - lettersOffset);
+function save() {
+  state.letras = totalLetters(); lettersOffset = engine.count;
+  state.quijote = { best: quijote.best, autores: quijote.autores };
+  saveState(state);
+}
+law.extra = () => ({ letrasTotales: totalLetters(), best: quijote.best, prefix: quijote.prefix, autores: quijote.autores });
+addEventListener('pagehide', save);
+setInterval(save, 10000);
+
+const paneles = new Paneles(document.getElementById('tabs'), document.getElementById('panels'), [
+  { id: 'ley', titulo: 'La ley', el: lawEl },
+  { id: 'palabras', titulo: 'Palabras', el: wordsEl },
+  { id: 'bitacora', titulo: 'Bitácora', el: bitEl },
+  { id: 'creditos', titulo: 'Créditos', el: credEl },
+], ui, { onChange: id => { if (id === 'ley') law.update(); if (id === 'palabras') { wordsPanel.dirty = true; wordsPanel.render(); } if (id === 'bitacora') bitacora.render(); } });
+
+// Escalado: entero desde x2; entre x1 y x2 (notebooks con 1366–1536 px), fraccionario para no quedar diminuto (F4).
+// F5: la capa de texto va en píxeles reales del dispositivo (D = k · devicePixelRatio) con glifos a escala entera f.
+let k = 1;
+function resize() {
+  const ratio = Math.min(innerWidth / W, innerHeight / H), dpr = devicePixelRatio || 1;
+  k = ratio >= 2 ? Math.floor(ratio) : Math.max(1, Math.floor(ratio * 100) / 100);
+  const D = k * dpr, f = escalaTexto(D);
+  const sw = W * k, sh = H * k;
+  // el escenario arranca en un píxel entero del dispositivo: así la capa de texto no se remuestrea (nítida)
+  const left = Math.round((innerWidth - sw) / 2 * dpr) / dpr, top = Math.round((innerHeight - sh) / 2 * dpr) / dpr;
+  Object.assign(stage.style, { width: sw + 'px', height: sh + 'px', left: Math.max(0, left) + 'px', top: Math.max(0, top) + 'px' });
+  stage.style.setProperty('--k', k);
+  stage.style.setProperty('--u', f / dpr + 'px'); // un "píxel de texto": 1/16 del alto de una letra VGA
+  scene.setHud(hud, D);
+  hud.style.width = hud.width / dpr + 'px'; hud.style.height = hud.height / dpr + 'px';
+}
+addEventListener('resize', resize); resize();
+matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', resize);
+
+// Mouse: tooltip con el mono autor de la letra; pausa la pantalla mientras se mira
+let mx = -1, my = -1;
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect(); mx = (e.clientX - r.left) / k; my = (e.clientY - r.top) / k;
+  tipAt(e.clientX - r.left, e.clientY - r.top);
+});
+canvas.addEventListener('mouseleave', () => { mx = my = -1; tipAt(0, 0); });
+function tipAt(sx, sy) {
+  const cell = mx >= 0 && !scene.dark ? screen.cellAtPixel(mx, my) : null;
+  screen.freeze(!!cell);
+  scene.hoverCell = cell;
+  let text = '', mk = -1;
+  if (cell && cell.index >= 0) {
+    mk = engine.monkeyAt(cell.index);
+    const ch = KEYS[engine.keyAt(cell.index)];
+    text = `Mono #${mk + 1} tecleó «${ch === ' ' ? 'espacio' : ch}»`;
+  } else if (mx >= 0) {
+    mk = scene.slotAt(mx, my);
+    if (mk >= 0) {
+      const m = engine.monkeys[mk], r = x => x.toFixed(1).replace('.', ','), ref = m.baseRate * engine.speed;
+      text = `Mono #${mk + 1} · ${r(m.rate)} teclas/s` + (Math.abs(m.rate - ref) > 1e-9 ? ` (sin interacciones ${r(ref)})` : '');
+      if (tools.tool) text = (tools.tool === 'banana' ? 'Clic: darle una banana al ' : 'Clic: molestar al ') + `mono #${mk + 1}`;
+    }
+  }
+  scene.hoverMonkey = mk;
+  tip.hidden = !text; if (text) { tip.textContent = vga(text); tip.classList.toggle('long', text.length > 70); tip.style.left = Math.max(0, Math.min(sx + 14, stage.clientWidth - tip.offsetWidth - 4)) + 'px'; tip.style.top = sy + 16 + 'px'; }
+}
+
+addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') debug.toggle(); });
+canvas.addEventListener('click', e => {
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  if (tools.tool) tools.apply(scene.slotAt(x, y), performance.now());
+});
+
+// Estado en verde LED en la etiqueta de la pantalla: velocidad y ritmo real del motor.
+function status(now) {
+  const r = engine.totalRate;
+  screen.status = `${velTxt(engine.speed)} · ${r.toFixed(0)} letras/s`;
+}
+
+let prev = performance.now(), lawT = 0, wordsT = 0, stT = 0;
+function loop(now) {
+  const dt = now - prev; prev = now;
+  eventos.update(now);
+  const letras = engine.update(now);
+  scene.onEvents(letras);
+  if (audio) { audio.onLetras(letras); audio.paso(now); }
+  tools.update(now);
+  for (const h of detector.poll()) {
+    const rare = h.palabra.length >= RARE_LEN;
+    screen.mark(h.inicio, h.inicio + h.palabra.length - 1, rare ? 2 : 1, now);
+    wordsPanel.add(h); hallazgos.add(h, rare, now);
+    eventos.onWord(h.palabra, now);
+  }
+  if (quijote.poll()) save();
+  if (now - stT > 250) { stT = now; status(now); }
+  if (paneles.abierto === 'palabras' && wordsPanel.dirty && now - wordsT > 250) { wordsT = now; wordsPanel.render(); }
+  if (paneles.abierto === 'bitacora') bitacora.render();
+  scene.render(now);
+  prueba?.update(now);
+  debug.frame(dt, now);
+  if (paneles.abierto === 'ley' && now - lawT > 250) { lawT = now; law.update(now); }
+  requestAnimationFrame(loop);
+}
+law.update(performance.now()); status(performance.now());
+requestAnimationFrame(loop);
+
+window.RM = { engine, scene, screen, law, debug, KEYS, detector, quijote, wordsPanel, state, save, tools, hallazgos, INTER, eventos,
+  paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba };

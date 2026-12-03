@@ -1,0 +1,639 @@
+// F4: eventos al azar de la sala. Lógica sin DOM (se prueba con Node: tests/eventos.mjs).
+// Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
+// La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
+
+// ---- Programador: frecuencias (S8: se ajustan acá) ----
+export const PROGRAMADOR = {
+  intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5 }, // F7: bostezo con el peso del grito
+  gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
+  tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
+  reintento: 5000,                    // si no se puede ahora (otro evento global en curso), reintenta
+};
+
+// ---- Parámetros de cada evento ----
+export const CFG = {
+  // F7 (D30): ya no se despierta solo; lo despierta el jefe (va a los 10 s: JEFE_VISITA en herramientas.js), molestarlo
+  // o que el jefe pase cerca. sustoMs: el mono se sobresalta un instante al "¡EY!".
+  dormido: { rateMul: 1, sustoMs: 600 },                             // mismo ritmo; los pesos van todos a la Z
+  apagon: { ms: [3000, 5000], parpadeoMs: 800, gritones: [2, 5] },   // ritmo 0 para los 100
+  paignton: { sMs: [4000, 6000], rateMul: 2, golpeMs: 900, rotoMs: 20000 },
+  grito: { ms: 1500, shhMs: 1000 },
+  tos: { ms: [1000, 1700] },                                         // F7b: tose y no teclea
+  // F7 (D31): bostezo contagioso. Cada vecino (a ≤ radio cuadros) se contagia con p[0] si el que bosteza es el primero,
+  // p[1] si es un contagiado; arranca retardoMs después. Nunca más de max contagiados (0–4, más peso en los bajos).
+  bostezo: { ms: [3000, 5000], retardoMs: [500, 1500], radio: 1.6, p: [0.13, 0.05], max: 4, globoMs: 1500 },
+  // F6 (D24): gritadera "montaña rusa". Se elige un nivel por peso; la curva de gritones es
+  // inicio (uno solo) → subida (contagio que crece) → pico (todos, sin tope) → bajada → descanso (suspiros, bostezos).
+  gritadera: {
+    tickMs: 200, radio: 2.4, inicioMs: [1000, 1600], descansoMs: [5000, 10000], descansoMul: 0.3, vecinoPeso: 6,
+    niveles: {
+      grupito: { peso: 6, rango: [5, 15], subidaMs: [3000, 5000], picoMs: [1500, 2500], bajadaMs: [3000, 5000] },
+      media: { peso: 3, rango: [40, 60], subidaMs: [6000, 9000], picoMs: [2500, 4000], bajadaMs: [5000, 7000] },
+      sala: { peso: 1, rango: [90, 100], subidaMs: [9000, 12000], picoMs: [3500, 5000], bajadaMs: [6000, 9000] },
+    },
+  },
+  resbalon: { vel: 30, caidaMs: 1800 },                               // vel: px/s a escala 1
+  // F5: el bollo sale tras sinRarasFactor × (espera media entre "raras") sin ninguna. La espera media sale del ritmo
+  // real (letrasPorRara ÷ letras/s sin modificadores), así se adapta a la velocidad: ~13 min con 1×, ~4,4 min con 3×.
+  // letrasPorRara: medido en tests/tasa_palabras.mjs (12 h × 4 velocidades: 1 palabra de ≥5 cada ~53.000 letras).
+  critico: { minLen: 5, mirarMs: 800, ms: 4200, sinPalabraMs: null, letrasPorRara: 53000, sinRarasFactor: 1.5, bolloMinLen: 5, volarMs: 1100 },
+};
+
+export const NOMBRES = {
+  dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
+  gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
+};
+export const LISTA = Object.keys(NOMBRES);
+const GLOBALES = new Set(['apagon', 'gritadera']);
+// Tipos de modificador que crea este módulo (para La ley).
+export const TIPOS = {
+  dormido: 'dormido (solo Z)', apagon: 'apagón x0', paignton: 'Paignton (solo S) x2', roto: 'teclado roto x0',
+  grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', bollo: 'tirando un bollo x0',
+};
+
+const CELL = 16, AISLE_X = 320;
+export const kAt = y => (y < 150 ? 1 : y < 238 ? 2 : 3); // misma perspectiva que el jefe
+const center = s => ({ x: s.x + CELL * s.k / 2, y: s.y + 10 * s.k });
+const pad2 = n => String(n).padStart(2, '0');
+const hhmm = ts => { const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+const mono = id => `Mono #${id + 1}`;
+
+// Texto para la fuente pixel (mayúsculas, sin tildes; la Ñ se conserva).
+export function pixelText(s) {
+  return s.toUpperCase().replace(/Ñ/g, '\u0001').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\u0001/g, 'Ñ').replace(/[«»"]/g, '').replace(/…/g, '...');
+}
+
+// Vecinos para el contagio: centros a ≤ radio cuadros (medido en la escala de cada fila).
+export function vecinos(slots, radio) {
+  return slots.map(a => {
+    const ca = center(a), out = [];
+    for (const b of slots) {
+      if (b === a) continue;
+      const cb = center(b), u = CELL * (a.k + b.k) / 2, d = Math.hypot((ca.x - cb.x) / u, (ca.y - cb.y) / u);
+      if (d <= radio) out.push({ id: b.id, d });
+    }
+    return out.sort((x, y) => x.d - y.d).map(x => x.id);
+  });
+}
+
+// F6: nivel de gritadera al azar según los pesos (grupito el más común, sala entera el más raro).
+export function elegirNivel(rnd, niveles = CFG.gritadera.niveles) {
+  const e = Object.entries(niveles); let tot = 0; for (const [, n] of e) tot += n.peso;
+  let u = rnd() * tot; for (const [k, n] of e) { if (u < n.peso) return k; u -= n.peso; }
+  return e[e.length - 1][0];
+}
+const suave = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+// Cantidad de gritones que pide la curva en el instante t (la misma curva maneja globos, ritmo y sonido).
+export function curvaGritadera(g, t) {
+  if (t < g.tSubida) return 1;
+  if (t < g.tPico) return Math.max(1, Math.round(1 + (g.meta - 1) * suave((t - g.tSubida) / (g.tPico - g.tSubida))));
+  if (t < g.tBajada) return g.meta;
+  if (t < g.tDescanso) return Math.round(g.meta * (1 - suave((t - g.tBajada) / (g.tDescanso - g.tBajada))));
+  return 0;
+}
+
+// Posición de un mono que camina (resbalón): pies en (x, y). Puro, para la escena y las pruebas.
+export function walkerPos(w, now) {
+  const along = t => { // t en ms desde que arrancó el tramo de ida
+    const { pts, cum } = w;
+    if (t <= 0) return { ...pts[0], seg: 0 };
+    for (let i = 1; i < pts.length; i++) if (t <= cum[i]) {
+      const u = (t - cum[i - 1]) / (cum[i] - cum[i - 1]), a = pts[i - 1], b = pts[i];
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, seg: i };
+    }
+    return { ...pts[pts.length - 1], seg: pts.length - 1 };
+  };
+  let p, estado = 'caminar', flip = false;
+  if (now < w.fallAt) p = along(now - w.t0);
+  else if (now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); estado = 'caido'; }
+  else { p = along(w.end - now); flip = true; }
+  return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: estado === 'caido' ? (Math.floor((now - w.fallAt) / 300) & 1) : Math.floor(now / 140) % 4, flip };
+}
+
+// Posición del bollo de papel (parábola del mono a la pantalla).
+export function bolloPos(p, now) {
+  const u = Math.min(1, Math.max(0, (now - p.t0) / (p.t1 - p.t0)));
+  const x = p.from.x + (p.to.x - p.from.x) * u, y = p.from.y + (p.to.y - p.from.y) * u - 70 * 4 * u * (1 - u);
+  return { x, y, k: Math.max(1, Math.round(p.k * (1 - u) + u)), frame: Math.floor(now / 90) & 1, volando: now < p.t1 };
+}
+
+export class Eventos {
+  // slots: ubicación de los monos (buildSlots). Las cáscaras son de la escena si se pasan sus funciones.
+  constructor(engine, { slots, rng = Math.random, now = 0, clock = () => Date.now(), getPeels, addPeel, removePeel,
+    getBoss = () => null, prog = PROGRAMADOR, cfg = CFG, auto = true } = {}) {
+    this.engine = engine; this.slots = slots; this.rnd = rng; this.clock = clock; this.prog = prog; this.cfg = cfg; this.auto = auto;
+    this.peels = [];
+    this.getPeels = getPeels || (() => this.peels);
+    this.addPeel = addPeel || ((x, y, k) => { const p = { x, y, k }; this.peels.push(p); return p; });
+    this.removePeel = removePeel || (p => { const i = this.peels.indexOf(p); if (i >= 0) this.peels.splice(i, 1); });
+    this.getBoss = getBoss;
+    this.vec = vecinos(slots, cfg.gritadera.radio);
+    this.vecB = vecinos(slots, cfg.bostezo.radio); // F7: vecinos cercanos para el contagio del bostezo
+    this.queue = []; this.activos = []; this.taken = new Set(); this.n = 0;
+    this.bubbles = []; this.walkers = []; this.props = []; this.dark = null;
+    this.log = []; this.logVer = 0; this.historial = []; this.ver = 0;
+    this.cue = () => {}; // gancho de sonido (F6: js/audio.js): cue(nombre, monoId)
+    this.last = now;
+    this.nextT = now + this._u(prog.intervalo);
+    this.nextG = now + this._u(prog.gritadera);
+    this.nextTos = prog.tos ? now + this._u(prog.tos) : Infinity;
+    this.lastRare = now;
+  }
+
+  // F5: ms sin palabras "raras" antes del bollo (fijo si cfg.critico.sinPalabraMs tiene valor; si no, según la velocidad).
+  umbralBollo() {
+    const c = this.cfg.critico; if (c.sinPalabraMs) return c.sinPalabraMs;
+    const r = this.engine.totalSpeedRate ?? this.engine.totalBaseRate;
+    return r > 0 ? c.sinRarasFactor * c.letrasPorRara / r * 1000 : Infinity;
+  }
+  _u([a, b]) { return a + this.rnd() * (b - a); }
+  _pick(a) { return a.length ? a[Math.floor(this.rnd() * a.length)] : null; }
+
+  // Un mono está ocupado si participa de un evento o tiene un efecto activo o por venir (banana, molestar…).
+  ocupado(id, now = this.last) {
+    if (this.taken.has(id)) return true;
+    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe') return true;
+    return false;
+  }
+  libres(now = this.last, filtro = null) {
+    const out = [];
+    for (const s of this.slots) if ((!filtro || filtro(s)) && !this.ocupado(s.id, now)) out.push(s.id);
+    return out;
+  }
+  _libre(now, id, filtro) {
+    if (id != null) return this.ocupado(id, now) ? null : id;
+    return this._pick(this.libres(now, filtro)) ?? this._pick(this.libres(now));
+  }
+  globalActivo() { return this.activos.some(i => GLOBALES.has(i.name)); }
+  activo(name) { return this.activos.find(i => i.name === name) || null; }
+
+  // ---- infraestructura ----
+  _start(name, ids, now, dur, take = true) {
+    const inst = { n: ++this.n, name, ids: [...ids], t0: now, end: now + dur, done: false, take, mods: [] };
+    this.activos.push(inst);
+    if (take) for (const id of ids) this.taken.add(id);
+    this.historial.push({ t: now, name });
+    this.ver++;
+    return inst;
+  }
+  _mod(inst, id, opts) {
+    const tag = 'ev' + inst.n + ':' + inst.mods.length;
+    inst.mods.push({ id, tag });
+    return this.engine.addModifier(id, { ...opts, tag, now: opts.now ?? opts.from });
+  }
+  _end(inst, now) {
+    if (inst.done) return;
+    inst.done = true; inst.fin = now;
+    this.activos = this.activos.filter(i => i !== inst);
+    // F7: los que ya vencen (until ≤ now) se dejan vencer solos en el motor: quitarlos acá los cortaba con el reloj
+    // del cuadro anterior y se colaba alguna letra en los últimos ms del efecto.
+    for (const { id, tag } of inst.mods) if (this.engine.monkeys[id].mods.some(x => x.tag === tag && x.until > now)) this.engine.removeModifiers(id, { tag });
+    if (inst.take) for (const id of inst.ids) this.taken.delete(id);
+    this.bubbles = this.bubbles.filter(b => b.inst !== inst || b.keep);
+    this.walkers = this.walkers.filter(w => w.inst !== inst);
+    this.props = this.props.filter(p => p.inst !== inst);
+    this.ver++;
+  }
+  _at(t, inst, fn) { this.queue.push({ t, inst, fn }); this.queue.sort((a, b) => a.t - b.t); }
+  _bubble(inst, who, text, from, until, kind = 'normal', keep = false) {
+    const b = { inst, who, text, from, until, kind, keep }; this.bubbles.push(b); return b;
+  }
+  _log(now, text, short = null) {
+    const ts = this.clock();
+    this.log.push({ ts, t: now, text, short: hhmm(ts) + ' ' + pixelText(short || text) });
+    if (this.log.length > 60) this.log.shift();
+    this.logVer++;
+  }
+
+  // ---- ciclo ----
+  update(now) {
+    this.last = now;
+    while (this.queue.length && this.queue[0].t <= now) { const q = this.queue.shift(); if (!q.inst || !q.inst.done) q.fn(q.t); }
+    for (const inst of [...this.activos]) if (inst.tick && !inst.done) inst.tick(now);
+    if (this.bubbles.length) this.bubbles = this.bubbles.filter(b => b.until > now);
+    if (this.props.length) this.props = this.props.filter(p => p.until > now);
+    if (this.dark && now >= this.dark.flickerUntil) this.dark = null;
+    if (!this.auto) return;
+    const umbral = this.umbralBollo();
+    if (now - this.lastRare >= umbral) {
+      if (this.disparar('bollo', now)) this.lastRare = now;
+      else this.lastRare = now - umbral + this.prog.reintento;
+    }
+    if (now >= this.nextT) {
+      if (this.globalActivo()) this.nextT = now + this.prog.reintento;
+      else { this._sortear(now); this.nextT = now + this._u(this.prog.intervalo); }
+    }
+    if (now >= this.nextG) {
+      if (this.globalActivo()) this.nextG = now + this.prog.reintento;
+      else { this.disparar('gritadera', now); this.nextG = now + this._u(this.prog.gritadera); }
+    }
+    if (now >= this.nextTos) { this.disparar('tos', now); this.nextTos = now + this._u(this.prog.tos); }
+  }
+  _sortear(now) {
+    const opts = Object.entries(this.prog.pesos);
+    while (opts.length) {
+      let tot = 0; for (const [, w] of opts) tot += w;
+      let u = this.rnd() * tot, i = 0;
+      while (i < opts.length - 1 && u >= opts[i][1]) { u -= opts[i][1]; i++; }
+      const inst = this.disparar(opts[i][0], now);
+      if (inst) return inst;
+      opts.splice(i, 1);
+    }
+    return null;
+  }
+
+  // Dispara un evento a mano (debug) o desde el programador. opts.id elige el mono. Devuelve la instancia o null.
+  disparar(name, now = this.last, opts = {}) {
+    const f = this['_' + name];
+    if (!f) throw new Error('evento desconocido: ' + name);
+    return f.call(this, now, opts);
+  }
+
+  // ---- ganchos de la escena ----
+  onBossNear(id, now = this.last) {
+    const inst = this.activos.find(i => i.name === 'dormido' && i.ids[0] === id);
+    if (inst) this._despertar(inst, now, 'jefe');
+    return !!inst;
+  }
+  onMolestar(id, now = this.last) {
+    const inst = this.activos.find(i => i.name === 'dormido' && i.ids[0] === id);
+    if (inst) this._despertar(inst, now, 'molestar');
+    return !!inst;
+  }
+  // Cada palabra detectada: las raras (≥5) hacen aplaudir a un mono; el reloj del bollo se reinicia.
+  onWord(palabra, now = this.last) {
+    const c = this.cfg.critico;
+    if (palabra.length >= c.bolloMinLen) this.lastRare = now;
+    if (this.auto && palabra.length >= c.minLen) return this.disparar('critico', now, { palabra });
+    return null;
+  }
+
+  // ---- 1. Mono dormido: pesos todos en Z ----
+  _dormido(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.dormido, inst = this._start('dormido', [id], now, Infinity);
+    this._mod(inst, id, { type: 'dormido', rateMul: c.rateMul, weights: { Z: 1 }, from: now, until: inst.end });
+    this._bubble(inst, id, 'ZZZ', now, inst.end, 'zzz');
+    this._log(now, `${mono(id)} se durmió sobre el teclado: escribe ZZZZ`, `#${id + 1} se durmio: ZZZZ`);
+    this.cue('dormido', id);
+    return inst;
+  }
+  // F7 (D30): para el jefe despertador.
+  dormido(id) { return this.activos.some(i => i.name === 'dormido' && i.ids[0] === id); }
+  // Dormidos hace ≥ esperaMs, del más antiguo al más nuevo: [{ id, t0 }].
+  dormidosPendientes(now = this.last, esperaMs = 10000) {
+    const out = [];
+    for (const i of this.activos) if (i.name === 'dormido' && now - i.t0 >= esperaMs) out.push({ id: i.ids[0], t0: i.t0 });
+    return out.sort((a, b) => a.t0 - b.t0 || a.id - b.id);
+  }
+  // El jefe llegó al escritorio: "¡EY!", carraspeo, el mono se sobresalta y se despierta.
+  despertarPorJefe(id, now = this.last) {
+    const inst = this.activos.find(i => i.name === 'dormido' && i.ids[0] === id);
+    if (!inst) return false;
+    this._bubble(null, 'jefe', '¡EY!', now, now + 1300, 'grito', true);
+    this.cue('ey', id);
+    this._despertar(inst, now, 'visita');
+    this.engine.addModifier(id, { type: 'susto', tag: 'susto', rateMul: 0, from: now, duration: this.cfg.dormido.sustoMs, now });
+    return true;
+  }
+  _despertar(inst, t, motivo) {
+    if (inst.done) return;
+    const id = inst.ids[0];
+    this._end(inst, t);
+    if (motivo !== 'solo') this._bubble(null, id, '¿EH?', t, t + 1200, 'normal', true);
+    if (motivo === 'visita') this._log(t, `El jefe despertó al ${mono(id)}`, `El jefe desperto a #${id + 1}`);
+    else {
+      const por = { jefe: 'pasó el jefe', molestar: 'lo molestaron', solo: 'solo' }[motivo];
+      this._log(t, `${mono(id)} se despertó (${por})`, `#${id + 1} se desperto (${por})`);
+    }
+    this.cue('despertar', id);
+  }
+
+  // ---- 2. Corte de luz: ritmo 0 para todos ----
+  _apagon(now) {
+    if (this.globalActivo()) return null;
+    const c = this.cfg.apagon, dur = this._u(c.ms), ids = this.slots.map(s => s.id);
+    const inst = this._start('apagon', ids, now, dur + c.parpadeoMs, false);
+    inst.oscuroHasta = now + dur;
+    for (const id of ids) this._mod(inst, id, { type: 'apagon', rateMul: 0, from: now, until: now + dur });
+    this.dark = { from: now, until: now + dur, flickerUntil: now + dur + c.parpadeoMs };
+    this._log(now, 'Corte de luz: ritmo 0, tiempo esperado ∞', 'Corte de luz: ritmo 0');
+    this.cue('apagon', null);
+    const n = Math.round(this._u([c.gritones[0], c.gritones[1] + 0.99]) - 0.49);
+    for (let i = 0; i < n; i++) {
+      const t = now + 300 + this.rnd() * Math.max(0, dur - 1300);
+      this._at(t, inst, tt => {
+        const id = this._pick(ids.filter(x => !this.taken.has(x)));
+        if (id == null) return;
+        this._bubble(inst, id, this._pick(['¡UUAAA!', '¡AAAH!', '¡UUU!']), tt, tt + 900, 'grito');
+        this.cue('grito', id);
+      });
+    }
+    this._at(now + dur, inst, t => { this._log(t, 'Volvió la luz'); this.cue('luz', null); });
+    this._at(inst.end, inst, t => this._end(inst, t));
+    return inst;
+  }
+
+  // ---- 3. Paignton: SSSSS, piedra, teclado roto ----
+  _paignton(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.paignton, golpe = now + this._u(c.sMs), fin = golpe + c.golpeMs + c.rotoMs;
+    const inst = this._start('paignton', [id], now, fin - now);
+    inst.golpe = golpe;
+    this._mod(inst, id, { type: 'paignton', rateMul: c.rateMul, weights: { S: 1 }, from: now, until: golpe });
+    this._mod(inst, id, { type: 'roto', rateMul: 0, from: golpe, until: fin, now });
+    this._log(now, `${mono(id)} escribe SSSSS...`, `#${id + 1} escribe SSSSS...`);
+    this.cue('paignton', id);
+    this._at(golpe + c.golpeMs * 0.5, inst, t => {
+      this._bubble(inst, id, '¡PLAF!', t, t + 1400, 'golpe');
+      this.cue('piedra', id);
+      this._log(t, `¡PLAF! ${mono(id)} rompió el teclado con una piedra`, `¡PLAF! #${id + 1} rompio el teclado`);
+      this._log(t, 'Pasó de verdad: Paignton Zoo, 2003. Seis macacos escribieron cinco páginas, casi todo S, y golpearon el teclado con una piedra.',
+        'Paso de verdad: Paignton Zoo, 2003');
+    });
+    this._at(fin, inst, t => {
+      this._end(inst, t);
+      this._bubble(null, id, 'TECLADO NUEVO', t, t + 1500, 'normal', true);
+      this._log(t, `Le cambiaron el teclado al mono #${id + 1}`, `Teclado nuevo para #${id + 1}`);
+      this.cue('teclado', id);
+    });
+    return inst;
+  }
+
+  // ---- 4. Grito + shhh ----
+  _grito(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.grito, inst = this._start('grito', [id], now, c.ms + c.shhMs);
+    this._mod(inst, id, { type: 'grito', rateMul: 0, from: now, until: inst.end });
+    this._bubble(inst, id, '¡UUAAA!', now, now + c.ms + c.shhMs * 0.4, 'grito');
+    this.cue('grito', id);
+    this._at(now + c.ms, inst, t => {
+      if (this.getBoss()) {
+        inst.shh = 'jefe';
+        this._bubble(inst, 'jefe', 'SHHH', t, t + c.shhMs);
+        this._log(t, `${mono(id)} gritó y el jefe lo hizo callar`, `#${id + 1} grito: el jefe lo callo`);
+      } else {
+        const v = this.vec[id].find(x => !this.ocupado(x, t)) ?? this._pick(this.libres(t));
+        if (v == null) { this._log(t, `${mono(id)} gritó y nadie lo calló`); return; }
+        inst.shh = v; inst.ids.push(v); this.taken.add(v);
+        this._mod(inst, v, { type: 'shh', rateMul: 0, from: t, until: inst.end });
+        this._bubble(inst, v, 'SHHH', t, inst.end);
+        this._log(t, `${mono(id)} gritó y el #${v + 1} le hizo SHHH`, `#${id + 1} grito; #${v + 1}: SHHH`);
+      }
+      this.cue('shh', inst.shh);
+    });
+    this._at(inst.end, inst, t => this._end(inst, t));
+    return inst;
+  }
+
+  // ---- 5. Gritadera "montaña rusa" (F6, D24) ----
+  // opts: id (quién arranca), nivel ('grupito' | 'media' | 'sala'; si no, al azar por peso).
+  _gritadera(now, { id, nivel } = {}) {
+    if (this.globalActivo()) return null;
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.gritadera;
+    nivel = nivel && c.niveles[nivel] ? nivel : elegirNivel(this.rnd, c.niveles);
+    const L = c.niveles[nivel], [a, b] = L.rango;
+    const meta = Math.min(this.libres(now).length, Math.floor(a + this.rnd() * (b - a + 1)));
+    const tSubida = now + this._u(c.inicioMs), tPico = tSubida + this._u(L.subidaMs), tBajada = tPico + this._u(L.picoMs);
+    const tDescanso = tBajada + this._u(L.bajadaMs), tFin = tDescanso + this._u(c.descansoMs);
+    const inst = this._start('gritadera', [], now, tFin - now, false);
+    Object.assign(inst, { nivel, meta, tSubida, tPico, tBajada, tDescanso, tFin, fase: 'inicio', set: new Map(), pico: 0,
+      alguna: new Set(), descansan: new Set(), curva: [], next: now + c.tickMs });
+    inst.tick = t => { while (!inst.done && inst.next <= t) { this._pasoGritadera(inst, inst.next); inst.next += c.tickMs; } };
+    this._gritar(inst, id, now);
+    inst.curva.push([0, 1]);
+    const nom = { grupito: 'un grupito', media: 'media sala', sala: 'la sala entera' }[nivel];
+    this._log(now, `Gritadera (${nom}): empezó el mono #${id + 1}`, `Gritadera ${nivel}: empezo #${id + 1}`);
+    this.cue('gritadera_inicio', id);
+    this._at(tFin, inst, t => this._finGritadera(inst, t));
+    return inst;
+  }
+  _faseGritadera(inst, t) {
+    return t < inst.tSubida ? 'inicio' : t < inst.tPico ? 'subida' : t < inst.tBajada ? 'pico' : t < inst.tDescanso ? 'bajada' : 'descanso';
+  }
+  _gritar(inst, id, t) {
+    this.taken.add(id); inst.alguna.add(id);
+    const mod = this._mod(inst, id, { type: 'grito', rateMul: 0, from: t, until: inst.tFin });
+    const b = this._bubble(inst, id, this._pick(['¡UUAAA!', '¡AAAH!', '¡IIIH!', '¡UUU!', '¡OOOH!']), t, inst.tFin, 'grito');
+    inst.set.set(id, { tag: mod.tag, b });
+    this.cue('grito', id);
+  }
+  // Deja de gritar; si descansar, queda tecleando lento (descansoMul) hasta el final, sin entrar en otro evento.
+  _callar(inst, id, t, descansar = true) {
+    const g = inst.set.get(id); if (!g) return;
+    this.engine.removeModifiers(id, { tag: g.tag });
+    inst.set.delete(id);
+    this.bubbles = this.bubbles.filter(b => b !== g.b);
+    if (descansar && t < inst.tFin) {
+      this._mod(inst, id, { type: 'descanso', rateMul: this.cfg.gritadera.descansoMul, from: t, until: inst.tFin });
+      inst.descansan.add(id);
+    } else { this.taken.delete(id); }
+  }
+  _pasoGritadera(inst, t) {
+    const c = this.cfg.gritadera, fase = this._faseGritadera(inst, t);
+    if (fase !== inst.fase) {
+      inst.fase = fase;
+      this.cue('gritadera_' + fase, null);
+      if (fase === 'pico') this._log(t, `Gritadera: pico, ${inst.meta} monos gritan a la vez (no teclean)`, `Gritadera: pico de ${inst.meta}`);
+      if (fase === 'descanso') this._descanso(inst, t);
+    }
+    const objetivo = curvaGritadera(inst, t);
+    let n = inst.set.size;
+    if (objetivo > n) {
+      // contagio: los que tienen vecinos gritando tienen más chances; sin tope de voces
+      const cand = [], w = [];
+      for (const s of this.slots) {
+        const id = s.id; if (inst.set.has(id) || this.ocupado(id, t)) continue;
+        let k = 0; for (const v of this.vec[id]) if (inst.set.has(v)) k++;
+        cand.push(id); w.push(1 + c.vecinoPeso * k);
+      }
+      for (let need = objetivo - n; need > 0 && cand.length; need--) {
+        let tot = 0; for (const x of w) tot += x;
+        let u = this.rnd() * tot, i = 0;
+        while (i < cand.length - 1 && u >= w[i]) { u -= w[i]; i++; }
+        this._gritar(inst, cand[i], t);
+        cand.splice(i, 1); w.splice(i, 1);
+      }
+    } else if (objetivo < n) {
+      const ids = [...inst.set.keys()];
+      for (; n > objetivo; n--) { const i = Math.floor(this.rnd() * ids.length); this._callar(inst, ids[i], t); ids.splice(i, 1); }
+    }
+    inst.pico = Math.max(inst.pico, inst.set.size);
+    inst.curva.push([t - inst.t0, inst.set.size]);
+  }
+  // Descanso: ya nadie grita; suspiros, bostezos y algún "uh uh" sueltos, y después vuelven a teclear.
+  _descanso(inst, t) {
+    for (const id of [...inst.set.keys()]) this._callar(inst, id, t);
+    this._log(t, `Gritadera: se cansaron (${inst.alguna.size} gritaron); suspiros y bostezos`, 'Gritadera: suspiros y bostezos');
+    const dur = inst.tFin - t, quienes = [...inst.descansan];
+    const n = 2 + Math.min(6, Math.round(quienes.length / 8));
+    const sonidos = [['UF...', 'suspiro'], ['¡AAAHM!', 'bostezo'], ['UH UH', 'uhuh']];
+    for (let i = 0; i < n && quienes.length; i++) {
+      const ti = t + 300 + this.rnd() * Math.max(0, dur - 1500);
+      this._at(ti, inst, tt => {
+        const id = this._pick(quienes), [txt, cue] = this._pick(sonidos);
+        this._bubble(inst, id, txt, tt, tt + 1300);
+        this.cue(cue, id);
+      });
+    }
+  }
+  _finGritadera(inst, t) {
+    if (inst.done) return;
+    for (const id of [...inst.set.keys()]) this._callar(inst, id, t, false);
+    for (const id of inst.descansan) this.taken.delete(id);
+    this._end(inst, t);
+    inst.curva.push([t - inst.t0, 0]);
+    this._log(t, `Se calmaron: vuelven a teclear (gritaron ${inst.alguna.size})`, `Se calmaron (gritaron ${inst.alguna.size})`);
+    this.cue('calma', null);
+  }
+
+  // ---- 9. Tos (F7b): un mono libre tose 1–1,7 s y no teclea. Ambiente: si no hay nadie libre, no pasa nada. ----
+  _tos(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.tos, dur = this._u(c.ms), inst = this._start('tos', [id], now, dur);
+    this._mod(inst, id, { type: 'tos', rateMul: 0, from: now, until: inst.end });
+    this._bubble(inst, id, 'COF COF', now, inst.end);
+    this._log(now, `${mono(id)} tose (no teclea)`, `#${id + 1} tose`);
+    this.cue('tos', id);
+    this._at(inst.end, inst, t => this._end(inst, t));
+    return inst;
+  }
+
+  // ---- 8. Bostezo contagioso (F7, D31) ----
+  // Un mono bosteza y se estira (ritmo 0, 3–5 s). Al empezar cada uno, sus vecinos cercanos se pueden contagiar
+  // (con p[0] o p[1] según la generación) y arrancan 0,5–1,5 s después, si siguen libres. Tope: max contagiados.
+  _bostezo(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.bostezo, inst = this._start('bostezo', [id], now, c.ms[1]);
+    Object.assign(inst, { gen: new Map(), activos: new Set(), pend: new Set(), contagiados: 0, primero: id });
+    this._log(now, `${mono(id)} bosteza y se estira (no teclea)`, `#${id + 1} bosteza y se estira`);
+    this._bostezar(inst, id, now, 0);
+    return inst;
+  }
+  _bostezar(inst, id, t, gen) {
+    const c = this.cfg.bostezo, dur = this._u(c.ms);
+    if (!inst.ids.includes(id)) inst.ids.push(id);
+    this.taken.add(id); inst.gen.set(id, gen); inst.activos.add(id);
+    this._mod(inst, id, { type: 'bostezo', rateMul: 0, from: t, until: t + dur });
+    this._bubble(inst, id, '¡AAAHM!', t, t + Math.min(dur, c.globoMs));
+    this.cue('bostezar', id);
+    // contagio: cada vecino libre, con la probabilidad de esta generación
+    const p = c.p[Math.min(gen, c.p.length - 1)];
+    for (const v of this.vecB[id]) {
+      if (inst.contagiados + inst.pend.size >= c.max) break;
+      if (inst.gen.has(v) || inst.pend.has(v) || this.ocupado(v, t)) continue;
+      if (this.rnd() < p) {
+        inst.pend.add(v);
+        this._at(t + this._u(c.retardoMs), inst, tt => {
+          inst.pend.delete(v);
+          if (this.ocupado(v, tt)) { this._finBostezo(inst, tt); return; }
+          inst.contagiados++;
+          this._log(tt, `${mono(v)} se contagió el bostezo del #${id + 1}`, `#${v + 1} se contagio el bostezo`);
+          this._bostezar(inst, v, tt, gen + 1);
+        });
+      }
+    }
+    inst.end = Math.max(inst.end, t + dur);
+    this._at(t + dur, inst, tt => { // el modificador vence solo en t + dur
+      inst.activos.delete(id); this.taken.delete(id);
+      this._bubble(null, id, 'UF...', tt, tt + 1000, 'normal', true);
+      this.cue('suspiro', id);
+      this._finBostezo(inst, tt);
+    });
+  }
+  _finBostezo(inst, t) {
+    if (inst.done || inst.activos.size || inst.pend.size) return;
+    inst.ids = inst.ids.filter(x => this.taken.has(x)); // ya liberados uno por uno
+    this._end(inst, t);
+    if (inst.contagiados) this._log(t, `Bostezo: se contagiaron ${inst.contagiados}`, `Bostezo: ${inst.contagiados} contagiados`);
+  }
+
+  // ---- 6. Resbalón ----
+  _resbalon(now, { id } = {}) {
+    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
+    const c = this.cfg.resbalon, s = this.slots[id], sz = CELL * s.k;
+    const P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
+    let peel = this._pick(this.getPeels().filter(p => p.y > 112));
+    if (!peel) { const y = Math.round(150 + this.rnd() * 185), k = kAt(y); peel = this.addPeel(Math.round(AISLE_X - 3 * k + (this.rnd() - 0.5) * 16), y, k); }
+    const PP = { x: peel.x + 3 * peel.k, y: peel.y + 2 * peel.k };
+    const pts = [P0, { x: AISLE_X, y: P0.y }, { x: AISLE_X, y: PP.y }, PP], cum = [0];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], v = c.vel * kAt((a.y + b.y) / 2);
+      cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y) / v * 1000);
+    }
+    const ida = cum[cum.length - 1], fallAt = now + ida, fallEnd = fallAt + c.caidaMs, end = fallEnd + ida;
+    const inst = this._start('resbalon', [id], now, end - now);
+    this._mod(inst, id, { type: 'caminar', rateMul: 0, from: now, until: end });
+    const w = { inst, id, pts, cum, t0: now, fallAt, fallEnd, end, peel };
+    this.walkers.push(w);
+    this.cue('levantarse', id);
+    this._at(fallAt, inst, t => {
+      this.removePeel(peel);
+      this._bubble(inst, { walker: w }, '¡UPS!', t, t + 1300, 'golpe');
+      this._log(t, `${mono(id)} se resbaló con una cáscara de banana`, `#${id + 1} se resbalo: cascara`);
+      this.cue('resbalon', id);
+    });
+    this._at(end, inst, t => this._end(inst, t));
+    return inst;
+  }
+
+  // ---- 7. Mono crítico: aplaude una palabra rara o tira un bollo si no salen ----
+  _critico(now, { id, palabra = null } = {}) {
+    if (this.activo('critico')) return null;
+    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
+    const c = this.cfg.critico, inst = this._start('critico', [id], now, c.ms);
+    this._mod(inst, id, { type: 'critico', rateMul: 0, from: now, until: inst.end });
+    this._bubble(inst, id, '¡BRAVO!', now + c.mirarMs, inst.end);
+    this._log(now, palabra ? `${mono(id)} aplaudió «${palabra}»` : `${mono(id)} aplaudió`, palabra ? `#${id + 1} aplaudio ${palabra}` : `#${id + 1} aplaudio`);
+    this._at(now + c.mirarMs, inst, () => this.cue('aplauso', id));
+    this._at(inst.end, inst, t => this._end(inst, t));
+    return inst;
+  }
+  _bollo(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const c = this.cfg.critico, t0 = now + 300, t1 = t0 + c.volarMs;
+    const inst = this._start('bollo', [id], now, t1 - now + 600);
+    this._mod(inst, id, { type: 'bollo', rateMul: 0, from: now, until: inst.end });
+    const s = this.slots[id], from = { x: s.x + 8 * s.k, y: s.y + 2 * s.k }, to = { x: 60 + this.rnd() * 380, y: 18 + this.rnd() * 60 };
+    this.props.push({ inst, kind: 'bollo', from, to, t0, t1, k: s.k, until: t1 + 500 });
+    this._bubble(inst, id, '¡BUUU!', now, now + 1000);
+    this._log(now, `${mono(id)} le tiró un bollo de papel a la pantalla (${Math.round(this.umbralBollo() / 60000)} min sin palabras raras)`, `#${id + 1} tiro un bollo de papel`);
+    this.cue('tirar', id);
+    this._at(t1, inst, () => this.cue('bollo', id));
+    this._at(inst.end, inst, t => this._end(inst, t));
+    return inst;
+  }
+
+  // ---- para La ley y la escena ----
+  // Qué está pasando ahora y cómo toca la matemática (frases cortas).
+  resumen(now = this.last) {
+    const out = [];
+    const orden = [...this.activos].sort((a, b) => GLOBALES.has(b.name) - GLOBALES.has(a.name)); // los globales primero
+    for (const i of orden) {
+      const id = i.ids[0];
+      if (i.name === 'dormido') out.push(`${mono(id)} dormido: escribe solo Z`);
+      else if (i.name === 'apagon') out.push(now < i.oscuroHasta ? 'Corte de luz: ritmo 0 → tiempo esperado ∞' : 'Vuelve la luz');
+      else if (i.name === 'paignton') out.push(now < i.golpe ? `${mono(id)} escribe solo S (x2)` : `${mono(id)}: teclado roto, ritmo 0`);
+      else if (i.name === 'gritadera') out.push(i.fase === 'descanso' ? `Gritadera (${i.nivel}): descansan, teclean x0,3` : `Gritadera (${i.nivel}, ${i.fase}): ${i.set.size} monos gritan y no teclean`);
+      else if (i.name === 'grito') out.push(`${mono(id)} grita y no teclea`);
+      else if (i.name === 'bostezo') out.push(i.activos.size > 1 ? `${i.activos.size} monos bostezan y no teclean` : `${mono([...i.activos][0] ?? id)} bosteza y no teclea`);
+      else if (i.name === 'tos') out.push(`${mono(id)} tose y no teclea`);
+      else if (i.name === 'resbalon') out.push(`${mono(id)} fuera del escritorio`);
+      else if (i.name === 'critico') out.push(`${mono(id)} aplaude`);
+      else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
+    }
+    return out;
+  }
+  // Color para resaltar en la pantalla las letras de los monos en un evento que cambia pesos.
+  tintas(now = this.last) {
+    const t = new Map();
+    for (const i of this.activos) {
+      if (i.name === 'dormido') t.set(i.ids[0], '#7fb4ff');
+      else if (i.name === 'paignton') t.set(i.ids[0], '#ffa24d');
+    }
+    return t;
+  }
+}

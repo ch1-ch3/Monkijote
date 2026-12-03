@@ -1,0 +1,242 @@
+// F3: barra de herramientas (molestar / banana / jefe), cursores pixel y el jefe que recorre el pasillo.
+import { banana, molestar, jefeCerca, JEFE, BANANA } from './interacciones.js';
+import { drawSprite, BOSS } from './sprites.js';
+
+// Íconos pixel 12×12 dibujados en código (mismo estilo que el atlas).
+const ICONS = {
+  molestar: ['....##......', '...#..#.##..', '...#..##..#.', '.###..#...#.', '#..#..#...#.', '#..#......#.', '#.........#.', '#.........#.', '.#.......#..', '..#.....#...', '...#####....', '............'],
+  banana: ['.........##.', '.........#..', '........##..', '.......###..', '......###...', '.....####...', '...#####....', '.######.....', '#####.......', '.##.........', '............', '............'],
+  jefe: ['.....##.....', '....####....', '...######...', '...######...', '...######...', '..########..', '..########..', '.##########.', '############', '.....##.....', '............', '............'],
+};
+const ICON_COL = { molestar: ['#e2b48a', '#5b3a24'], banana: ['#f5d63d', '#8a6d12'], jefe: ['#ffd966', '#8a6d12'] };
+
+function iconCanvas(name, scale = 1) {
+  const rows = ICONS[name], [fill, edge] = ICON_COL[name];
+  const cv = document.createElement('canvas'); cv.width = 12 * scale + 2 * scale; cv.height = cv.width;
+  const c = cv.getContext('2d');
+  // contorno oscuro para que el cursor se vea sobre cualquier fondo
+  c.fillStyle = '#111';
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if (rows[y][x] === '#')
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) c.fillRect((x + 1 + dx) * scale, (y + 1 + dy) * scale, scale, scale);
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if (rows[y][x] === '#') {
+    const border = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dy]) => (rows[y + dy] || '')[x + dx] !== '#');
+    c.fillStyle = border ? edge : fill; c.fillRect((x + 1) * scale, (y + 1) * scale, scale, scale);
+  }
+  return cv;
+}
+
+// F7 (D30): además de la recorrida que pide el usuario, el jefe va solo a despertar a cada mono que lleva
+// JEFE_VISITA.esperaMs dormido: entra (o se desvía si ya está recorriendo), va por el pasillo hasta la fila, se para
+// al lado del escritorio, lo despierta ("¡EY!" + carraspeo) y se va (o sigue la recorrida donde la dejó).
+// Las visitas no tocan el enfriamiento del botón. Puro (sin DOM): se prueba con Node (tests/eventos.mjs).
+export const JEFE_VISITA = { esperaMs: 10000, vel: 60, pausaMs: 1300, entrada: { x: 320, y: 372 }, tope: 9000 };
+const PASILLO = 320, CELDA = 16;
+const kDe = y => (y < 150 ? 1 : y < 238 ? 2 : 3);
+// Recorrida del usuario: entra por adelante, sube por el pasillo hasta el fondo y vuelve (más lento al fondo).
+const yPatrulla = s => { const u = s < 0.5 ? s * 2 : (1 - s) * 2; return 372 - 252 * Math.pow(u, 0.8); };
+// s de la ida de la recorrida que pasa por la altura y (para retomarla desde ahí)
+const sPatrulla = y => Math.min(0.5, Math.max(0, Math.pow(Math.max(0, (372 - y) / 252), 1 / 0.8) / 2));
+// Tramos rectos a velocidad vel·k px/s (k de la perspectiva en el medio de cada tramo).
+export function ruta(pts, t0, vel = JEFE_VISITA.vel) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], q = pts[i]; cum.push(cum[i - 1] + Math.hypot(q.x - p.x, q.y - p.y) / (vel * kDe((p.y + q.y) / 2)) * 1000); }
+  return { pts, cum, t0, fin: t0 + cum[cum.length - 1] };
+}
+export function enRuta(r, now) {
+  const t = now - r.t0, { pts, cum } = r;
+  if (t <= 0) return { ...pts[0] };
+  for (let i = 1; i < pts.length; i++) if (t <= cum[i]) { const u = (t - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), p = pts[i - 1], q = pts[i]; return { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }; }
+  return { ...pts[pts.length - 1] };
+}
+// Dónde se para el jefe para despertar al mono del lugar sl: delante del escritorio, corrido hacia el pasillo.
+export function puntoEscritorio(sl) {
+  const sz = CELDA * sl.k, cx = sl.x + sz / 2, lado = cx < PASILLO ? 1 : -1;
+  return { x: Math.round(cx + lado * sz * 0.75), y: sl.y + sz };
+}
+
+export class Jefe {
+  constructor(engine, scene, { onBossNear = () => {}, eventos = null } = {}) {
+    this.engine = engine; this.scene = scene; this.onBossNear = onBossNear; // gancho para F4: despertar dormidos
+    this.eventos = eventos; // F7: si está, el jefe despierta a los dormidos (eventos.dormidosPendientes / despertarPorJefe)
+    this.t0 = -1e9; this.cooldownUntil = 0; this.near = new Set(); this.log = [];
+    this.patrulla = null;   // { hecho: ms de recorrida ya hechos, desde: instante en que la retomó } mientras recorre
+    this.visita = null;     // { id, fase: 'ida' | 'pausa' | 'vuelta', r: ruta, hasta }
+    this.pos = null; this.visitas = [];
+  }
+  get active() { return this.scene.boss !== null; }
+  get visitando() { return this.visita ? this.visita.id : null; }
+  cooldown(now) { return Math.max(0, this.cooldownUntil - now); }
+  call(now) {
+    if (now < this.cooldownUntil || this.patrulla) return false;
+    this.t0 = now; this.cooldownUntil = now + JEFE.cooldownMs; this.near.clear();
+    // si está en una visita, la recorrida arranca desde la altura de esa fila cuando termine
+    this.patrulla = { hecho: this.visita && this.pos ? sPatrulla(this.pos.y) * JEFE.walkMs : 0, desde: now };
+    if (this.visita?.fase === 'vuelta' && this.pos) this._volver(this.pos, now); // ya se iba: ahora vuelve a la recorrida
+    this.log.push({ t: now, ev: 'llamado' });
+    return true;
+  }
+  _pendiente(now) {
+    if (!this.eventos) return null;
+    for (const d of this.eventos.dormidosPendientes(now, JEFE_VISITA.esperaMs)) if (d.id !== this.visita?.id) return d.id;
+    return null;
+  }
+  _irA(id, desde, now) {
+    const sl = this.scene.slots[id], dst = puntoEscritorio(sl), pts = [desde];
+    if (Math.abs(desde.x - PASILLO) > 0.5) pts.push({ x: PASILLO, y: desde.y });
+    pts.push({ x: PASILLO, y: dst.y }, dst);
+    this.visita = { id, fase: 'ida', r: ruta(pts, now), desde: now };
+    this.visitas.push({ id, sale: now }); this.log.push({ t: now, ev: 'visita', id });
+  }
+  _volver(desde, now) {
+    const pts = [desde, { x: PASILLO, y: desde.y }];
+    let fin;
+    if (this.patrulla) { fin = { x: PASILLO, y: yPatrulla(this.patrulla.hecho / JEFE.walkMs) }; }
+    else fin = { ...JEFE_VISITA.entrada };
+    pts.push(fin);
+    this.visita = { id: null, fase: 'vuelta', r: ruta(pts, now) };
+  }
+  // Posición del jefe en este cuadro (null = fuera de escena).
+  _mover(now) {
+    const v = this.visita;
+    if (v) {
+      if (v.fase === 'ida') {
+        if (!this.eventos.dormido(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya lo despertaron
+        if (now >= v.r.fin) {
+          v.fase = 'pausa'; v.hasta = now + JEFE_VISITA.pausaMs;
+          const vis = this.visitas[this.visitas.length - 1]; vis.llega = now;
+          this.eventos.despertarPorJefe(v.id, now);
+        }
+        return { ...enRuta(v.r, now), parado: v.fase === 'pausa' };
+      }
+      if (v.fase === 'pausa') {
+        const p = enRuta(v.r, now);
+        if (now < v.hasta) return { ...p, parado: true };
+        const sig = this._pendiente(now);
+        if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
+        return this._mover(now);
+      }
+      // vuelta
+      if (now < v.r.fin) return enRuta(v.r, now);
+      this.visita = null;
+      if (this.patrulla) this.patrulla.desde = now;
+      else return null;
+    }
+    const sig = this._pendiente(now);
+    if (this.patrulla) {
+      const hecho = this.patrulla.hecho + (now - this.patrulla.desde);
+      if (hecho >= JEFE.walkMs) { this.patrulla = null; return sig != null ? (this._irA(sig, { ...JEFE_VISITA.entrada }, now), this._mover(now)) : null; }
+      const p = { x: PASILLO, y: yPatrulla(hecho / JEFE.walkMs) };
+      if (sig != null) { this.patrulla.hecho = hecho; this._irA(sig, p, now); return this._mover(now); }
+      return p;
+    }
+    if (sig != null) { this._irA(sig, { ...JEFE_VISITA.entrada }, now); return this._mover(now); }
+    return null;
+  }
+  update(now) {
+    const p = this._mover(now);
+    if (!p) { if (this.active) { this.scene.boss = null; this.near.clear(); this.log.push({ t: now, ev: 'salió' }); } this.pos = null; return; }
+    this.pos = p;
+    const k = kDe(p.y - 1), x = p.parado ? p.x : p.x + Math.sin(now / 260) * k;
+    const radius = { rx: 62 * k, ry: 16 * k };
+    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando };
+    const now2 = new Set();
+    for (const sl of this.scene.slots) {
+      const c = this.scene.center(sl.id), dx = (c.x - x) / radius.rx, dy = (c.y - p.y) / radius.ry;
+      if (dx * dx + dy * dy <= 1) {
+        now2.add(sl.id); jefeCerca(this.engine, sl.id, now);
+        // al que va a despertar lo despierta él al llegar ("¡EY!"), no al pasar cerca
+        if (!this.near.has(sl.id) && !(sl.id === this.visitando && this.visita.fase === 'ida')) this.onBossNear(sl.id);
+      }
+    }
+    this.near = now2;
+  }
+}
+
+export class Herramientas {
+  constructor(root, canvas, engine, scene, { onApply = () => {} } = {}) {
+    this.root = root; this.canvas = canvas; this.engine = engine; this.scene = scene; this.onApply = onApply;
+    this.tool = null; this.pendingPeels = []; this.applied = [];
+    this.jefe = new Jefe(engine, scene, { onBossNear: id => this.onBossNear(id) });
+    this.cursors = {};
+    for (const n of ['molestar', 'banana']) this.cursors[n] = `url(${iconCanvas(n, 2).toDataURL()}) 14 14, pointer`;
+    const btn = (name, label, key) => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = name;
+      b.append(iconCanvas(name, 1)); const sp = document.createElement('span'); sp.textContent = label; b.append(sp);
+      const k = document.createElement('span'); k.className = 'kbd'; k.textContent = key; b.append(k);
+      root.append(b); return b;
+    };
+    this.bMol = btn('molestar', 'Molestar', '1'); this.bBan = btn('banana', 'Banana', '2'); this.bJefe = btn('jefe', 'Llamar al jefe', '3');
+    this.cd = document.createElement('div'); this.cd.className = 'cd'; this.bJefe.append(this.cd);
+    this.jefeLabel = this.bJefe.querySelector('span');
+    for (const b of [this.bMol, this.bBan]) b.addEventListener('click', () => this.select(this.tool === b.dataset.tool ? null : b.dataset.tool));
+    this.bJefe.addEventListener('click', () => this.callBoss());
+    addEventListener('keydown', e => {
+      if (e.key === 'Escape') this.select(null);
+      else if (e.key === '1') this.select(this.tool === 'molestar' ? null : 'molestar');
+      else if (e.key === '2') this.select(this.tool === 'banana' ? null : 'banana');
+      else if (e.key === '3') this.callBoss();
+    });
+    canvas.addEventListener('contextmenu', e => { if (this.tool) { e.preventDefault(); this.select(null); } });
+    this.select(null);
+  }
+  onBossNear(id) { /* F4: despertar al mono si está dormido */ }
+  select(tool) {
+    this.tool = tool;
+    this.bMol.setAttribute('aria-pressed', String(tool === 'molestar'));
+    this.bBan.setAttribute('aria-pressed', String(tool === 'banana'));
+    this.canvas.style.cursor = tool ? this.cursors[tool] : '';
+    this.scene.toolHover = !!tool;
+  }
+  callBoss(now = performance.now()) { return this.jefe.call(now); }
+  // Aplica la herramienta elegida al mono id. Devuelve true si hizo algo.
+  apply(id, now = performance.now()) {
+    if (!this.tool || id < 0) return false;
+    if (this.tool === 'banana') { banana(this.engine, id, now); this.pendingPeels.push({ id, at: now + BANANA.eatMs }); }
+    else if (this.tool === 'molestar') molestar(this.engine, id, now);
+    this.applied.push({ t: now, tool: this.tool, id });
+    this.onApply(this.tool, id);
+    return true;
+  }
+  update(now) {
+    this.jefe.update(now);
+    while (this.pendingPeels.length && this.pendingPeels[0].at <= now) this.scene.addPeel(this.pendingPeels.shift().id);
+    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando;
+    const dis = cd > 0 || busy;
+    if (this.bJefe.disabled !== dis) this.bJefe.disabled = dis;
+    const txt = busy ? 'El jefe está recorriendo...' : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
+    if (this.jefeLabel.textContent !== txt) this.jefeLabel.textContent = txt;
+    this.cd.style.width = (cd > 0 ? (1 - cd / JEFE.cooldownMs) * 100 : 0) + '%';
+  }
+}
+
+// Atlas del jefe como imagen (para revisar el sprite nuevo).
+export function bossPreview(k = 4) {
+  const cv = document.createElement('canvas'); cv.width = 4 * 16 * k; cv.height = 16 * k;
+  const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  for (let f = 0; f < 4; f++) drawSprite(c, BOSS, 'caminar', f, f * 16 * k, 0, k);
+  return cv;
+}
+
+// F5 (D22): selector de velocidad en la barra: ½x, 1x, 2x, 3x. Multiplica el ritmo base de todos los monos
+// (engine.setSpeed); banana, jefe y eventos siguen multiplicando encima. onChange guarda la elección.
+export const VELOCIDADES = [0.5, 1, 2, 3];
+export class Velocidad {
+  constructor(root, engine, { inicial = 1, onChange = () => {} } = {}) {
+    this.engine = engine; this.onChange = onChange;
+    const box = document.createElement('div'); box.className = 'vel'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Velocidad');
+    const lab = document.createElement('span'); lab.className = 'vel-lab'; lab.textContent = 'Velocidad'; box.append(lab);
+    this.btns = VELOCIDADES.map(v => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.vel = v;
+      b.textContent = (v === 0.5 ? '½' : v) + 'x'; b.title = v === 1 ? '1x: ~1 tecla/s por mono (~100 letras/s)' : `${b.textContent}: ritmo base por ${String(v).replace('.', ',')}`;
+      b.addEventListener('click', () => this.set(v));
+      box.append(b); return b;
+    });
+    root.append(box);
+    this.set(VELOCIDADES.includes(inicial) ? inicial : 1, false);
+  }
+  set(v, notify = true) {
+    this.engine.setSpeed(v); // en el reloj del motor: no se pierde ni se adelanta ninguna letra
+    for (const b of this.btns) b.setAttribute('aria-pressed', String(Number(b.dataset.vel) === v));
+    if (notify) this.onChange(v);
+  }
+}

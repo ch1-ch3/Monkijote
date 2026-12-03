@@ -1,0 +1,60 @@
+// MODO PRUEBA (temporal): botones para disparar cada evento al toque y ver/oír cómo se desenvuelve, sin esperar.
+// Se enciende y apaga con MODO_PRUEBA en js/main.js. Para sacarlo del todo: poner MODO_PRUEBA = false
+// (o borrar esa línea, la importación y este archivo, más el bloque "MODO PRUEBA" de css/style.css).
+// También se puede forzar con la dirección: ?prueba=1 la muestra y ?prueba=0 la oculta.
+
+// [evento, texto del botón, explicación]
+const EVENTOS = [
+  ['dormido', 'Dormido', 'Un mono se duerme: escribe ZZZZ y ronca'], ['apagon', 'Apagón', 'Corte de luz: ritmo 0 para todos'],
+  ['paignton', 'Paignton', 'Escribe SSSSS y rompe el teclado con una piedra'], ['grito', 'Grito+shhh', 'Un mono grita y otro (o el jefe) lo calla'],
+  ['resbalon', 'Resbalón', 'Se levanta, se resbala con una cáscara y vuelve'], ['critico', 'Aplauso', 'Mono crítico: aplaude una palabra rara'],
+  ['bollo', 'Bollo', 'Mono crítico: tira un bollo de papel a la pantalla'],
+  ['bostezo', 'Bostezo', 'Un mono bosteza y se estira; se contagia a 0–4 vecinos'],
+  ['tos', 'Tos', 'Un mono tose un momento y no teclea'],
+];
+const GRITADERA = [['grupito', 'Grupito', '5 a 15 monos'], ['media', 'Media sala', '40 a 60 monos'], ['sala', 'Sala', 'Sala entera: 90 a 100 monos']];
+
+export function modoPrueba(porDefecto) {
+  const q = new URLSearchParams(location.search).get('prueba');
+  return q === null ? porDefecto : q !== '0';
+}
+
+export class PanelPrueba {
+  // fire(nombre, opts) → true si arrancó; info() → texto de estado (eventos en curso, últimos sonidos)
+  constructor(root, eventos, { fire, info = () => '' }) {
+    this.eventos = eventos; this.info = info; this.msg = ''; this.msgHasta = 0; this.ult = 0;
+    const box = document.createElement('div'); box.id = 'prueba'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Probar eventos');
+    const head = document.createElement('div'); head.className = 'pr-head';
+    head.innerHTML = '<span class="pr-tit">Probar eventos</span>';
+    this.bAuto = document.createElement('button'); this.bAuto.type = 'button'; this.bAuto.className = 'pr-auto';
+    this.bAuto.title = 'Pausar o reanudar los eventos que salen solos (para mirar uno sin que se cruce otro)';
+    this.bAuto.addEventListener('click', () => { eventos.auto = !eventos.auto; this.render(); });
+    head.append(this.bAuto);
+    const grid = document.createElement('div'); grid.className = 'pr-grid';
+    const boton = (label, title, ev, opts, cls = '') => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.dataset.ev = ev + (opts.nivel ? ':' + opts.nivel : '');
+      if (cls) b.className = cls;
+      b.addEventListener('click', () => {
+        const ok = fire(ev, opts);
+        this.msg = ok ? '' : `«${label}» no arrancó: hay otro evento grande en curso o los monos están ocupados`;
+        this.msgHasta = performance.now() + 3000; this.render();
+      });
+      grid.append(b);
+    };
+    for (const [ev, label, title] of EVENTOS) boton(label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : {});
+    const lab = document.createElement('span'); lab.className = 'pr-lab'; lab.textContent = 'Gritadera:'; grid.append(lab);
+    for (const [nivel, label, title] of GRITADERA) boton(label, 'Gritadera: ' + title, 'gritadera', { nivel }, 'pr-grit');
+    this.estado = document.createElement('div'); this.estado.className = 'pr-estado';
+    box.append(head, grid, this.estado); root.append(box); this.box = box;
+    this.render();
+  }
+  render() {
+    this.bAuto.textContent = this.eventos.auto ? 'Al azar: sí' : 'Al azar: no';
+    this.bAuto.setAttribute('aria-pressed', String(this.eventos.auto));
+    const err = !!this.msg && performance.now() < this.msgHasta, txt = err ? this.msg : this.info();
+    if (this.estado.textContent !== txt) { this.estado.textContent = txt; this.estado.title = txt; }
+    this.estado.classList.toggle('pr-error', err);
+  }
+  // cada cuadro; refresca el estado 4 veces por segundo
+  update(now) { if (now - this.ult > 250) { this.ult = now; this.render(); } }
+}

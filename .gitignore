@@ -1,0 +1,14 @@
+# Originales de Pixabay: no se redistribuyen sueltos (licencia, "Standalone"). La página usa los OGG procesados.
+assets/sonidos/usuario/
+# Planificación y material de trabajo (quedan en la compu)
+ESTADO.md
+ESTADO.prev.md
+RETORNOS.md
+retornos/
+prompts/
+progreso/
+entregables/
+Arte/
+desktop.ini
+*.bat
+node_modules/

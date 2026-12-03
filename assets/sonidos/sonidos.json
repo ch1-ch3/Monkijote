@@ -1,0 +1,408 @@
+{
+ "grito2": {
+  "archivo": "grito2.ogg",
+  "dur": 0.47,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.774,
+  "rms": 0.1574
+ },
+ "grito4": {
+  "archivo": "grito4.ogg",
+  "dur": 0.612,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.774,
+  "rms": 0.128
+ },
+ "tecleo": {
+  "archivo": "tecleo.ogg",
+  "dur": 12,
+  "tipo": "cama",
+  "loop": true,
+  "pico": 0.561,
+  "rms": 0.0201
+ },
+ "aplauso": {
+  "archivo": "aplauso.ogg",
+  "dur": 2.209,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.824,
+  "rms": 0.1501
+ },
+ "zumbido": {
+  "archivo": "zumbido.ogg",
+  "dur": 8.9,
+  "tipo": "cama",
+  "loop": true,
+  "pico": 0.369,
+  "rms": 0.0851
+ },
+ "grito1": {
+  "archivo": "grito1.ogg",
+  "dur": 0.516,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.769,
+  "rms": 0.1534
+ },
+ "grito3": {
+  "archivo": "grito3.ogg",
+  "dur": 0.558,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.641,
+  "rms": 0.1552
+ },
+ "grito5": {
+  "archivo": "grito5.ogg",
+  "dur": 0.4,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.719,
+  "rms": 0.1341
+ },
+ "grito6": {
+  "archivo": "grito6.ogg",
+  "dur": 0.376,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.688,
+  "rms": 0.1481
+ },
+ "hoo": {
+  "archivo": "hoo.ogg",
+  "dur": 1.084,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.593,
+  "rms": 0.2299
+ },
+ "teclas": {
+  "archivo": "teclas.ogg",
+  "dur": 3.994,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.843,
+  "rms": 0.0585,
+  "marcas": [
+   0.07,
+   0.255,
+   0.365,
+   0.44,
+   0.565,
+   0.71,
+   1.06,
+   1.165,
+   1.38,
+   1.47,
+   1.575,
+   1.675,
+   1.855,
+   1.97,
+   2.12,
+   2.255,
+   2.355,
+   2.45,
+   2.555,
+   2.7,
+   2.795,
+   2.91,
+   3.065,
+   3.18,
+   3.28,
+   3.45,
+   3.58,
+   3.72
+  ]
+ },
+ "mordida": {
+  "archivo": "mordida.ogg",
+  "dur": 1.995,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.678,
+  "rms": 0.052
+ },
+ "piedra": {
+  "archivo": "piedra.ogg",
+  "dur": 0.669,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.731,
+  "rms": 0.1348
+ },
+ "plastico": {
+  "archivo": "plastico.ogg",
+  "dur": 0.436,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.665,
+  "rms": 0.1389
+ },
+ "pinchazo": {
+  "archivo": "pinchazo.ogg",
+  "dur": 0.294,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.54,
+  "rms": 0.1476
+ },
+ "tecladoNuevo": {
+  "archivo": "tecladoNuevo.ogg",
+  "dur": 0.138,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.677,
+  "rms": 0.1569
+ },
+ "bolloPega": {
+  "archivo": "bolloPega.ogg",
+  "dur": 0.108,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.419,
+  "rms": 0.146
+ },
+ "apagon": {
+  "archivo": "apagon.ogg",
+  "dur": 0.119,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.797,
+  "rms": 0.1053
+ },
+ "luzClac": {
+  "archivo": "luzClac.ogg",
+  "dur": 0.346,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.705,
+  "rms": 0.1043
+ },
+ "luzFoco": {
+  "archivo": "luzFoco.ogg",
+  "dur": 1.069,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.808,
+  "rms": 0.1183
+ },
+ "caida": {
+  "archivo": "caida.ogg",
+  "dur": 1.353,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.692,
+  "rms": 0.0828
+ },
+ "papel": {
+  "archivo": "papel.ogg",
+  "dur": 1.699,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.771,
+  "rms": 0.0468
+ },
+ "ronquido": {
+  "archivo": "ronquido.ogg",
+  "dur": 2.994,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.698,
+  "rms": 0.1551
+ },
+ "suspiro1": {
+  "archivo": "suspiro1.ogg",
+  "dur": 4.22,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.997,
+  "rms": 0.0812
+ },
+ "suspiro2": {
+  "archivo": "suspiro2.ogg",
+  "dur": 2.199,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.768,
+  "rms": 0.0931
+ },
+ "bostezo1": {
+  "archivo": "bostezo1.ogg",
+  "dur": 2.996,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.497,
+  "rms": 0.1566
+ },
+ "bostezo2": {
+  "archivo": "bostezo2.ogg",
+  "dur": 0.823,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.435,
+  "rms": 0.156
+ },
+ "pasos": {
+  "archivo": "pasos.ogg",
+  "dur": 3.85,
+  "tipo": "golpe",
+  "loop": false,
+  "pico": 0.725,
+  "rms": 0.1288
+ },
+ "carraspeo": {
+  "archivo": "carraspeo.ogg",
+  "dur": 0.499,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.685,
+  "rms": 0.1471
+ },
+ "grito7": {
+  "archivo": "grito7.ogg",
+  "dur": 0.252,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.798,
+  "rms": 0.1331
+ },
+ "grito8": {
+  "archivo": "grito8.ogg",
+  "dur": 0.57,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.468,
+  "rms": 0.1512
+ },
+ "grito9": {
+  "archivo": "grito9.ogg",
+  "dur": 1,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.431,
+  "rms": 0.1525
+ },
+ "grito10": {
+  "archivo": "grito10.ogg",
+  "dur": 1.23,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.774,
+  "rms": 0.1547
+ },
+ "uhuh1": {
+  "archivo": "uhuh1.ogg",
+  "dur": 1.3,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.601,
+  "rms": 0.1548
+ },
+ "uhuh2": {
+  "archivo": "uhuh2.ogg",
+  "dur": 2.35,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.744,
+  "rms": 0.1583
+ },
+ "uhuh3": {
+  "archivo": "uhuh3.ogg",
+  "dur": 2.7,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.792,
+  "rms": 0.1372
+ },
+ "shh1": {
+  "archivo": "shh1.ogg",
+  "dur": 0.68,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.553,
+  "rms": 0.1372
+ },
+ "shh2": {
+  "archivo": "shh2.ogg",
+  "dur": 0.836,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.651,
+  "rms": 0.1288
+ },
+ "shh3": {
+  "archivo": "shh3.ogg",
+  "dur": 0.98,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.589,
+  "rms": 0.1271
+ },
+ "shh4": {
+  "archivo": "shh4.ogg",
+  "dur": 0.32,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.732,
+  "rms": 0.1151
+ },
+ "bostezo3": {
+  "archivo": "bostezo3.ogg",
+  "dur": 1.747,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.725,
+  "rms": 0.1547
+ },
+ "bostezo4": {
+  "archivo": "bostezo4.ogg",
+  "dur": 2.675,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.743,
+  "rms": 0.0845
+ },
+ "bostezo5": {
+  "archivo": "bostezo5.ogg",
+  "dur": 1.14,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.539,
+  "rms": 0.1554
+ },
+ "tos1": {
+  "archivo": "tos1.ogg",
+  "dur": 1.02,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.777,
+  "rms": 0.1285
+ },
+ "tos2": {
+  "archivo": "tos2.ogg",
+  "dur": 0.848,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.86,
+  "rms": 0.1352
+ },
+ "tos3": {
+  "archivo": "tos3.ogg",
+  "dur": 0.988,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.758,
+  "rms": 0.0856
+ },
+ "tos4": {
+  "archivo": "tos4.ogg",
+  "dur": 1.609,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.686,
+  "rms": 0.1093
+ }
+}
