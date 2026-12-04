@@ -22,5 +22,19 @@
   <div id="hint">mouse sobre una letra: autor · D: debug</div>
 </div>
 <script type="module" src="js/main.js"></script>
+<script>
+// Versión más nueva al abrir (sw.js) y al volver a la pestaña: si se subió algo mientras estaba abierta, se recarga.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+(() => {
+  const marca = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
+    .then(r => r.headers.get('last-modified') || r.headers.get('etag')).catch(() => null);
+  let actual = marca();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    const antes = await actual, ahora = await marca();
+    if (antes && ahora && antes !== ahora) location.reload(); else if (ahora) actual = Promise.resolve(ahora);
+  });
+})();
+</script>
 </body>
 </html>

@@ -7,7 +7,7 @@ import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
 import { ARTE } from './arte.js';
 import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro } from './titere_arte.js';
-import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA, PARED, Z_FONDO, CASILLERO, CASILLEROS } from './sala.js';
+import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA, PARED, Z_FONDO, CASILLERO, CASILLEROS, MATAFUEGOS } from './sala.js';
 
 export const W = 640, H = 360;
 // F10 (D46): especie de cada lugar, al azar pero fija (misma semilla siempre): las 6 repartidas parejo por la sala,
@@ -221,7 +221,7 @@ export class Scene {
       c.fillStyle = 'rgba(28,36,52,0.14)'; c.beginPath(); c.moveTo(...P(M.xa - 1, za - 1)); c.lineTo(...P(M.xb + 1, za - 1)); c.lineTo(...P(M.xb + 1, zb + 1)); c.lineTo(...P(M.xa - 1, zb + 1)); c.fill();
     }
     for (const sl of this.slots) { const p = piso(sl.wx - sl.mira * 1.5, sl.wz), r = 6.5 * sl.k * U; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / sl.wz, 0.32); }
-    for (const o of OBJETOS) if (!o.h && o.nombre !== 'matafuego') { const p = piso(o.X, o.Z), r = 9 * FC / o.Z; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / o.Z, 0.3); }
+    for (const o of OBJETOS) if (!o.h) { const p = piso(o.X, o.Z), r = 9 * FC / o.Z; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / o.Z, 0.3); }
     return cv;
   }
   // Pared del fondo pintada acá (antes era el dibujo de Gemini): paneles de oficina iluminados desde arriba a la
@@ -261,6 +261,7 @@ export class Scene {
     const K = CASILLERO, XF = lado * (PARED - K.fondo), H = K.alto, luz = lado > 0;
     const COL = luz ? { frente: '#78a2c6', puerta: '#86afd2', top: '#b3cde3', lado: '#5577a0', oscuro: '#2c3448' } : { frente: '#5a7fa3', puerta: '#6489ad', top: '#a3bfd8', lado: '#7fa6c9', oscuro: '#232a3a' };
     for (const L of CASILLEROS) if (L.lado === lado) {
+      if (L.i === 12) this._matafuego(c, D, MATAFUEGOS.find(m => m.lado === lado), quad); // en el hueco, antes de los de adelante
       quad([P(XF, H, L.z0), P(XF, H, L.z1), P(XW, H, L.z1), P(XW, H, L.z0)], COL.top);                       // tapa
       quad(plano(XF, L.z0, L.z1, 0, H), COL.frente);                                                          // frente
       quad(plano(XF, L.z0 + 0.5, L.z1 - 0.5, 2.2, H - 1.2), COL.puerta);                                    // puerta
@@ -272,6 +273,46 @@ export class Scene {
       if (L.i % K.porGabinete === K.porGabinete - 1 || L === CASILLEROS.filter(x => x.lado === lado).at(-1)) // costado del gabinete
         quad([P(XF, 0, L.z0), P(XW, 0, L.z0), P(XW, H, L.z0), P(XF, H, L.z0)], COL.lado);
     }
+  }
+  // Matafuego colgado en la pared, en el hueco entre dos gabinetes: cilindro rojo con brillo, etiqueta, válvula,
+  // manómetro, manguera y la abrazadera; arriba, el cartel rojo que sale de la pared (de canto, para que se lea).
+  _matafuego(c, D, M, quad) {
+    const lado = M.lado, XW = lado * PARED, zc = M.z1 - 7, Xc = lado * (PARED - 3.8), r = 3.1, out = -lado; // out: hacia la sala en pantalla
+    const P = (X, h, Z) => { const p = proy(X, h, Z); return [p.x, p.y]; }, s = proy(Xc, 0, zc).s, lw = 1 / D;
+    const y = h => proy(Xc, h, zc).y, bx = proy(Xc, 0, zc).x, w = r * s;
+    // cartel: chapa roja que sale de la pared, con el dibujo de un matafuego en blanco
+    quad([P(XW, 37, zc + 2), P(XW - lado * 9, 37, zc + 2), P(XW - lado * 9, 47, zc + 2), P(XW, 47, zc + 2)], '#d0342b', '#5a1018');
+    { const a = P(XW - lado * 4.5, 45.4, zc + 2), b = P(XW - lado * 4.5, 38.6, zc + 2), cw = 1.5 * s;
+      c.fillStyle = '#f7f3e8'; c.fillRect(a[0] - cw / 2, a[1] + 0.9 * s, cw, b[1] - a[1] - 0.9 * s); c.fillRect(a[0] - cw * 0.25, a[1], cw * 0.5, 1 * s); c.fillRect(a[0], a[1] + 0.2 * s, cw * 0.9, 0.4 * s); }
+    quad([P(XW, 43, zc + 2), P(XW - lado * 1.2, 43, zc + 2), P(XW - lado * 1.2, 45, zc + 2), P(XW, 45, zc + 2)], '#4a4658', null); // escuadra
+    // sombra en la pared y abrazadera
+    c.fillStyle = 'rgba(40,36,56,.28)'; c.beginPath(); c.roundRect(bx - w + out * 1.4 * s, y(30.5), 2 * w, y(7.5) - y(30.5), w); c.fill();
+    // cuerpo
+    const top = y(29), bot = y(8);
+    const g = c.createLinearGradient(bx - w, 0, bx + w, 0);
+    for (const [t, col] of [[0, '#5e0f0b'], [0.16, '#a81f17'], [0.34, '#ff7a63'], [0.46, '#e8392c'], [0.8, '#a01d16'], [1, '#5e0f0b']]) g.addColorStop(lado < 0 ? t : 1 - t, col);
+    c.fillStyle = g; c.strokeStyle = '#3a0a08'; c.lineWidth = lw * 1.2;
+    c.beginPath(); c.roundRect(bx - w, top, 2 * w, bot - top, [w * 0.95, w * 0.95, w * 0.35, w * 0.35]); c.fill(); c.stroke();
+    c.fillStyle = '#4a0c09'; c.fillRect(bx - w, bot - 1.1 * s, 2 * w, 1.1 * s);                                   // base
+    // etiqueta con renglones
+    const e0 = y(21.5), e1 = y(13); c.fillStyle = '#f1e9d2'; c.fillRect(bx - w * 0.84, e0, w * 1.68, e1 - e0);
+    c.fillStyle = '#2c2a36'; c.fillRect(bx - w * 0.84, e0 + (e1 - e0) * 0.18, w * 1.68, Math.max(lw, 0.9 * s));
+    c.fillStyle = '#8a8496'; for (const f of [0.45, 0.62, 0.79]) c.fillRect(bx - w * 0.6, e0 + (e1 - e0) * f, w * (f > 0.7 ? 0.8 : 1.2), Math.max(lw, 0.45 * s));
+    c.fillStyle = '#2c2a36'; c.fillRect(bx - w, y(25.6), 2 * w, 0.8 * s);                                         // abrazadera
+    // válvula, palanca, manómetro
+    c.fillStyle = '#3a3846'; c.fillRect(bx - w * 0.32, y(31.6), w * 0.64, top - y(31.6) + 0.6 * s);
+    c.fillStyle = '#c9cfd8'; c.fillRect(bx - w * 0.5 + (out < 0 ? -w * 0.9 : 0), y(32.6), w * 1.9, 0.7 * s);
+    c.fillStyle = '#e1e5ea'; c.fillRect(bx - w * 0.5 + (out < 0 ? -w * 0.9 : 0), y(32.6), w * 1.9, 0.25 * s);
+    const gx = bx - out * w * 0.75, gy = y(30.4), gr = 0.95 * s;
+    c.fillStyle = '#2c2a36'; c.beginPath(); c.arc(gx, gy, gr, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#f7f3e8'; c.beginPath(); c.arc(gx, gy, gr * 0.72, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#d0342b'; c.lineWidth = Math.max(lw, 0.25 * s); c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + gr * 0.5, gy - gr * 0.4); c.stroke();
+    // manguera: sale de la válvula, baja por el costado y termina en la boquilla
+    c.strokeStyle = '#1d1b26'; c.lineWidth = 0.8 * s; c.lineCap = 'round'; c.beginPath();
+    c.moveTo(bx + out * w * 0.3, y(30.8)); c.bezierCurveTo(bx + out * (w + 2.2 * s), y(31), bx + out * (w + 1.6 * s), y(24), bx + out * (w + 1 * s), y(13.5)); c.stroke(); c.lineCap = 'butt';
+    c.fillStyle = '#3a3846'; c.fillRect(bx + out * (w + 1 * s) - 0.6 * s, y(13.5), 1.2 * s, 2.2 * s);
+    // brillo arriba del domo
+    c.fillStyle = 'rgba(255,220,210,.55)'; c.fillRect(bx - out * w * 0.35 - 0.4 * s, top + 1.2 * s, 0.8 * s, (bot - top) * 0.5);
   }
   // Decoración de las paredes laterales en perspectiva: reloj (izquierda) y el cuadro del mono (derecha). Se dibuja en
   // cada cuadro (el reloj marca la hora real y el retrato sale del títere horneado).
@@ -322,26 +363,64 @@ export class Scene {
     for (const h of [H - 4.5, H - 6.3, H - 8.1]) { const f = q => [XF + (ex - XF) * q, zb + (ez - zb) * q]; const [x1, z1] = f(0.22), [x2, z2] = f(0.78); c.moveTo(...P(x1, h, z1)); c.lineTo(...P(x2, h, z2)); }
     c.stroke();
   }
-  // El retrato (de frente, sin perspectiva): marco de madera con biseles iluminados, fondo verde agua y un mono de pie
-  // con una banana (el títere horneado). Se arma una vez, cuando el títere ya cargó.
+  // El retrato (de frente, sin perspectiva): marco de madera con biseles iluminados y el fundador de la sala, un mono
+  // viejo de canas, bigote y chivita blancos, anteojos, traje blanco y moñito de cordón, con su balde de bananas a
+  // rayas (un guiño a cierto coronel de las presas fritas). Se arma una vez.
   _retrato() {
     if (this._ret) return this._ret;
-    if (!TIT.listo) return null;
-    const f = cuadro('chimpance/caminar/frente', 0); if (!hayCuadro(f)) return null;
     const w = 120, h = 150, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
     const m = 12, tri = (pts, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(...pts[0]); for (const q of pts.slice(1)) c.lineTo(...q); c.fill(); };
+    const elip = (x, y, rx, ry, col, rot = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); c.fill(); };
     tri([[0, 0], [w, 0], [w - m, m], [m, m]], '#b98a5c'); tri([[0, 0], [m, m], [m, h - m], [0, h]], '#a57a52');      // biseles con luz
     tri([[w, 0], [w, h], [w - m, h - m], [w - m, m]], '#6e4a2c'); tri([[0, h], [m, h - m], [w - m, h - m], [w, h]], '#5e3f25');
     c.strokeStyle = '#d6a978'; c.lineWidth = 2; c.strokeRect(m - 3, m - 3, w - 2 * m + 6, h - 2 * m + 6);
     let g = c.createLinearGradient(m, m, w - m, h - m); g.addColorStop(0, '#6cc0b3'); g.addColorStop(1, '#2a6862');
     c.fillStyle = g; c.fillRect(m, m, w - 2 * m, h - 2 * m);
-    g = c.createRadialGradient(w / 2, h * 0.45, 4, w / 2, h * 0.45, 60); g.addColorStop(0, 'rgba(255,240,190,.45)'); g.addColorStop(1, 'rgba(255,240,190,0)');
+    g = c.createRadialGradient(w / 2, h * 0.42, 4, w / 2, h * 0.42, 62); g.addColorStop(0, 'rgba(255,240,190,.5)'); g.addColorStop(1, 'rgba(255,240,190,0)');
     c.fillStyle = g; c.fillRect(m, m, w - 2 * m, h - 2 * m);
     c.save(); c.beginPath(); c.rect(m, m, w - 2 * m, h - 2 * m); c.clip();
-    dibujar(c, f, w / 2 - 4, h - m + 46, 1.25, false, false); // de medio cuerpo, como un retrato
-    c.translate(w * 0.74, h * 0.66); c.rotate(-0.9); c.fillStyle = '#f3d34a'; c.strokeStyle = '#5a3d10'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(-16, -5); c.quadraticCurveTo(0, 20, 18, -7); c.quadraticCurveTo(0, 7, -16, -5); c.fill(); c.stroke();
-    c.fillStyle = '#5a3d10'; c.fillRect(-20, -8, 5, 5); c.restore();
+    const X = 60;
+    // traje blanco: hombros, solapas, camisa y el moñito de cordón negro
+    tri([[14, 140], [20, 116], [42, 103], [78, 103], [100, 116], [106, 140]], '#ece8e0');
+    tri([[14, 140], [20, 116], [42, 103], [48, 140]], '#d6d0c5'); tri([[106, 140], [100, 116], [78, 103], [92, 140]], '#dcd6cb');
+    tri([[48, 103], [72, 103], [60, 128]], '#fbfaf7');                                                   // camisa
+    tri([[44, 104], [52, 104], [60, 128], [50, 140], [44, 120]], '#c9c2b6'); tri([[76, 104], [68, 104], [60, 128], [70, 140], [76, 120]], '#cfc8bc'); // solapas
+    c.strokeStyle = '#9e978a'; c.lineWidth = 1; c.beginPath(); c.moveTo(60, 128); c.lineTo(60, 140); c.stroke();
+    c.fillStyle = '#9e978a'; c.fillRect(58, 131, 2, 2); c.fillRect(58, 136, 2, 2);                      // botones
+    tri([[60, 107], [51, 103], [51, 111]], '#1d1b26'); tri([[60, 107], [69, 103], [69, 111]], '#1d1b26'); elip(60, 107, 2, 2, '#1d1b26');
+    c.strokeStyle = '#1d1b26'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(59, 108); c.lineTo(56, 119); c.moveTo(61, 108); c.lineTo(64, 120); c.stroke();
+    // cabeza: pelo gris con canas, orejas, cara clara
+    elip(31, 70, 9, 10, '#7a6a5e'); elip(89, 70, 9, 10, '#7a6a5e'); elip(31, 70, 5.5, 6.5, '#d9b393'); elip(89, 70, 5.5, 6.5, '#d9b393');
+    elip(X, 66, 30, 31, '#857565');
+    for (const [x, y, rx, ry, col] of [[35, 74, 8, 14, '#e9e6e1'], [85, 74, 8, 14, '#e9e6e1']]) elip(x, y, rx, ry, col); // patillas canosas
+    c.fillStyle = '#f4f2ee'; c.beginPath(); c.moveTo(34, 54); c.quadraticCurveTo(32, 37, 52, 35); c.quadraticCurveTo(76, 32, 87, 46); c.quadraticCurveTo(89, 51, 86, 54);
+    c.quadraticCurveTo(80, 44, 70, 43); c.quadraticCurveTo(62, 40, 56, 44); c.quadraticCurveTo(46, 42, 39, 49); c.quadraticCurveTo(36, 51, 34, 54); c.fill();   // pelo blanco peinado de costado
+    c.strokeStyle = '#cfcac2'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(42, 42); c.quadraticCurveTo(56, 35, 78, 39); c.stroke();
+    elip(50, 62, 12, 13, '#e6c6a6'); elip(70, 62, 12, 13, '#e6c6a6'); elip(X, 82, 18, 14, '#e6c6a6'); elip(X, 86, 15, 11, '#dcb998');
+    c.strokeStyle = '#c69e7c'; c.lineWidth = 1; c.beginPath(); c.moveTo(51, 50); c.quadraticCurveTo(60, 47, 69, 50); c.moveTo(53, 53); c.quadraticCurveTo(60, 51, 67, 53); c.stroke(); // arrugas
+    elip(49, 54, 7, 2.6, '#fbfaf7', -0.15); elip(71, 54, 7, 2.6, '#fbfaf7', 0.15);                      // cejas blancas
+    // ojos y anteojos de marco negro
+    elip(50, 63, 3.2, 3.4, '#2a1d14'); elip(70, 63, 3.2, 3.4, '#2a1d14'); c.fillStyle = '#fff'; c.fillRect(51, 61, 1.5, 1.5); c.fillRect(71, 61, 1.5, 1.5);
+    c.strokeStyle = '#141219'; c.lineWidth = 2.4; c.beginPath(); c.roundRect(41, 57, 18, 13, 4); c.roundRect(61, 57, 18, 13, 4); c.moveTo(59, 62); c.lineTo(61, 62); c.moveTo(41, 61); c.lineTo(34, 60); c.moveTo(79, 61); c.lineTo(86, 60); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(43, 59, 4, 2); c.fillRect(63, 59, 4, 2);
+    // nariz, bigote blanco, sonrisa y chivita
+    elip(56.5, 78, 1.6, 1.3, '#4a3426'); elip(63.5, 78, 1.6, 1.3, '#4a3426');
+    c.fillStyle = '#fbfaf7'; c.beginPath(); c.moveTo(60, 82); c.quadraticCurveTo(52, 79, 44, 87); c.quadraticCurveTo(52, 86, 60, 86.5); c.quadraticCurveTo(68, 86, 76, 87); c.quadraticCurveTo(68, 79, 60, 82); c.fill();
+    c.strokeStyle = '#b9b2a8'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(60, 82.5); c.lineTo(60, 86); c.stroke();
+    c.strokeStyle = '#7a4a36'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(54, 90); c.quadraticCurveTo(60, 93, 66, 90); c.stroke();
+    c.fillStyle = '#fbfaf7'; c.beginPath(); c.moveTo(53, 94); c.quadraticCurveTo(60, 92, 67, 94); c.lineTo(61, 105); c.lineTo(59, 105); c.closePath(); c.fill();
+    c.fillStyle = '#dcd8d2'; c.fillRect(59, 97, 2, 6);
+    // el balde a rayas rojas y blancas, lleno de bananas
+    c.save(); c.translate(92, 114);
+    for (const [bx, rot, fl] of [[-6, -0.35, 1], [5, 0.3, -1], [0, 0.05, 1]]) { // bananas curvas asomando
+      c.save(); c.translate(bx, 2); c.rotate(rot); c.scale(fl, 1);
+      c.fillStyle = '#f3d34a'; c.strokeStyle = '#8a6a10'; c.lineWidth = 1; c.beginPath();
+      c.moveTo(-3, 0); c.quadraticCurveTo(-5, -12, 3, -19); c.quadraticCurveTo(0, -11, 3, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffe98a'; c.fillRect(-2, -10, 1, 6); c.fillStyle = '#5a3d10'; c.fillRect(2, -21, 2, 3); c.restore(); }
+    c.beginPath(); c.moveTo(-11, 0); c.lineTo(11, 0); c.lineTo(8, 24); c.lineTo(-8, 24); c.closePath(); c.fillStyle = '#f7f3e8'; c.fill(); c.save(); c.clip();
+    c.fillStyle = '#c8282a'; for (let i = -12; i < 12; i += 6) c.fillRect(i, 0, 3, 24); c.restore();
+    c.strokeStyle = '#5a1018'; c.lineWidth = 1; c.stroke(); c.fillStyle = '#e9e3d6'; c.fillRect(-12, -1, 24, 3); c.restore();
+    c.restore();
     c.strokeStyle = '#3d2814'; c.lineWidth = 2; c.strokeRect(1, 1, w - 2, h - 2);
     c.fillStyle = '#e8c66a'; c.fillRect(w / 2 - 14, h - m + 3, 28, 6); // plaquita dorada
     return (this._ret = cv);
