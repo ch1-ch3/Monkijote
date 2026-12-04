@@ -228,14 +228,13 @@ function pose(nombre, t, estilo) {
       p.ojos = 'mareados'; p.boca = 'abierta'; p.cola = 'suelo'; p.estrellas = true; break; }
     case 'vacio': p.mono = false; break;
     // ---- el jefe: siempre de pie, derecho, serio ----
-    case 'jcaminar': case 'llevar': { // camina por el pasillo con el maletín, o llevándose a un mono de la mano (brazo atrás)
+    case 'jcaminar': case 'llevar': { // camina por el pasillo con el maletín; llevar: más rápido, con un mono que lo sigue atrás
       const lleva = nombre === 'llevar', c = (t / (lleva ? 480 : 620)) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.5;
       p.escritorio = false; p.silla = null; p.cadera = [20, 23.4 - b]; p.cuello = [lleva ? 21.6 : 20.8, 12.4 - b]; p.cabezaD = [1.6, -5.3]; p.inclina = lleva ? 0.05 : -0.06;
       p.pieA = [20 - s * 3.6, 40 - Math.max(0, -Math.cos(c)) * 1.2]; p.pieF = [20 + s * 3.6, 40 - Math.max(0, Math.cos(c)) * 1.2];
       p.manoF = [20 - s * 4.6, 27.8 - Math.abs(s) * 1.2]; p.lat = [-4.6, 4.6]; p.ojos = 'enojados';
-      // llevar: con la mano del lado de la cámara (para que se vea) tira hacia atrás del mono que se lleva
-      if (lleva) { p.manoF = [11, 26.6 + s * 0.4]; p.manoA = [20 + s * 4.6, 27.8 - Math.abs(s) * 1.2]; p.lat = [-4.6, 6.4]; p.abreF = 1; p.boca = 'dientes'; }
-      else { p.manoA = [20 + s * 2.4, 28.6]; p.maletin = true; }
+      // llevar: el mono lo sigue solo, atrás (sin tomarse de la mano): el jefe va más rápido y apretando los dientes
+      p.manoA = [20 + s * 2.4, 28.6]; p.maletin = true; if (lleva) p.boca = 'dientes';
       break; }
     case 'jparado': { // parado esperando: se acomoda las solapas del saco (tira hacia abajo cada tanto) y parpadea
       const m = t % 2600, tira = m > 1900 && m < 2300 ? 1 : 0;
@@ -447,10 +446,20 @@ export function puesto(esp, nombre, t, o = {}) {
       else if (P.ojos === 'apretados') { parte('cara', rampa(negro), cap(hf(4.6, -0.4, l * 1.0), hf(4.65, -1.0, l * 1.65), 0.3), { plano: true }); parte('cara', rampa(negro), cap(hf(4.65, -1.0, l * 1.65), hf(4.45, -0.4, l * 2.3), 0.3), { plano: true });
         parte('cara', rampa(ceja), cap(hf(4.3, -2.3, l * 0.7), hf(4.1, -2.1, l * 2.6), 0.4), { plano: true }); }
       else if (P.ojos === 'mareados') { parte('cara', rampa(negro), cap(hf(4.7, -1.3, l * 1.1), hf(4.5, 0, l * 2.2), 0.28), { plano: true }); parte('cara', rampa(negro), cap(hf(4.7, 0, l * 1.1), hf(4.5, -1.3, l * 2.2), 0.28), { plano: true }); }
+      else if (P.ojos === 'enojados') {
+        // ceño fruncido: ojos entrecerrados (el párpado de arriba baja), cejas gruesas y oscuras en V que se juntan
+        // y bajan hasta tocar el ojo, y dos arrugas verticales entre las cejas
+        parte('cara', rampa([244, 240, 230]), eli(ad(o, mu(aD, 0.18)), he, [0.75, 0.5, 0.85]), { plano: true });
+        parte('cara', rampa(negro), esf(ad(o, ad(ad(mu(aF, 0.42), mu(aD, 0.15)), mu(Sh, l * 0.1))), 0.45), { plano: true });
+        const cn = mix(ceja, negro, 0.55);
+        // (las puntas van bien adelante: si no, quedan dentro del cráneo y solo se ve la mitad)
+        parte('cara', rampa(cn), cap(hf(4.95, -1.0, l * 0.4), hf(4.75, -2.45, l * 2.75), 0.62), { plano: true });
+        parte('cara', rampa(cn), cap(hf(5, -1.5, l * 0.32), hf(4.9, -2.6, l * 0.45), 0.22), { plano: true });
+      }
       else {
         parte('cara', rampa([244, 240, 230]), eli(o, he, [0.75, 0.75, 0.85]), { plano: true });
         parte('cara', rampa(negro), esf(ad(o, ad(mu(aF, 0.42), mu(Sh, l * 0.1))), 0.52), { plano: true });
-        const cj = P.ojos === 'enojados' ? [-1.6, -2.4] : P.ojos === 'tristes' ? [-2.3, -1.6] : [-1.95, -1.95];
+        const cj = P.ojos === 'tristes' ? [-2.3, -1.6] : [-1.95, -1.95];
         parte('cara', rampa(ceja), cap(hf(4.3, cj[0], l * 0.7), hf(4.1, cj[1], l * 2.6), 0.42), { plano: true });
       }
       if (P.ojos === 'cerrados') parte('cara', rampa(ceja), cap(hf(4.3, -1.9, l * 0.7), hf(4.1, -1.9, l * 2.6), 0.4), { plano: true });
