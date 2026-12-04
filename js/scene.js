@@ -6,7 +6,7 @@ import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
 import { ARTE } from './arte.js';
 import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro } from './titere_arte.js';
-import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR } from './sala.js';
+import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA } from './sala.js';
 
 export const W = 640, H = 360;
 // F10 (D46): especie de cada lugar, al azar pero fija (misma semilla siempre): las 6 repartidas parejo por la sala,
@@ -26,9 +26,13 @@ function especiesSala(slots) {
 export function buildSlots() { const out = lugares(); especiesSala(out); return out; }
 
 const ANIM_MS = 110;
+export const REPONE_MS = 90000; // F10 (D50): a los 90 s de llevarse un teclado de repuesto, la pila vuelve a estar llena
 // F10 (D49): colores de la mesa larga, los mismos del títere (js/titere3d.js: MADERA, MADERA2, PATA con su rampa de luz)
-const MUEBLE = { tapa: '#e1e2e3', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
-const SEP_MESA = 42;
+// F10 (D50): cables de los teclados (unidades del mundo): dónde termina el teclado (borde de atrás, ya con el giro del
+// horneado), cuánto más hacia la pantalla se une al central, grosores y colores.
+const CABLE = { teclado: 16.8, une: 7, grosor: 0.6, precinto: 1.3, color: '#2b303b', colorP: '#0d0f13' };
+const SEP = 42;
+const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
 export const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
 const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
@@ -67,6 +71,7 @@ export class Scene {
     this.toolHover = false; // hay una herramienta elegida: resaltar el mono bajo el cursor
     this.eventos = null;    // F4: eventos (globos, caminantes, oscuridad, bitácora); lo pone main.js
     this.drawn = new Array(this.slots.length).fill('teclear'); // estado dibujado en el último cuadro
+    this.sacados = [[], []]; // F10 (D50): cuándo se llevó el jefe cada teclado de repuesto (por lado)
     this.cab = [];          // F10 (D46): cuadro del títere de cada mono en el último dibujo (para la cabeza)
     this.hud = null; this.hc = null; this.D = 2; this.f = 1; // F5: capa de texto en píxeles reales (la pone main.js)
   }
@@ -101,40 +106,62 @@ export class Scene {
   // F10 (D49): filas de atrás hacia adelante; en cada una, los tramos de las mesas largas y los monos (de afuera hacia
   // el pasillo: el de espaldas al pasillo tapa a la mesa, el de cara queda detrás). Los que caminan se meten entre filas.
   _filas() {
-    const filas = [];
+    const filas = [], fila = Z => Math.max(0, Math.min(FILAS - 1, Math.round((Z - zFila(0)) / PASO))); // fila a la que pertenece una Z
     for (let i = FILAS - 1; i >= 0; i--) {
-      const mesas = MESAS.filter(M => i < M.n).map(M => this._tramo(M, i));
-      const monos = this.slots.filter(s => s.fila === i).sort((a, b) => Math.abs(b.wx) - Math.abs(a.wx));
-      filas.push({ ay: proy(0, 0, zFila(i)).y, mesas, monos });
+      const mesas = MESAS.filter(M => i < M.n).map(M => this._tramo({ xa: M.A + MESA.desde, xb: M.A + MESA.hasta, f0: 0, f1: M.n - 1, punta: PUNTA.adelante, cola: PUNTA.atras, A: M.A }, i));
+      for (const M of INSUMOS) if (i >= M.f0 && i <= M.f1) mesas.push(this._tramo({ ...M, punta: PUNTA.insumos, cola: PUNTA.insumos, insumos: true }, i));
+      // de afuera hacia el pasillo del medio: monos y cosas (las de las mesas de insumos van después de su tramo)
+      const cosas = [...this.slots.filter(s => s.fila === i).map(s => ({ s, X: s.wx })), ...OBJETOS.filter(o => fila(o.Z) === i).map(o => ({ o, X: o.X }))];
+      cosas.sort((a, b) => Math.abs(b.X) - Math.abs(a.X) || (a.o ? -1 : 1));
+      filas.push({ ay: proy(0, 0, zFila(i)).y, mesas, cosas, monos: cosas.filter(x => x.s).map(x => x.s) });
     }
     return filas;
   }
   // Un tramo de mesa larga (el de la fila i) en perspectiva: patas, faldón y canto del lado del pasillo, la punta
   // (en la primera fila) y la tapa; con el contorno oscuro del títere. Coordenadas lógicas.
-  _tramo(M, i) {
-    const xa = M.A + MESA.desde, xb = M.A + MESA.hasta, izq = M.A + SEP_MESA / 2 < 0, xs = izq ? xb : xa, xf = izq ? xb - MESA.faldonIn : xa + MESA.faldonIn;
-    const Zc = zFila(i), z1 = i === 0 ? Zc - 14 : Zc - PASO / 2, z2 = i === M.n - 1 ? Zc + 14 : Zc + PASO / 2 + 0.5;
+  // T: { xa, xb (ancho de la tapa), f0, f1 (primera y última fila), punta, cola (cuánto sobresale adelante y atrás) }
+  _tramo(T, i) {
+    const { xa, xb } = T, izq = xa + xb < 0, xs = izq ? xb : xa, xf = izq ? xb - MESA.faldonIn : xa + MESA.faldonIn;
+    const Zc = zFila(i), ini = i === T.f0, fin = i === T.f1, z1 = ini ? Zc - T.punta : Zc - PASO / 2, z2 = fin ? Zc + T.cola : Zc + PASO / 2 + 0.5;
     const KV = altura(), P = (X, h, Z) => { const p = proy(X, h * KV, Z); return [p.x, p.y]; }; // alturas como las del horneado
     const top = MESA.h, bot = MESA.h - MESA.grosor, f0 = MESA.faldon[0], polys = [], lines = [];
     const q = (col, ...pts) => polys.push({ col, pts });
-    const patas = i === 0 ? [z1 + 1.6] : i === M.n - 1 ? [z2 - 2] : i % 3 === 1 ? [Zc] : [];
+    const patas = ini ? [z1 + 1.6] : fin ? [z2 - 2] : (i - T.f0) % 3 === 1 ? [Zc] : [];
     for (const zp of patas) for (const xp of [xa + 1, xb - 1]) {
       q(MUEBLE.pata, P(xp - 0.6, 0, zp), P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp), P(xp - 0.6, f0, zp));
       lines.push([P(xp - 0.6, 0, zp), P(xp - 0.6, f0, zp)], [P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp)]);
     }
     q(MUEBLE.faldon, P(xf, f0, z1 + 0.8), P(xf, f0, z2), P(xf, bot, z2), P(xf, bot, z1 + 0.8));
     lines.push([P(xf, f0, z1 + 0.8), P(xf, f0, z2)]);
-    if (i === 0) {
+    if (ini) {
       q(MUEBLE.faldon, P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8), P(xb - 0.8, bot, z1 + 0.8), P(xa + 0.8, bot, z1 + 0.8));
       q(MUEBLE.canto, P(xa, bot, z1), P(xb, bot, z1), P(xb, top, z1), P(xa, top, z1));
       lines.push([P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8)], [P(xa, bot, z1), P(xb, bot, z1)], [P(xa, bot, z1), P(xa, top, z1)], [P(xb, bot, z1), P(xb, top, z1)]);
     }
     q(MUEBLE.canto, P(xs, bot, z1), P(xs, bot, z2), P(xs, top, z2), P(xs, top, z1));
     lines.push([P(xs, bot, z1), P(xs, bot, z2)]);
-    q(MUEBLE.tapa, P(xa, top, z1), P(xb, top, z1), P(xb, top, z2), P(xa, top, z2));
+    q(T.insumos ? MUEBLE.tapaInsumos : MUEBLE.tapa, P(xa, top, z1), P(xb, top, z1), P(xb, top, z2), P(xa, top, z2));
     lines.push([P(xa, top, z1), P(xa, top, z2)], [P(xb, top, z1), P(xb, top, z2)]);
-    if (i === 0) lines.push([P(xa, top, z1), P(xb, top, z1)]);
-    if (i === M.n - 1) lines.push([P(xa, top, z2 - 0.5), P(xb, top, z2 - 0.5)]);
+    if (ini) lines.push([P(xa, top, z1), P(xb, top, z1)]);
+    if (fin) lines.push([P(xa, top, z2 - 0.5), P(xb, top, z2 - 0.5)]);
+    // F10 (D50): nada inalámbrico. Un cable central por el medio de la mesa que va hacia la pantalla (y al final baja al
+    // piso); cada teclado se le une con un cable corto en curva suave, y todo va agarrado con precintos negros.
+    const cables = [], precintos = [];
+    if (T.A != null) {
+      const xc = T.A + SEP / 2, hc = top + 0.35, zj = Zc + CABLE.une, s = proy(xc, 0, Zc).s;
+      const desde = ini ? zj : z1, hasta = fin ? z2 - 0.6 : z2;
+      const central = [P(xc, hc, desde), P(xc, hc, hasta)];
+      if (fin) central.push(P(xc, hc - 0.3, z2 + 0.4), P(xc, 0, z2 + 1.2)); // cae por la punta del fondo hasta el piso
+      cables.push(central);
+      for (const lado of [1, -1]) { // del borde de atrás del teclado (lado: +1 el que mira a +x) al cable central, hacia la pantalla
+        const x0 = lado > 0 ? T.A + CABLE.teclado : T.A + SEP - CABLE.teclado, pts = [];
+        for (let k = 0; k <= 8; k++) { const u = k / 8, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+          pts.push(P(a * x0 + b * (xc - lado * 1.2) + c * xc, hc, a * Zc + b * (Zc + 1) + c * zj)); }
+        cables.push(pts);
+      }
+      for (let z = zj; z < z2; z += PASO / 2) if (z > z1) precintos.push([P(xc - 1.1, hc + 0.1, z), P(xc + 1.1, hc + 0.1, z)]);
+      return { polys, lines, cables, precintos, grosor: Math.max(1.1 / this.SD, CABLE.grosor * s), grosorP: Math.max(2 / this.SD, CABLE.precinto * s) };
+    }
     return { polys, lines };
   }
   _mesa(c, m) {
@@ -142,6 +169,15 @@ export class Scene {
     c.strokeStyle = MUEBLE.borde; c.lineWidth = 1.1 / this.SD; c.beginPath();
     for (const [a, b] of m.lines) { c.moveTo(...a); c.lineTo(...b); }
     c.stroke();
+    if (m.cables) {
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = CABLE.color; c.lineWidth = m.grosor; c.beginPath();
+      for (const pts of m.cables) { c.moveTo(...pts[0]); for (let j = 1; j < pts.length; j++) c.lineTo(...pts[j]); }
+      c.stroke();
+      c.strokeStyle = CABLE.colorP; c.lineWidth = m.grosorP; c.lineCap = 'butt'; c.beginPath();
+      for (const [a, b] of m.precintos) { c.moveTo(...a); c.lineTo(...b); }
+      c.stroke(); c.restore();
+    }
   }
 
   _buildBackground(D = this.SD) {
@@ -182,7 +218,7 @@ export class Scene {
     // cables y bananas
     c.strokeStyle = '#2a3345'; c.lineWidth = 1;
     for (const [x1, x2] of [[300, 250], [345, 410], [296, 190]]) { c.beginPath(); c.moveTo(x1, 330); c.quadraticCurveTo((x1 + x2) / 2, 350, x2, H); c.stroke(); }
-    for (const [X, Z] of [[7, 590], [-9, 470], [5, 380], [-6, 300], [9, 240], [-101, 420], [104, 330], [-188, 260], [99, 520]]) { const p = piso(X, Z); this._banana(c, Math.round(p.x - 3), Math.round(p.y - 2)); }
+    for (const [X, Z] of [[7, 590], [-9, 470], [5, 380], [-6, 300], [9, 240], [-101, 420], [104, 330], [-141, 560], [99, 520], [143, 380], [-219, 350]]) { const p = piso(X, Z); this._banana(c, Math.round(p.x - 3), Math.round(p.y - 2)); }
     // F10 (D49): sombra de las mesas largas y de cada silla en el piso (no se mueven: van en el fondo)
     const P = (X, Z) => { const p = piso(X, Z); return [p.x, p.y]; };
     for (const M of MESAS) {
@@ -192,7 +228,12 @@ export class Scene {
         c.fillStyle = `rgba(28,36,52,${a})`; c.beginPath(); c.moveTo(...P(xa, za - d)); c.lineTo(...P(xb, za - d)); c.lineTo(...P(xb, zb + d)); c.lineTo(...P(xa, zb + d)); c.fill();
       }
     }
+    for (const M of INSUMOS) {
+      const za = zFila(M.f0) - PUNTA.insumos, zb = zFila(M.f1) + PUNTA.insumos;
+      c.fillStyle = 'rgba(28,36,52,0.14)'; c.beginPath(); c.moveTo(...P(M.xa - 1, za - 1)); c.lineTo(...P(M.xb + 1, za - 1)); c.lineTo(...P(M.xb + 1, zb + 1)); c.lineTo(...P(M.xa - 1, zb + 1)); c.fill();
+    }
     for (const sl of this.slots) { const p = piso(sl.wx - sl.mira * 1.5, sl.wz), r = 6.5 * sl.k * U; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / sl.wz, 0.32); }
+    for (const o of OBJETOS) if (!o.h) { const p = piso(o.X, o.Z), r = 9 * FC / o.Z; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / o.Z, 0.3); }
     return cv;
   }
   // Sombra suave (elipse con degradé) en coordenadas lógicas.
@@ -338,6 +379,18 @@ export class Scene {
     dibujar(c, f, ax, ay, sc, flip, true, sh);
     this.cab[s.id] = { f, ax, ay, sc, flip, sh, q: TIT.meta.q.mono };
   }
+  // F10 (D50): una cosa de la sala (horneada con la misma cámara que los monos); la pila de teclados según cuántos quedan.
+  _dibujarObjeto(c, o, now) {
+    let n = o.nombre;
+    if (n === 'teclados') { const q = this.repuestos(o.X < 0 ? 0 : 1, now); if (!q) return; n += '#' + q; }
+    const f = cuadro('obj/' + n, 0); if (!hayCuadro(f)) return;
+    const p = proy(o.X, 0, o.Z), D = this.SD;
+    dibujar(c, f, p.x * D, p.y * D, U * p.k * D / TIT.meta.q.mono, o.X > 0, true, inclinacion());
+  }
+  // F10 (D50): teclados de repuesto en la pila de cada lado (0 izquierda, 1 derecha): el jefe se lleva uno y al rato
+  // alguien la vuelve a llenar (REPONE_MS después de cada uno que se llevó).
+  repuestos(lado, now) { return Math.max(0, 4 - this.sacados[lado].filter(t => now - t < REPONE_MS).length); }
+  sacarTeclado(lado, now) { this.sacados[lado].push(now); this.sacados[lado] = this.sacados[lado].filter(t => now - t < REPONE_MS); }
   // Punto de la cabeza del mono id en coordenadas lógicas (globos y ojos en el apagón); null si no hay títere.
   _cabeza(id) {
     const q = this.cab[id]; if (!q) return null;
@@ -369,7 +422,8 @@ export class Scene {
     for (const F of this.filas) {
       while (ai < actors.length && actors[ai].y < F.ay) actors[ai++].draw();
       for (const m of F.mesas) this._mesa(c, m);
-      for (const s of F.monos) {
+      for (const { s, o } of F.cosas) {
+      if (o) { if (tit) { c.setTransform(1, 0, 0, 1, 0, 0); this._dibujarObjeto(c, o, now); c.setTransform(D, 0, 0, D, 0, 0); } continue; }
       const [st, fr] = this._state(s.id, now);
       this.drawn[s.id] = st;
       if (tit) { // F10 (D46): el títere horneado, en píxeles reales
@@ -459,9 +513,11 @@ export class Scene {
     if (b.comiendo) { if (j.come == null) j.come = now; } else j.come = null;
     let a, t = now, flip = j.flip;
     if (b.parado && b.comiendo) { a = 'jcomer'; t = (now - j.come) * COMER_JEFE / (EV.robo?.comerMs ?? 4000); }
+    else if (b.accion === 'agarra') { a = 'jagarra'; flip = b.mira < b.x; }                        // F10 (D50): agarra el repuesto de la pila
+    else if (b.accion === 'da' && b.visita != null) { a = 'jdar'; flip = this.center(b.visita).x < b.x; } // y se lo da al mono
     else if (b.parado && b.visita != null) { a = 'reta'; flip = this.center(b.visita).x < b.x; } // lo señala
     else if (b.parado) a = 'jparado';
-    else a = (b.lleva ? 'llevar/' : 'jcaminar/') + j.dir;
+    else a = (b.lleva ? 'llevar/' : b.accion === 'lleva' ? 'jteclado/' : 'jcaminar/') + j.dir;
     const f = cuadro('jefe/' + a, t);
     if (!hayCuadro(f)) return false;
     this._sombra(c, b.x, b.y, 7 * ks, 1.9 * ks, 0.45);

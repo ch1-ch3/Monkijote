@@ -68,7 +68,7 @@ const R = {};
 
 // 3) Contagio en ≥200 corridas: 0–4 contagiados, más peso en los valores bajos; retardos 0,5–1,5 s; vecinos cercanos
 {
-  const N = 400, hist = [0, 0, 0, 0, 0], retardos = [], dist = [], gens = [0, 0, 0, 0, 0];
+  const N = 800, hist = [0, 0, 0, 0, 0], retardos = [], dist = [], gens = [0, 0, 0, 0, 0];
   let sucios = 0, nadaDurante = true, fuera = 0;
   for (let k = 0; k < N; k++) {
     const w = mundo(1000 + k); run(w, 500 + (k % 7) * 113);

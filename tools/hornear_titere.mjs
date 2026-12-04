@@ -13,7 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
-const { puesto, jefe, rasterizar, encuadre, aPantalla, CAM, ESPECIES } = await import('../js/titere3d.js');
+const { puesto, jefe, objeto, OBJETOS3D, rasterizar, encuadre, aPantalla, CAM, ESPECIES } = await import('../js/titere3d.js');
+const { MESA: MESA_SALA } = await import('../js/sala.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(root, 'assets', 'titere');
@@ -57,7 +58,11 @@ const JEFE = [
   ['jparado', 'jparado', rango(0, 100, 26), { dir: 55 }],
   ['reta', 'reta', rango(0, 450, 2), { dir: 'der' }],
   ['jcomer', 'jcomer#1', rango(0, 360, 14), { dir: 40 }],
+  ...Object.keys(DIRS).map(d => ['jteclado/' + d, 'jteclado', rango(0, 77.5, 8), { dir: d }]), // F10 (D50): repone un teclado
+  ['jdar', 'jdar#0', [0], { dir: 'der' }], ['jagarra', 'jdar#1', [0], { dir: 'der' }],
 ];
+// F10 (D50): cosas de la sala; las de las mesas de insumos se hornean apoyadas a la altura de la mesa
+const SOBRE_MESA = new Set(['teclados', 'resma', 'impresora', 'rubik', 'avion', 'laptop']);
 
 // ---- rasterizado de un cuadro: recorta lo transparente y guarda dónde cae el ancla y la cabeza ----
 function cuadro(L, q, ancla, ocultar = null) {
@@ -92,6 +97,7 @@ for (const [o, mira] of Object.entries(ORIENT)) {
   anim(`${o}/vacio`, 'base', [0], t => puesto('chimpance', 'vacio', t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
   for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
 }
+for (const o of OBJETOS3D) anim('obj/' + o, 'jefe', [0], () => objeto(o, SOBRE_MESA.has(o.split('#')[0]) ? MESA_SALA.h : 0), Q.mono, [0, 0, 0]);
 console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
 CAM.yaw = YAW.pasillo;
 for (const e of ESP) for (const [n, p, ts, ds] of PIE) for (const d of ds) { const ang = DIRS[d];

@@ -33,6 +33,60 @@ const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0]
 const nz = a => mu(a, 1 / (Math.hypot(...a) || 1));
 const Y = [0, 1, 0];
 
+// ---- F10 (D50): cosas de la sala (sin mono): sobre las mesas de insumos y en el piso ----
+// Apoyadas en la altura h (la tapa de la mesa o el piso), centradas en el origen. x: hacia el pasillo del medio, z: hacia la cámara.
+const GIRO = (a) => { const c = Math.cos(a), s = Math.sin(a); return [[c, 0, -s], Y, [s, 0, c]]; }; // ejes girados en el piso
+const PAPEL = '#f3f2ec', CARTON = '#b98a52', GRIS = '#cfd5dd', GRIS2 = '#9aa3b0', OSCURO = '#323a48';
+export const OBJETOS3D = ['teclados#1', 'teclados#2', 'teclados#3', 'teclados#4', 'resma', 'impresora', 'rubik', 'avion', 'laptop', 'caja', 'cajas', 'tacho', 'bollos', 'fotocopiadora'];
+export function objeto(nombre, h = 0) {
+  const L = [], parte = (g, c, f) => L.push({ g, c: typeof c === 'string' ? rampa(c) : c, f }), P = (x, y, z) => [x, h + y, z];
+  const [base, n] = nombre.split('#');
+  switch (base) {
+    case 'teclados': for (let i = 0; i < +n; i++) { // pila de teclados de repuesto, cada uno un poco girado
+      const [A, , Wd] = GIRO((i % 2 ? 1 : -1) * 0.07 * (i + 1)); teclado(parte, P(0, 0.45 + i * 0.86, (i % 2) * 0.4), A, Y, Wd); } break;
+    case 'resma': // resma de papel con su faja, y una hoja suelta arriba
+      parte('papel', PAPEL, caja(P(0, 1.3, 0), GIRO(0.1), [3, 1.3, 4.2])); parte('faja', '#6fa8dc', caja(P(0, 1.3, 0), GIRO(0.1), [3.04, 1.33, 1.1]));
+      parte('hoja', PAPEL, caja(P(0.6, 2.68, 0.4), GIRO(-0.25), [3, 0.06, 4.2])); break;
+    case 'impresora': // impresora de escritorio: cuerpo, tapa, bandeja de salida con una hoja, panel y luz verde
+      parte('cuerpo', GRIS, caja(P(0, 2.6, 0), GIRO(0), [4.6, 2.6, 5.8])); parte('tapa', GRIS2, caja(P(-0.3, 5.45, 0), GIRO(0), [4.2, 0.25, 5.5]));
+      parte('bandeja', '#8c96a3', caja(P(5.6, 1.2, 0), GIRO(0), [1.4, 0.18, 4.4])); parte('hoja', PAPEL, caja(P(5.4, 1.55, 0.3), GIRO(0.08), [1.9, 0.06, 3.6]));
+      parte('ranura', OSCURO, caja(P(4.62, 2.5, 0), GIRO(0), [0.04, 0.3, 4.4])); parte('panel', OSCURO, caja(P(2.6, 5.75, 3.4), GIRO(0), [1.2, 0.12, 1.6]));
+      parte('luz', '#4be07a', esf(P(2.6, 5.95, 1.2), 0.45)); break;
+    case 'rubik': { // cubo de Rubik mezclado: cuerpo negro y 9 stickers por cara
+      const E = GIRO(0.45), Cc = P(0, 1.45, 0), col = ['#f4f4f0', '#d63a32', '#2f63d6', '#2fae5c', '#f2d23a', '#f08a2a'];
+      parte('cubo', '#1b1d24', caja(Cc, E, [1.45, 1.45, 1.45]));
+      let k = 0; for (const [ax, sg] of [[1, 1], [0, 1], [2, 1], [0, -1], [2, -1]]) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const u = [0, 1, 2].filter(i => i !== ax), off = [0, 0, 0]; off[ax] = sg * 1.47; off[u[0]] = a * 0.94; off[u[1]] = b * 0.94;
+        const c = ad(Cc, ad(ad(mu(E[0], off[0]), mu(E[1], off[1])), mu(E[2], off[2]))), hh = [0.41, 0.41, 0.41]; hh[ax] = 0.04;
+        parte('sticker', col[Math.floor(azar(7, k++) * 6)], caja(c, E, hh));
+      } break; }
+    case 'avion': { // avión de papel: dos alas en V y la quilla
+      const a = 0.6, E = GIRO(a), al = 0.42;
+      for (const sg of [-1, 1]) { const U2 = nz(ad(Y, mu(E[2], sg * al))), W2 = nz(cr(E[0], U2)); parte('ala', PAPEL, caja(ad(P(0, 1.1, 0), mu(E[2], sg * 1.1)), [E[0], U2, W2], [3.3, 0.05, 1.1])); }
+      parte('quilla', PAPEL, caja(P(0, 0.55, 0), E, [3, 0.5, 0.06])); break; }
+    case 'laptop': { // notebook abierta, la pantalla (verde, como las de la sala) mira al pasillo
+      const a = 0.28, Ut = [-Math.sin(a), Math.cos(a), 0], At = [Math.cos(a), Math.sin(a), 0];
+      parte('base', '#5b6472', caja(P(0, 0.3, 0), GIRO(0), [3.2, 0.3, 4.4])); parte('teclas', OSCURO, caja(P(0.4, 0.62, 0), GIRO(0), [1.8, 0.04, 3.6]));
+      parte('tapa', '#5b6472', caja(P(-3 - Math.sin(a) * 3, 0.6 + Math.cos(a) * 3, 0), [At, Ut, [0, 0, 1]], [0.2, 3, 4.4]));
+      parte('pantalla', '#6fae8a', caja(P(-2.8 - Math.sin(a) * 3, 0.6 + Math.cos(a) * 3.1, 0), [At, Ut, [0, 0, 1]], [0.05, 2.6, 4])); break; }
+    case 'caja': { // caja de cartón con cinta, abierta arriba y un teclado asomando
+      parte('caja', CARTON, caja(P(0, 4, 0), GIRO(0.15), [5, 4, 6.4])); parte('cinta', '#d8c28a', caja(P(0, 4, 0), GIRO(0.15), [5.04, 4.04, 1]));
+      const E = GIRO(0.15), A2 = nz(ad(E[0], [0, 0.9, 0])); teclado(parte, ad(P(0, 8.6, 1.2), mu(E[0], 0.6)), A2, nz(cr(E[2], A2)), E[2]); break; }
+    case 'cajas': // cajas apiladas
+      parte('caja', CARTON, caja(P(0, 4, 0), GIRO(0.1), [5.4, 4, 6.4])); parte('cinta', '#d8c28a', caja(P(0, 8.04, 0), GIRO(0.1), [5.44, 0.05, 1]));
+      parte('caja2', '#a87a46', caja(P(0.6, 10.6, -0.4), GIRO(-0.2), [4.2, 2.6, 5])); parte('caja3', CARTON, caja(P(4, 3, 9), GIRO(0.5), [3, 3, 3])); break;
+    case 'tacho': // tacho de basura lleno de bollos de papel
+      parte('tacho', '#6b7787', caja(P(0, 4.4, 0), GIRO(0.3), [3.2, 4.4, 3.2])); parte('borde', '#4d5664', caja(P(0, 8.9, 0), GIRO(0.3), [3.4, 0.25, 3.4]));
+      for (const [x, y, z, r] of [[-1, 9.6, 0.6, 1.5], [1.2, 9.9, -0.4, 1.4], [0.2, 10.9, -0.2, 1.3], [-0.6, 9.4, -1.6, 1.2]]) parte('bollo', PAPEL, esf(P(x, y, z), r)); break;
+    case 'bollos': for (const [x, z, r] of [[0, 0, 1.2], [3.4, 2, 1.05], [-2.6, 3.6, 1.15]]) parte('bollo', PAPEL, esf(P(x, r * 0.9, z), r)); break;
+    case 'fotocopiadora': // fotocopiadora grande de piso
+      parte('cuerpo', '#d7dbe2', caja(P(0, 8.6, 0), GIRO(0), [7.6, 8.6, 10])); parte('tapa', GRIS2, caja(P(-0.4, 17.6, 0), GIRO(0), [7.2, 0.45, 9.6]));
+      parte('panel', OSCURO, caja(P(4.6, 18.2, 5.6), GIRO(0), [2.4, 0.2, 3.2])); parte('luz', '#4be07a', esf(P(4.6, 18.5, 2), 0.5));
+      for (const y of [3.2, 7.4, 11.6]) parte('cajon', GRIS2, caja(P(7.62, y, 0), GIRO(0), [0.05, 1.7, 9.2]));
+      parte('bandeja', '#8c96a3', caja(P(9.2, 13.4, 0), GIRO(0), [1.6, 0.2, 6.6])); parte('hoja', PAPEL, caja(P(9.1, 13.75, 0.4), GIRO(0.06), [1.7, 0.06, 4.6])); break;
+  }
+  return L;
+}
 // ---- cámara: inclinada PITCH grados hacia abajo, mirando hacia el fondo (-z) ----
 // yaw: giro de la cámara (grados); con la mesa a la izquierda del pasillo se mira un poco desde la derecha y al revés,
 // como haría la perspectiva real desde el centro de la sala.
@@ -102,7 +156,7 @@ const BRAZO = [7.5, 7.3];
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
 export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3, jcomer: 2 };
 // Poses del jefe (de pie, sin silla ni mesa). La dirección (de frente, de espaldas, de costado) la da jefe(..., { dir }).
-export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1'];
+export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1', 'jteclado', 'jdar'];
 function pose(nombre, t, estilo) {
   const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0);
   const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
@@ -260,6 +314,18 @@ function pose(nombre, t, estilo) {
       else { const j = k - 8, muerde = !(j & 1); p.inclina = -0.05; p.banana = { pelada: 3, comiendo: true, largo: 5 - (j >> 1) * 0.9 };
         p.manoA = [19.4, 24]; p.lat = [-5.2, 1.6]; p.abreA = -1; p.manoF = sh(muerde ? [31.6, 18.4] : [32.4, 20.4]); p.boca = muerde ? 'abierta' : 'mastica'; p.ojos = muerde ? 'abiertos' : 'apretados'; }
       break; }
+    case 'jteclado': { // F10 (D50): camina con un teclado de repuesto agarrado con las dos manos delante de la panza (sin maletín)
+      const c = (t / 620) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.5;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4 - b]; p.cuello = [21, 12.4 - b]; p.cabezaD = [1.6, -5.3]; p.inclina = 0.02;
+      p.pieA = [20 - s * 3.6, 40 - Math.max(0, -Math.cos(c)) * 1.2]; p.pieF = [20 + s * 3.6, 40 - Math.max(0, Math.cos(c)) * 1.2];
+      const en = [27.4, 21.2 - b]; p.teclado = 'mano'; p.tecladoEn = en; p.tecladoInc = -0.15; p.manoA = en; p.manoF = en; p.lat = [-5.6, 5.6]; p.ojos = 'enojados';
+      break; }
+    case 'jdar': { // F10 (D50): se lo da al mono: los brazos estirados con el teclado; #1: lo agarra de la mesa (inclinado)
+      const agarra = estilo % 2 === 1;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [18.6, 40]; p.pieF = [22.2, 40];
+      p.cuello = agarra ? [24.4, 14.2] : [22, 12.6]; p.cabezaD = [2, -5.1]; p.inclina = agarra ? 0.35 : 0.06;
+      const en = agarra ? [31.6, 24.4] : [32.2, 18.6]; p.teclado = 'mano'; p.tecladoEn = en; p.tecladoInc = agarra ? 0 : -0.25; p.manoA = en; p.manoF = en; p.lat = [-5.6, 5.6];
+      p.ojos = 'enojados'; p.boca = agarra ? 'cerrada' : 'dientes'; break; }
     case 'reta': { // reta a un mono: se inclina hacia él, lo señala con el brazo estirado y le grita; la otra mano en la cintura
       const s = f2(450); p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [18.4, 40]; p.pieF = [22.4, 40];
       p.cuello = [22.2, 12.6]; p.cabezaD = [2, -5.1]; p.inclina = -0.05; p.gira = -0.1;

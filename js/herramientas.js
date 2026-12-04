@@ -1,7 +1,7 @@
 // F3: barra de herramientas (molestar / banana / jefe), cursores pixel y el jefe que recorre el pasillo.
 import { banana, molestar, jefeCerca, JEFE, BANANA } from './interacciones.js';
 import { drawSprite, BOSS } from './sprites.js';
-import { kDeY, camino, tiempos, enPiso, enParada, mundo } from './sala.js';
+import { kDeY, camino, tiempos, enPiso, enParada, mundo, piso, PILA, RECOGER } from './sala.js';
 
 // Íconos pixel 12×12 dibujados en código (mismo estilo que el atlas).
 const ICONS = {
@@ -33,7 +33,8 @@ function iconCanvas(name, scale = 1) {
 export const JEFE_VISITA = { esperaMs: 10000, vel: 60, pausaMs: 1300, entrada: { x: 320, y: 372 }, tope: 9000 };
 const PASILLO = 320;
 const kDe = kDeY; // F10 (D49): perspectiva continua (js/sala.js)
-const CERCA = { x: 60, z: 36 };  // unidades del mundo: de un pasillo llega a los dos monos de cada lado; ±1 fila
+const CERCA = { x: 60, z: 36 };
+export const TECLADO = { agarraMs: 800, darMs: 900, retaMs: 1500 }; // F10 (D50): agarra el repuesto, se lo da, lo reta  // unidades del mundo: de un pasillo llega a los dos monos de cada lado; ±1 fila
 // Recorrida del usuario: entra por adelante, sube por el pasillo hasta el fondo y vuelve (más lento al fondo).
 const yPatrulla = s => { const u = s < 0.5 ? s * 2 : (1 - s) * 2; return 372 - 252 * Math.pow(u, 0.8); };
 // s de la ida de la recorrida que pasa por la altura y (para retomarla desde ahí)
@@ -64,6 +65,7 @@ export class Jefe {
     this.pos = null; this.visitas = [];
     this.quijotes = []; // F11: { id, sale, llega } de cada vez que fue a cortar al del Quijote
     this.robos = [];    // F10: { id, sale, llega } de cada banana que fue a robar
+    this.teclados = []; // F10 (D50): { id, sale, agarra, llega } de cada teclado de repuesto que llevó
   if (eventos) eventos.hayJefe = true; // el Quijote solo sale si hay jefe: siempre lo echa él
   }
   get active() { return this.scene.boss !== null; }
@@ -87,6 +89,7 @@ export class Jefe {
     return porPasillos(desde, enParada(this.scene.slots[id]));
   }
   _irA(id, desde, now, kind = 'dormido') {
+    if (this.visita?.kind === 'teclado' && !this.visita.dado) this.eventos?.tecladoDevuelto?.(this.visita.id); // lo deja para después
     this.visita = { id, fase: 'ida', r: ruta(this._pts(id, desde), now), desde: now, kind };
     if (kind === 'quijote') { this.quijotes.push({ id, sale: now }); this.log.push({ t: now, ev: 'quijote', id }); return; }
     if (kind === 'robo') { this.robos.push({ id, sale: now }); this.log.push({ t: now, ev: 'robo', id }); return; }
@@ -144,6 +147,35 @@ export class Jefe {
     if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
     return this._mover(now);
   }
+  // F10 (D50): al que rompió el teclado: va a la pila de repuestos de su lado, agarra uno, se lo lleva y lo reta.
+  _irATeclado(id, desde, now) {
+    const sl = this.scene.slots[id], lado = sl.wx < 0 ? 0 : 1;
+    this.eventos.jefeVaConTeclado(id);
+    this.visita = { id, fase: 'ida', r: ruta(porPasillos(desde, RECOGER[lado]), now), kind: 'teclado', lado };
+    this.teclados.push({ id, sale: now }); this.log.push({ t: now, ev: 'teclado', id });
+  }
+  _moverTeclado(v, now) {
+    const pila = piso(PILA[v.lado].X, PILA[v.lado].Z).x, reg = this.teclados[this.teclados.length - 1];
+    if (v.fase === 'ida') {
+      if (now < v.r.fin) return enRuta(v.r, now);
+      v.fase = 'agarra'; v.hasta = now + TECLADO.agarraMs; reg.agarra = now; this.scene.sacarTeclado?.(v.lado, now);
+    }
+    if (v.fase === 'agarra') {
+      const p = enRuta(v.r, now);
+      if (now < v.hasta) return { ...p, parado: true, accion: 'agarra', mira: pila };
+      v.fase = 'lleva'; v.r = ruta(porPasillos(p, enParada(this.scene.slots[v.id])), now);
+    }
+    if (v.fase === 'lleva') {
+      if (now < v.r.fin) return { ...enRuta(v.r, now), accion: 'lleva' };
+      v.fase = 'da'; v.llega = now; reg.llega = now;
+    }
+    const p = enRuta(v.r, now);
+    if (!v.dado && now - v.llega >= TECLADO.darMs) { v.dado = true; this.eventos.jefeDaTeclado(v.id, now); }
+    if (now - v.llega < TECLADO.darMs + TECLADO.retaMs) return { ...p, parado: true, accion: v.dado ? 'reta' : 'da' };
+    const sig = this._pendiente(now);
+    if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
+    return this._mover(now);
+  }
   _volver(desde, now) {
     const fin = this.patrulla ? { x: PASILLO, y: yPatrulla(this.patrulla.hecho / JEFE.walkMs) } : { ...JEFE_VISITA.entrada };
     this.visita = { id: null, fase: 'vuelta', r: ruta(porPasillos(desde, fin), now) };
@@ -160,7 +192,13 @@ export class Jefe {
       const p = this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada };
       this._irA(this.eventos.roboPendiente().id, p, now, 'robo');
     }
+    const tp = this.eventos?.tecladoPendiente?.();
+    if (tp && (!this.visita || this.visita.fase === 'vuelta')) { // F10 (D50): un teclado roto, si no está ocupado con otra visita
+      if (this.patrulla && !this.visita) this.patrulla.hecho += now - this.patrulla.desde;
+      this._irATeclado(tp.id, this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada }, now);
+    }
     const v = this.visita;
+    if (v && v.kind === 'teclado') return this._moverTeclado(v, now);
     if (v && v.kind === 'quijote') return this._moverQuijote(v, now);
     if (v && v.kind === 'robo') return this._moverRobo(v, now);
     if (v) {
@@ -203,7 +241,7 @@ export class Jefe {
     this.pos = p;
     const k = kDe(p.y - 1), x = p.parado ? p.x : p.x + Math.sin(now / 260) * k;
     const mp = mundo(p), radius = { rx: CERCA.x * 0.58 * k, ry: CERCA.z * k * 100 / mp.Z }; // la zona de CERCA, vista en el piso
-    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado, comiendo: !!p.comiendo, lleva: this.visita?.fase === 'llevar' };
+    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado, comiendo: !!p.comiendo, lleva: this.visita?.fase === 'llevar', accion: p.accion || null, mira: p.mira ?? null };
     const now2 = new Set(), m = mundo(p); // F10 (D49): cerca = en el mundo (los de al lado del pasillo por donde pasa, ±1 fila)
     for (const sl of this.scene.slots) {
       const dx = sl.wx != null ? (sl.wx - m.X) / CERCA.x : (this.scene.center(sl.id).x - x) / radius.rx, dy = sl.wx != null ? (sl.wz - m.Z) / CERCA.z : (this.scene.center(sl.id).y - p.y) / radius.ry;

@@ -72,6 +72,19 @@ try {
   await eventoMono('tos', 'Tos', [['a', 200], ['b', 400]], { id: 90 });
   await eventoMono('grito', 'Grito+shhh', [['a', 300], ['b', 1200]], { id: 85, w: 200, h: 110 });
   await eventoMono('paignton', 'Paignton', [['a', -1500], ['b', -700], ['c', -300], ['d', 100], ['e', 450], ['f', 900], ['g', 3000]], { desde: i => i.golpe, id: 87 });
+  // F10 (D50): el jefe agarra un teclado de la mesa de insumos y se lo lleva al que rompió el suyo
+  if (caso('teclado')) {
+    await limpiar(); await c.eval(`(async () => { const t0 = performance.now(); while (RM.scene.boss && performance.now() - t0 < 40000) await new Promise(r => setTimeout(r, 200)); })()`);
+    await c.eval(`RM.eventos.disparar('paignton', performance.now(), { id: 81 })`);
+    const vistos = new Set();
+    for (let n = 0; n < 60; n++) {
+      await espera(250);
+      const b = await c.eval(`RM.scene.boss && { x: RM.scene.boss.x, y: RM.scene.boss.y - 12, a: RM.scene.boss.accion }`);
+      const a = b && b.a; if (!a || vistos.has(a)) { if (vistos.has('reta')) break; continue; }
+      vistos.add(a); await shot('teclado_' + vistos.size + '_' + a, alrededor(b.x, b.y, 150, 100));
+    }
+    ok(['agarra', 'lleva', 'da', 'reta'].every(a => vistos.has(a)), `teclado: el jefe agarra, lleva, da y reta (${[...vistos].join(', ')})`);
+  }
   await eventoMono('critico', 'Aplauso', [['a', 400], ['b', 1600], ['c', 2600]], { sala: true });
   await eventoMono('bollo', 'Bollo', [['a', 300], ['b', 700]], { id: 93 });
   await eventoMono('resbalon', 'Resbalón', [['a', 800], ['b', 2500], ['c', 4500], ['d', 6500]], { id: 84, sigue: 'walker', w: 90, h: 70 });

@@ -20,7 +20,7 @@ export const CFG = {
   // o que el jefe pase cerca. sustoMs: el mono se sobresalta un instante al "¡EY!".
   dormido: { rateMul: 1, sustoMs: 600 },                             // mismo ritmo; los pesos van todos a la Z
   apagon: { ms: [3000, 5000], parpadeoMs: 800, gritones: [2, 5] },   // ritmo 0 para los 100
-  paignton: { sMs: [4000, 6000], rateMul: 2, golpeMs: 900, rotoMs: 20000 },
+  paignton: { sMs: [4000, 6000], rateMul: 2, golpeMs: 900, rotoMs: 20000, avisoMs: 1500, topeMs: 45000 }, // F10 (D50): con jefe, él trae el repuesto (tope: si no vino, lo cambian igual)
   grito: { ms: 1500, shhMs: 1000 },
   tos: { ms: [1000, 1700] },                                         // F7b: tose y no teclea
   // F7 (D31): bostezo contagioso. Cada vecino (a ≤ radio cuadros) se contagia con p[0] si el que bosteza es el primero,
@@ -380,11 +380,14 @@ export class Eventos {
   // ---- 3. Paignton: SSSSS, piedra, teclado roto ----
   _paignton(now, { id } = {}) {
     id = this._libre(now, id); if (id == null) return null;
-    const c = this.cfg.paignton, golpe = now + this._u(c.sMs), fin = golpe + c.golpeMs + c.rotoMs;
+    // F10 (D50): si hay jefe, va a la mesa de insumos, agarra un teclado de repuesto y se lo trae (tecladoPendiente →
+    // jefeDaTeclado); el mono queda sin teclear hasta entonces. Sin jefe (o si no llega en topeMs), se lo cambian a los rotoMs.
+    const c = this.cfg.paignton, golpe = now + this._u(c.sMs), conJefe = !!this.hayJefe, fin = golpe + c.golpeMs + (conJefe ? c.topeMs : c.rotoMs);
     const inst = this._start('paignton', [id], now, fin - now);
-    inst.golpe = golpe;
+    inst.golpe = golpe; inst.fase = 'sss';
     this._mod(inst, id, { type: 'paignton', rateMul: c.rateMul, weights: { S: 1 }, from: now, until: golpe });
-    this._mod(inst, id, { type: 'roto', rateMul: 0, from: golpe, until: fin, now });
+    inst.tagR = this._mod(inst, id, { type: 'roto', rateMul: 0, from: golpe, until: fin, now }).tag;
+    if (conJefe) this._at(golpe + c.golpeMs + c.avisoMs, inst, () => { if (inst.fase === 'sss') inst.fase = 'sinTeclado'; });
     this._log(now, `${mono(id)} escribe SSSSS...`, `#${id + 1} escribe SSSSS...`);
     this.cue('paignton', id);
     this._at(golpe + c.golpeMs * 0.5, inst, t => {
@@ -394,13 +397,27 @@ export class Eventos {
       this._log(t, 'Pasó de verdad: Paignton Zoo, 2003. Seis macacos escribieron cinco páginas, casi todo S, y golpearon el teclado con una piedra.',
         'Paso de verdad: Paignton Zoo, 2003');
     });
-    this._at(fin, inst, t => {
-      this._end(inst, t);
-      this._bubble(null, id, '¡UH AH!', t, t + 1500, 'normal', true);
-      this._log(t, `Le cambiaron el teclado al mono #${id + 1}`, `Teclado nuevo para #${id + 1}`);
-      this.cue('teclado', id);
-    });
+    this._at(fin, inst, t => this._tecladoNuevo(inst, id, t, false));
     return inst;
+  }
+  _tecladoNuevo(inst, id, t, jefe) {
+    if (inst.fase === 'listo') return; inst.fase = 'listo';
+    this.engine.removeModifiers(id, { tag: inst.tagR });
+    this._end(inst, t);
+    this._bubble(null, id, '¡UH AH!', t + (jefe ? 900 : 0), t + (jefe ? 2400 : 1500), 'normal', true);
+    if (jefe) this._bubble(null, 'jefe', this._pick(['¡UUH UUH! ¡AH!', '¡AH AH! ¡GRRR!', '¡HUU HUU HUU!']), t, t + 1800, 'grito', true); // el jefe también es mono: sin palabras
+    this._log(t, jefe ? `El jefe le trajo un teclado de repuesto al ${mono(id)} (y lo retó)` : `Le cambiaron el teclado al mono #${id + 1}`, jefe ? `El jefe repone el teclado de #${id + 1}` : `Teclado nuevo para #${id + 1}`);
+    this.cue('teclado', id);
+  }
+  // F10 (D50) para el jefe: a quién le falta el teclado ({ id }) o null. En camino: ya lo vio y va (no lo vuelve a pedir).
+  tecladoPendiente() { const i = this.activos.find(i => i.name === 'paignton' && i.fase === 'sinTeclado'); return i ? { id: i.ids[0] } : null; }
+  jefeVaConTeclado(id) { const i = this.activos.find(i => i.name === 'paignton' && i.ids[0] === id && i.fase === 'sinTeclado'); if (i) i.fase = 'enCamino'; return !!i; }
+  // El jefe tuvo que ir a otra cosa antes de llegar: el teclado vuelve a estar pendiente.
+  tecladoDevuelto(id) { const i = this.activos.find(i => i.name === 'paignton' && i.ids[0] === id && i.fase === 'enCamino'); if (i) i.fase = 'sinTeclado'; }
+  // Llegó con el teclado: el mono vuelve a teclear (y lo reta).
+  jefeDaTeclado(id, now = this.last) {
+    const i = this.activos.find(i => i.name === 'paignton' && i.ids[0] === id && (i.fase === 'enCamino' || i.fase === 'sinTeclado'));
+    if (!i) return false; this._tecladoNuevo(i, id, now, true); return true;
   }
 
   // ---- 4. Grito + shhh ----

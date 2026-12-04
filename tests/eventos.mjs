@@ -187,9 +187,10 @@ const resumen = {};
   ok(Math.abs(w.eng.monkeys[id].rate - base * CFG.paignton.rateMul) < 1e-9, `Paignton: aporrea a ×${CFG.paignton.rateMul} (${f1(w.eng.monkeys[id].rate)} teclas/s)`);
   const s = run(w, inst.golpe - 1).filter(e => e.monkeyId === id);
   ok(s.length > 5 && s.every(e => KEYS[e.key] === 'S'), `Paignton: escribe ${s.length} letras, todas S`);
-  let maxR = 0;
-  const roto = run(w, inst.end - 1, { onFrame: t => { if (t > inst.golpe) maxR = Math.max(maxR, w.eng.monkeys[id].rate); } }).filter(e => e.monkeyId === id && e.t > inst.golpe);
-  ok(maxR === 0 && roto.length === 0, `Paignton: teclado roto ${f1((inst.end - inst.golpe) / 1000)} s con ritmo 0 y 0 letras`);
+  // F10 (D50): sin teclado hasta que llega uno nuevo (el jefe lo trae de la mesa de insumos; sin jefe, a los rotoMs)
+  let maxR = 0, nuevo = null;
+  const roto = run(w, inst.end - 1, { onFrame: t => { if (nuevo == null && inst.fase === 'listo') nuevo = t; if (t > inst.golpe && nuevo == null) maxR = Math.max(maxR, w.eng.monkeys[id].rate); } }).filter(e => e.monkeyId === id && e.t > inst.golpe && e.t < nuevo);
+  ok(nuevo != null && maxR === 0 && roto.length === 0, `Paignton: teclado roto ${f1((nuevo - inst.golpe) / 1000)} s con ritmo 0 y 0 letras, hasta que le dan uno nuevo`);
   ok(w.ev.log.some(l => l.text.startsWith('Pasó de verdad: Paignton Zoo, 2003')), 'Paignton: la bitácora dice «Pasó de verdad: Paignton Zoo, 2003»');
   run(w, inst.end + 50);
   ok(limpio(w).ok && w.eng.monkeys[id].rate === base, 'Paignton: con el teclado nuevo vuelve a ritmo base y pesos uniformes');
