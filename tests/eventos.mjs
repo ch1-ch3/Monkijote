@@ -2,6 +2,8 @@
 import { Engine, KEYS, KEY_INDEX } from '../js/engine.js';
 import { banana, molestar, lawNumbers } from '../js/interacciones.js';
 import { Jefe, JEFE_VISITA, ruta, puntoEscritorio } from '../js/herramientas.js';
+import { camino, enPiso, enParada, FILAS } from '../js/sala.js';
+const FRENTE = FILAS - 1, MEDIO = Math.floor(FILAS / 2); // F10 (D49): 13 filas (0 = fondo)
 import { JEFE } from '../js/interacciones.js';
 import { buildSlots } from '../js/scene.js';
 import { Eventos, PROGRAMADOR, CFG, LISTA, walkerPos, GLOBO_EY } from '../js/eventos.js';
@@ -46,7 +48,7 @@ const resumen = {};
   const w = mundo(11, false, 3);
   run(w, 3000);
   // un mono cerca del pasillo, para que el jefe pase al lado
-  const id = slots.filter(s => s.row === 3).sort((a, b) => Math.abs(a.x + 16 - 320) - Math.abs(b.x + 16 - 320))[0].id;
+  const id = slots.filter(s => s.row === MEDIO).sort((a, b) => Math.abs(a.wx) - Math.abs(b.wx))[0].id;
   const inst = w.ev.disparar('dormido', w.t, { id });
   ok(inst && w.eng.monkeys[id].mods.some(x => x.type === 'dormido'), `Dormido: el mono #${id + 1} tiene el modificador "dormido"`);
   const evs = run(w, w.t + 9000).filter(e => e.monkeyId === id); // antes de que llegue el jefe despertador
@@ -77,7 +79,7 @@ const resumen = {};
 {
   const R = resumen.jefeDespertador = {};
   // caminata de ida desde la entrada hasta cada uno de los 100 escritorios (el tope del criterio)
-  const idas = slots.map(sl => { const d = puntoEscritorio(sl), e = JEFE_VISITA.entrada; return ruta([e, { x: 320, y: d.y }, d], 0).fin; });
+  const idas = slots.map(sl => ruta(camino(enPiso(JEFE_VISITA.entrada), enParada(sl)), 0).fin); // por los pasillos, como camina
   const maxIda = Math.max(...idas);
   ok(maxIda <= JEFE_VISITA.tope, `Jefe despertador: ida de la entrada a cualquier escritorio ${f1(Math.min(...idas) / 1000)}–${f1(maxIda / 1000)} s (tope ${f1(JEFE_VISITA.tope / 1000)} s)`);
   // un dormido por corrida, 40 corridas con monos y momentos al azar
@@ -118,7 +120,7 @@ const resumen = {};
   // 3 dormidos a la vez (lejos entre sí, para que no se despierten al pasar): los visita del más viejo al más nuevo
   {
     const w = mundo(88); run(w, 1000);
-    const izqFondo = slots.find(s => s.row === 0).id, derFrente = slots.filter(s => s.row === 6).slice(-1)[0].id, izqMedio = slots.find(s => s.row === 3).id;
+    const izqFondo = slots.find(s => s.row === 0).id, derFrente = slots.filter(s => s.row === FRENTE).slice(-1)[0].id, izqMedio = slots.find(s => s.row === MEDIO).id;
     const orden = [derFrente, izqFondo, izqMedio];
     for (const [i, id] of orden.entries()) { w.ev.disparar('dormido', w.t, { id }); run(w, w.t + 300 * (i < 2 ? 1 : 0)); }
     const t0 = w.t;
@@ -134,7 +136,7 @@ const resumen = {};
   // si el usuario ya lo llamó, se desvía y después sigue la recorrida; el enfriamiento es el del botón
   {
     const w = mundo(99); run(w, 1000);
-    const id = slots.filter(s => s.row === 4)[0].id;
+    const id = slots.filter(s => s.row === MEDIO + 2)[0].id;
     w.ev.disparar('dormido', w.t, { id }); run(w, w.t + 9000);
     const tc = w.t; w.jefe.call(tc);
     let desvio = false, retoma = false;

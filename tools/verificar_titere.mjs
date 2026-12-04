@@ -93,7 +93,9 @@ try {
     ok(true, 'herramientas: banana, molestar, jefe');
   }
   if (caso('quijote')) {
-    await limpiar(); await boton('Quijote');
+    await limpiar();
+    await c.eval(`(async () => { const t0 = performance.now(); while (RM.scene.boss && performance.now() - t0 < 40000) await new Promise(r => setTimeout(r, 200)); })()`); // el Quijote sale sin el jefe en la sala
+    await boton('Quijote');
     for (let n = 0; n < 16; n++) { await espera(2500); const f = await c.eval(`(RM.eventos.activos.find(i => i.name === 'quijote') || {}).fase || 'fin'`); const q = await c.eval(SIGUE.jefe); await shot(`quijote_${String(n).padStart(2, '0')}_${f}`, q && alrededor(q.x, q.y, 140, 100)); if (f === 'fin') break; }
     ok(true, 'quijote');
   }

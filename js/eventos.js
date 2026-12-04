@@ -2,6 +2,7 @@
 // Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
 // La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
 import { VARIANTS } from './sprites.js';
+import { kDeY, camino, tiempos, enLugar, enPiso, piso, zDeY, distLugares } from './sala.js';
 
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
@@ -82,8 +83,11 @@ export const TIPOS = {
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
 export const TINTA_QUIJOTE = '#d59bff'; // F11: color de las letras forzadas en la pantalla
 
-const CELL = 16, AISLE_X = 320, ENTRADA = { x: 320, y: 372 }; // ENTRADA: la puerta (abajo, fuera de cuadro), la del jefe
-export const kAt = y => (y < 150 ? 1 : y < 238 ? 2 : 3); // misma perspectiva que el jefe
+const CELL = 16, ENTRADA = { x: 320, y: 372 }; // ENTRADA: la puerta (abajo, fuera de cuadro), la del jefe
+// F10 (D49): la sala en perspectiva (js/sala.js): tamaño continuo según la profundidad y caminos por los pasillos
+export const kAt = kDeY;
+// Camino caminable de un punto del mundo a otro ({ pts, cum, t0 }), parejo en el mundo a vel px/s cuando k = 1.
+const caminar = (a, b, t0, vel) => ({ ...tiempos(camino(a, b), vel), t0 });
 const center = s => ({ x: s.x + CELL * s.k / 2, y: s.y + 10 * s.k });
 const pad2 = n => String(n).padStart(2, '0');
 const hhmm = ts => { const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
@@ -97,6 +101,7 @@ export function pixelText(s) {
 
 // Vecinos para el contagio: centros a ≤ radio cuadros (medido en la escala de cada fila).
 export function vecinos(slots, radio) {
+  if (slots[0]?.wx != null) return slots.map(a => slots.filter(b => b !== a).map(b => ({ id: b.id, d: distLugares(a, b) })).filter(x => x.d <= radio).sort((x, y) => x.d - y.d).map(x => x.id));
   return slots.map(a => {
     const ca = center(a), out = [];
     for (const b of slots) {
@@ -589,17 +594,12 @@ export class Eventos {
 
   // ---- 6. Resbalón ----
   _resbalon(now, { id } = {}) {
-    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
-    const c = this.cfg.resbalon, s = this.slots[id], sz = CELL * s.k;
-    const P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
-    let peel = this._pick(this.getPeels().filter(p => p.y > 112));
-    if (!peel) { const y = Math.round(150 + this.rnd() * 185), k = kAt(y); peel = this.addPeel(Math.round(AISLE_X - 3 * k + (this.rnd() - 0.5) * 16), y, k); }
+    id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null; // de las filas de adelante (se ve bien)
+    const c = this.cfg.resbalon, s = this.slots[id];
+    let peel = this._pick(this.getPeels().filter(p => p.y > 125));
+    if (!peel) { const y = Math.round(150 + this.rnd() * 185), k = kAt(y), m = piso((this.rnd() - 0.5) * 16, zDeY(y)); peel = this.addPeel(Math.round(m.x - 3 * k), y, k); }
     const PP = { x: peel.x + 3 * peel.k, y: peel.y + 2 * peel.k };
-    const pts = [P0, { x: AISLE_X, y: P0.y }, { x: AISLE_X, y: PP.y }, PP], cum = [0];
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], v = c.vel * kAt((a.y + b.y) / 2);
-      cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y) / v * 1000);
-    }
+    const { pts, cum } = caminar(enLugar(s), enPiso(PP), now, c.vel);
     const ida = cum[cum.length - 1], fallAt = now + ida, fallEnd = fallAt + c.caidaMs, end = fallEnd + ida;
     const inst = this._start('resbalon', [id], now, end - now);
     this._mod(inst, id, { type: 'caminar', rateMul: 0, from: now, until: end });
@@ -707,7 +707,7 @@ export class Eventos {
   // opts: id (quién escribe), corte (cuántas letras alcanza a escribir). No sale con el jefe en escena ni en un apagón.
   _quijote(now, { id, corte, via } = {}) {
     if (!this.hayJefe || this.activo('quijote') || this.activo('apagon') || this.getBoss()) return null; // sin jefe no hay quién lo eche
-    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
+    id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null;
     const c = this.cfg.quijote, L = c.texto.length, a = Math.ceil(c.corte[0] * L), b = Math.floor(c.corte[1] * L);
     const kc = corte != null ? Math.max(1, Math.min(L - 1, Math.round(corte))) : a + Math.floor(this.rnd() * (b - a + 1));
     const inst = this._start('quijote', [id], now, Infinity);
@@ -783,8 +783,8 @@ export class Eventos {
     for (const [v, tag] of inst.mirones) { this.engine.removeModifiers(v, { tag }); this.taken.delete(v); }
     inst.ids = inst.ids.filter(x => !inst.mirones.has(x));
     this.bubbles = this.bubbles.filter(b => !(b.inst === inst && inst.mirones.has(b.who)));
-    const s = this.slots[id], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
-    const pts = [P0, ...r.pts], dt0 = this._tramo(P0, r.pts[0], this.cfg.quijote.vel), cum = [0, dt0];
+    const s = this.slots[id], a = caminar(enLugar(s), enPiso(r.pts[0]), 0, this.cfg.quijote.vel), dt0 = a.cum[a.cum.length - 1];
+    const pts = [...a.pts, ...r.pts.slice(1)], cum = [...a.cum];
     for (let i = 1; i < r.pts.length; i++) cum.push(dt0 + r.cum[i] - r.cum[0]);
     const w = { inst, id, pts, cum, t0: r.t0 ?? now, fallAt: Infinity, fallEnd: Infinity, end: (r.t0 ?? now) + cum[cum.length - 1], variant: s.variant, quijote: 'sale' };
     this.walkers.push(w);
@@ -792,8 +792,6 @@ export class Eventos {
     this._at(w.end, inst, t => this._quijoteFuera(inst, w, t));
     return true;
   }
-  _tramo(a, b, vel) { return Math.hypot(b.x - a.x, b.y - a.y) / (vel * kAt((a.y + b.y) / 2)) * 1000; }
-  _ruta(pts, t0, vel) { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + this._tramo(pts[i - 1], pts[i], vel)); return { pts, cum, t0 }; }
   // Un compañero (el que mira más cerca) lo delata en la letra del corte con sonidos de mono. Después corre a la puerta
   // «¡JEFE!», le avisa y vuelve a su lugar; el jefe sale de la puerta recién entonces (herramientas.js: _quijoteYa).
   _frenarQuijote(inst, t) {
@@ -807,8 +805,7 @@ export class Eventos {
     this._bubble(inst, v, '¡UH UH AH AH!', t, t + 900, 'grito');
     this.cue('uhuh', v); // delata al mono: sonidos de mono
     this._log(t, `${mono(v)} delató al ${mono(id)} en la letra ${inst.cortado} de ${inst.L} y fue a avisarle al jefe`, `#${v + 1} frena a #${id + 1}`);
-    const s = this.slots[v], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
-    const t0 = t + 900, r = this._ruta([P0, { x: AISLE_X, y: P0.y }, { ...ENTRADA }], t0, c.velAviso), ida = r.cum[r.cum.length - 1];
+    const s = this.slots[v], t0 = t + 900, r = caminar(enLugar(s), enPiso(ENTRADA), t0, c.velAviso), ida = r.cum[r.cum.length - 1];
     const w = { inst, id: v, pts: r.pts, cum: r.cum, t0, fallAt: t0 + ida, fallEnd: t0 + ida + c.avisoMs, end: t0 + 2 * ida + c.avisoMs, aviso: true };
     this._mod(inst, v, { type: 'caminar', rateMul: 0, from: t, until: Infinity });
     this.walkers.push(w);
@@ -828,10 +825,10 @@ export class Eventos {
   }
   // Entra un mono con otro pelaje desde la salida y camina hasta el escritorio vacío.
   _quijoteEntra(inst, t) {
-    const id = inst.escritor, s = this.slots[id], sz = CELL * s.k, P0 = { x: s.x + sz / 2, y: s.y + sz + 2 * s.k };
+    const id = inst.escritor, s = this.slots[id];
     let nv = Math.floor(this.rnd() * (VARIANTS - 1)); if (nv >= inst.variante0) nv++;
     inst.fase = 'entra'; inst.variante = nv;
-    const r = this._ruta([{ ...ENTRADA }, { x: AISLE_X, y: P0.y }, P0], t, this.cfg.quijote.velNuevo);
+    const r = caminar(enPiso(ENTRADA), enLugar(s), t, this.cfg.quijote.velNuevo);
     const w = { inst, id, pts: r.pts, cum: r.cum, t0: t, fallAt: Infinity, fallEnd: Infinity, end: t + r.cum[r.cum.length - 1], variant: nv, quijote: 'entra' };
     this.walkers.push(w);
     this.cue('entra', id);

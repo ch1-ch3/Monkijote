@@ -5,14 +5,10 @@ import { PAL } from './paleta.js';
 import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
 import { ARTE } from './arte.js';
-import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza } from './titere_arte.js';
+import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro } from './titere_arte.js';
+import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR } from './sala.js';
 
 export const W = 640, H = 360;
-export const ROWS = [ // escala del sprite, y (arriba del cuadro), monos en la fila, mitad del pasillo
-  { k: 1, y: 106, n: 20, aisle: 30 }, { k: 1, y: 120, n: 20, aisle: 32 }, { k: 1, y: 134, n: 20, aisle: 34 },
-  { k: 2, y: 152, n: 12, aisle: 44 }, { k: 2, y: 192, n: 12, aisle: 52 },
-  { k: 3, y: 240, n: 8, aisle: 64 }, { k: 3, y: 296, n: 8, aisle: 76 },
-];
 // F10 (D46): especie de cada lugar, al azar pero fija (misma semilla siempre): las 6 repartidas parejo por la sala,
 // sin dos iguales seguidas en la misma fila. Si el lugar cambió de mono (Quijote), main.js pisa la guardada.
 function especiesSala(slots) {
@@ -25,27 +21,14 @@ function especiesSala(slots) {
   }
   slots.forEach((s, i) => (s.variant = v[i]));
 }
-// Ubicación de los 100 monos (puro, sin DOM: lo usan los eventos y las pruebas de Node).
-export function buildSlots() {
-  const out = []; let id = 0;
-  for (let ri = 0; ri < ROWS.length; ri++) {
-    const R = ROWS[ri], size = CELL * R.k, per = R.n / 2;
-    for (const side of [-1, 1]) {
-      const inner = 320 + side * R.aisle, outer = side < 0 ? 6 : W - 6;
-      const span = Math.abs(outer - inner), step = Math.min(span / per, size + 6);
-      const start = side < 0 ? inner - step : inner;
-      for (let j = 0; j < per; j++) {
-        const x = Math.round(side < 0 ? inner - (j + 1) * step + (step - size) / 2 : inner + j * step + (step - size) / 2);
-        out.push({ id: id++, x, y: R.y, k: R.k, row: ri, variant: (id * 5 + (id >> 3)) % VARIANTS });
-      }
-    }
-  }
-  out.sort((a, b) => a.row - b.row || a.x - b.x); out.forEach((s, i) => (s.id = i));
-  especiesSala(out);
-  return out;
-}
+// Ubicación de los 100 monos (puro, sin DOM: lo usan los eventos y las pruebas de Node). F10 (D49): mesas largas en
+// perspectiva con los monos enfrentados (js/sala.js); id del fondo hacia adelante y de izquierda a derecha.
+export function buildSlots() { const out = lugares(); especiesSala(out); return out; }
 
 const ANIM_MS = 110;
+// F10 (D49): colores de la mesa larga, los mismos del títere (js/titere3d.js: MADERA, MADERA2, PATA con su rampa de luz)
+const MUEBLE = { tapa: '#e1e2e3', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
+const SEP_MESA = 42;
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
 export const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
 const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
@@ -59,8 +42,8 @@ export const escalaTexto = D => (D >= 4 ? Math.floor(D / 2) : 1);
 export const kSuave = y => Math.max(0.85, Math.min(3.5, (y - 30) / 100));
 const FONDO_ALTO = 118; // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
 // F10 (D46): títere 3D horneado. U: px lógicos por unidad del títere por cada k (silla + mesa ≈ 31 u ≈ 18 px por k).
-// El ancla de un mono sentado es el centro del puesto en el piso (y = Y_MESA·k desde el borde de arriba del lugar).
-export const U = 0.58; const Y_MESA = 14.6;
+// El ancla de un mono sentado es su lugar en el piso (s.ax, s.ay); la mesa larga la dibuja la escena (_mesa).
+export const U = 0.58;
 const ROMPER_PRE = 950;  // el tercer golpe de 'romper' (1400 ms) cae con el ¡PLAF! (golpe + 450 ms)
 const COMER_JEFE = 14 * 360; // largo de 'jcomer'
 const desfase = id => (id * 2654435761 >>> 0) % 9973;   // cada mono va a su ritmo
@@ -72,6 +55,7 @@ export class Scene {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false;
     this.engine = engine; this.screen = screen;
     this.slots = this._buildSlots();
+    this.filas = this._filas(); // F10 (D49): de atrás hacia adelante: tramos de mesa y monos de cada fila
     this.SD = 1; this.bg = this._buildBackground(1); // F10: la escena se dibuja en píxeles de dispositivo (SD por píxel lógico)
     this._jv = { x: 0, y: 0, px: null, py: null, dir: 'frente', flip: false }; // F10: hacia dónde camina el jefe
     this._wv = new WeakMap(); // F10 (D46): hacia dónde camina cada mono que se levantó
@@ -103,17 +87,62 @@ export class Scene {
   }
   // F10: el arte cargó después de armar el fondo: se rearma
   arteListo() { this.bg = this._buildBackground(this.SD); }
-  _flip(s) { return s.x + 8 * s.k > W / 2; } // F10: los de la derecha miran a la izquierda (al pasillo)
+  _flip(s) { return s.wx > 0; } // F10: los de la derecha del pasillo son el espejo de los de la izquierda
   // Centro aproximado del mono (para distancias y efectos).
   center(id) { const s = this.slots[id], sz = CELL * s.k; return { x: s.x + sz / 2, y: s.y + 10 * s.k, k: s.k }; }
   // Tira una cáscara al piso cerca del mono (tope: las más viejas se van).
-  addPeel(id, rnd = Math.random) {
-    const s = this.slots[id], sz = CELL * s.k;
-    this.peels.push({ x: Math.round(s.x + rnd() * (sz - 7 * s.k)), y: Math.round(s.y + sz + 1 + rnd() * 3 * s.k), k: s.k });
+  addPeel(id, rnd = Math.random) { // F10 (D49): la tira para atrás, por encima de la silla, al pasillo
+    const s = this.slots[id], p = piso(s.wx - s.mira * (15 + rnd() * 7), s.wz + (rnd() - 0.5) * 22), k = kDeY(p.y);
+    this.peels.push({ x: p.x - 3.5 * k, y: p.y - 1.5 * k, k });
     if (this.peels.length > MAX_PEELS) this.peels.shift();
   }
 
   _buildSlots() { return buildSlots(); }
+  // F10 (D49): filas de atrás hacia adelante; en cada una, los tramos de las mesas largas y los monos (de afuera hacia
+  // el pasillo: el de espaldas al pasillo tapa a la mesa, el de cara queda detrás). Los que caminan se meten entre filas.
+  _filas() {
+    const filas = [];
+    for (let i = FILAS - 1; i >= 0; i--) {
+      const mesas = MESAS.filter(M => i < M.n).map(M => this._tramo(M, i));
+      const monos = this.slots.filter(s => s.fila === i).sort((a, b) => Math.abs(b.wx) - Math.abs(a.wx));
+      filas.push({ ay: proy(0, 0, zFila(i)).y, mesas, monos });
+    }
+    return filas;
+  }
+  // Un tramo de mesa larga (el de la fila i) en perspectiva: patas, faldón y canto del lado del pasillo, la punta
+  // (en la primera fila) y la tapa; con el contorno oscuro del títere. Coordenadas lógicas.
+  _tramo(M, i) {
+    const xa = M.A + MESA.desde, xb = M.A + MESA.hasta, izq = M.A + SEP_MESA / 2 < 0, xs = izq ? xb : xa, xf = izq ? xb - MESA.faldonIn : xa + MESA.faldonIn;
+    const Zc = zFila(i), z1 = i === 0 ? Zc - 14 : Zc - PASO / 2, z2 = i === M.n - 1 ? Zc + 14 : Zc + PASO / 2 + 0.5;
+    const KV = altura(), P = (X, h, Z) => { const p = proy(X, h * KV, Z); return [p.x, p.y]; }; // alturas como las del horneado
+    const top = MESA.h, bot = MESA.h - MESA.grosor, f0 = MESA.faldon[0], polys = [], lines = [];
+    const q = (col, ...pts) => polys.push({ col, pts });
+    const patas = i === 0 ? [z1 + 1.6] : i === M.n - 1 ? [z2 - 2] : i % 3 === 1 ? [Zc] : [];
+    for (const zp of patas) for (const xp of [xa + 1, xb - 1]) {
+      q(MUEBLE.pata, P(xp - 0.6, 0, zp), P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp), P(xp - 0.6, f0, zp));
+      lines.push([P(xp - 0.6, 0, zp), P(xp - 0.6, f0, zp)], [P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp)]);
+    }
+    q(MUEBLE.faldon, P(xf, f0, z1 + 0.8), P(xf, f0, z2), P(xf, bot, z2), P(xf, bot, z1 + 0.8));
+    lines.push([P(xf, f0, z1 + 0.8), P(xf, f0, z2)]);
+    if (i === 0) {
+      q(MUEBLE.faldon, P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8), P(xb - 0.8, bot, z1 + 0.8), P(xa + 0.8, bot, z1 + 0.8));
+      q(MUEBLE.canto, P(xa, bot, z1), P(xb, bot, z1), P(xb, top, z1), P(xa, top, z1));
+      lines.push([P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8)], [P(xa, bot, z1), P(xb, bot, z1)], [P(xa, bot, z1), P(xa, top, z1)], [P(xb, bot, z1), P(xb, top, z1)]);
+    }
+    q(MUEBLE.canto, P(xs, bot, z1), P(xs, bot, z2), P(xs, top, z2), P(xs, top, z1));
+    lines.push([P(xs, bot, z1), P(xs, bot, z2)]);
+    q(MUEBLE.tapa, P(xa, top, z1), P(xb, top, z1), P(xb, top, z2), P(xa, top, z2));
+    lines.push([P(xa, top, z1), P(xa, top, z2)], [P(xb, top, z1), P(xb, top, z2)]);
+    if (i === 0) lines.push([P(xa, top, z1), P(xb, top, z1)]);
+    if (i === M.n - 1) lines.push([P(xa, top, z2 - 0.5), P(xb, top, z2 - 0.5)]);
+    return { polys, lines };
+  }
+  _mesa(c, m) {
+    for (const p of m.polys) { c.fillStyle = p.col; c.beginPath(); c.moveTo(...p.pts[0]); for (let j = 1; j < p.pts.length; j++) c.lineTo(...p.pts[j]); c.closePath(); c.fill(); }
+    c.strokeStyle = MUEBLE.borde; c.lineWidth = 1.1 / this.SD; c.beginPath();
+    for (const [a, b] of m.lines) { c.moveTo(...a); c.lineTo(...b); }
+    c.stroke();
+  }
 
   _buildBackground(D = this.SD) {
     const cv = document.createElement('canvas'); cv.width = Math.round(W * D); cv.height = Math.round(H * D);
@@ -153,12 +182,17 @@ export class Scene {
     // cables y bananas
     c.strokeStyle = '#2a3345'; c.lineWidth = 1;
     for (const [x1, x2] of [[300, 250], [345, 410], [296, 190]]) { c.beginPath(); c.moveTo(x1, 330); c.quadraticCurveTo((x1 + x2) / 2, 350, x2, H); c.stroke(); }
-    for (const [x, y] of [[308, 152], [336, 178], [300, 214], [344, 258], [312, 322], [352, 340], [330, 128]]) this._banana(c, x, y);
-    // F10: sombra de cada escritorio con su silla (los monos no se mueven del lugar: va en el fondo)
-    if (arte) for (const sl of this.slots) {
-      const cx = sl.x + 8 * sl.k, cy = sl.y + 16.4 * sl.k;
-      this._sombra(c, cx + (this._flip(sl) ? 0.6 : -0.6) * sl.k, cy, 10.5 * sl.k, 1.9 * sl.k, 0.30);
+    for (const [X, Z] of [[7, 590], [-9, 470], [5, 380], [-6, 300], [9, 240], [-101, 420], [104, 330], [-188, 260], [99, 520]]) { const p = piso(X, Z); this._banana(c, Math.round(p.x - 3), Math.round(p.y - 2)); }
+    // F10 (D49): sombra de las mesas largas y de cada silla en el piso (no se mueven: van en el fondo)
+    const P = (X, Z) => { const p = piso(X, Z); return [p.x, p.y]; };
+    for (const M of MESAS) {
+      const za = zFila(0) - 15, zb = zFila(M.n - 1) + 15;
+      for (const [d, a] of [[2, 0.10], [0, 0.10]]) {
+        const xa = M.A + MESA.desde - d, xb = M.A + MESA.hasta + d;
+        c.fillStyle = `rgba(28,36,52,${a})`; c.beginPath(); c.moveTo(...P(xa, za - d)); c.lineTo(...P(xb, za - d)); c.lineTo(...P(xb, zb + d)); c.lineTo(...P(xa, zb + d)); c.fill();
+      }
     }
+    for (const sl of this.slots) { const p = piso(sl.wx - sl.mira * 1.5, sl.wz), r = 6.5 * sl.k * U; this._sombra(c, p.x, p.y, r, r * (CZ / FC) / sl.wz, 0.32); }
     return cv;
   }
   // Sombra suave (elipse con degradé) en coordenadas lógicas.
@@ -170,15 +204,16 @@ export class Scene {
   }
   // F10: piso con baldosas en perspectiva, brillo de la pantalla y textura (se dibuja una vez, en píxeles reales).
   _piso(c, D, y0) {
-    const VX = 320, VY = 40;
+    const VX = 320, VY = HOR; // F10 (D49): el mismo punto de fuga que las mesas
     const g = c.createLinearGradient(0, y0, 0, H);
     g.addColorStop(0, '#97a3b5'); g.addColorStop(0.35, '#adb8c7'); g.addColorStop(1, '#c6cfdb');
     c.fillStyle = g; c.fillRect(0, y0, W, H - y0);
     // filas de baldosas: más juntas al fondo
-    const ys = []; for (let j = 0; ; j++) { const y = VY + 80 * Math.pow(1.15, j); if (y > H + 40) break; if (y >= y0) ys.push(y); }
+    const T = PASO, ys = []; // baldosas de un lugar de lado: juntas alineadas con las filas de monos
+    for (let Z = zFila(0) - T / 2 + T * Math.ceil((zDeY(y0) - zFila(0) + T / 2) / T); Z > zDeY(H + 20) - T; Z -= T) { const y = VY + CZ / Z; if (y > y0) ys.push(y); }
     ys.unshift(y0);
-    const xs = []; for (let i = -16; i <= 16; i++) xs.push(i * 44);   // separación en el borde de abajo, desde el centro
-    const at = (bx, y) => VX + bx * (y - VY) / (H - VY);
+    const xs = []; for (let i = -20; i <= 20; i++) xs.push((i + 0.5) * T);   // en unidades del mundo, desde el pasillo
+    const at = (bx, y) => VX + bx * (y - VY) * U / 100;
     let rnd = 7; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
     for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
       const ya = ys[j], yb = Math.min(H, ys[j + 1]);
@@ -193,8 +228,8 @@ export class Scene {
     for (const bx of xs) { c.beginPath(); c.moveTo(at(bx, y0), y0); c.lineTo(at(bx, H), H); c.stroke(); }
     // pasillo central con canaleta de cables
     c.fillStyle = 'rgba(214,222,233,.55)';
-    c.beginPath(); c.moveTo(at(-30, y0), y0); c.lineTo(at(30, y0), y0); c.lineTo(at(70, H), H); c.lineTo(at(-70, H), H); c.fill();
-    for (const bx of [-6, 6]) { c.strokeStyle = 'rgba(60,72,96,.55)'; c.lineWidth = 1.2 * lw * D / 2; c.beginPath(); c.moveTo(at(bx, y0), y0); c.lineTo(at(bx * 2.2, H), H); c.stroke(); }
+    c.beginPath(); c.moveTo(at(-22, y0), y0); c.lineTo(at(22, y0), y0); c.lineTo(at(22, H), H); c.lineTo(at(-22, H), H); c.fill();
+    for (const bx of [-5, 5]) { c.strokeStyle = 'rgba(60,72,96,.55)'; c.lineWidth = 1.2 * lw * D / 2; c.beginPath(); c.moveTo(at(bx, y0), y0); c.lineTo(at(bx, H), H); c.stroke(); }
     // reflejo de la pantalla y de los tubos de luz
     const rg = c.createLinearGradient(0, y0, 0, y0 + 70);
     rg.addColorStop(0, 'rgba(150,190,255,.16)'); rg.addColorStop(1, 'rgba(150,190,255,0)');
@@ -291,21 +326,22 @@ export class Scene {
   }
   // Cuadro del atlas para el mono del lugar s (si la página de esa pose no llegó todavía, teclea).
   _cuadroMono(s, now) {
-    const p = this._pose(s.id, now), esp = especie(s.variant);
-    let f = cuadro(p.a === 'vacio' ? 'vacio' : esp + '/' + p.a, p.t, p.i);
-    if (!hayCuadro(f)) f = cuadro(esp + '/teclear', 0, this.mon[s.id].phase);
+    const p = this._pose(s.id, now), esp = especie(s.variant), o = s.cara ? 'c' : 'e'; // de cara al pasillo o de espaldas
+    let f = cuadro(p.a === 'vacio' ? o + '/vacio' : `${esp}/${o}/${p.a}`, p.t, p.i);
+    if (!hayCuadro(f)) f = cuadro(`${esp}/${o}/teclear`, 0, this.mon[s.id].phase);
     return f;
   }
   _dibujarMono(c, s, now) {
     const D = this.SD, flip = this._flip(s), f = this._cuadroMono(s, now);
-    const ax = (s.x + 8 * s.k) * D, ay = (s.y + Y_MESA * s.k) * D, sc = U * s.k * D / TIT.meta.q.mono;
-    dibujar(c, f, ax, ay, sc, flip);
-    this.cab[s.id] = { f, ax, ay, sc, flip, q: TIT.meta.q.mono };
+    const ax = s.ax * D, ay = s.ay * D, sc = U * s.k * D / TIT.meta.q.mono;
+    const sh = inclinacion();
+    dibujar(c, f, ax, ay, sc, flip, true, sh);
+    this.cab[s.id] = { f, ax, ay, sc, flip, sh, q: TIT.meta.q.mono };
   }
   // Punto de la cabeza del mono id en coordenadas lógicas (globos y ojos en el apagón); null si no hay títere.
   _cabeza(id) {
     const q = this.cab[id]; if (!q) return null;
-    const h = cabeza(q.f, q.flip), D = this.SD;
+    const h = cabeza(q.f, q.flip, q.sh), D = this.SD;
     return { x: (q.ax + h.x * q.sc) / D, y: (q.ay + h.y * q.sc) / D, r: 5.5 * q.q * q.sc / D, flip: q.flip };
   }
 
@@ -320,7 +356,7 @@ export class Scene {
 
   render(now) {
     const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo, tit = TIT.listo;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0); nuevoCuadro();
     c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
     for (const p of this.peels) this._peel(c, p.x, p.y, p.k);
     // actores que caminan (jefe y monos del resbalón), ordenados por la altura de los pies
@@ -328,18 +364,12 @@ export class Scene {
     if (this.boss) actors.push({ y: this.boss.y, draw: () => this._drawBoss(c, now) });
     if (ev) for (const w of ev.walkers) { const p = walkerPos(w, now); p.now = now; actors.push({ y: p.y, draw: () => this._drawWalker(c, w, p) }); }
     actors.sort((a, b) => a.y - b.y);
-    let ai = 0, last = -1;
+    let ai = 0;
     const labels = this.labels = [], rocks = [];
-    for (const s of this.slots) {
-      if (s.row !== last) { last = s.row; const R = ROWS[s.row], sz = CELL * R.k;
-        while (ai < actors.length && actors[ai].y < R.y + sz) actors[ai++].draw();
-        if (!arte) for (const side of [-1, 1]) {
-          const a = side < 0 ? 4 : 320 + R.aisle, b = side < 0 ? 320 - R.aisle : W - 4;
-          c.fillStyle = '#c9d3e0'; c.fillRect(a, R.y + 10 * R.k, b - a, 2 * R.k);
-          c.fillStyle = '#8d9db3'; c.fillRect(a, R.y + 12 * R.k, b - a, 3 * R.k);
-          c.fillStyle = '#5d6c84'; c.fillRect(a, R.y + 15 * R.k, b - a, R.k);
-        }
-      }
+    for (const F of this.filas) {
+      while (ai < actors.length && actors[ai].y < F.ay) actors[ai++].draw();
+      for (const m of F.mesas) this._mesa(c, m);
+      for (const s of F.monos) {
       const [st, fr] = this._state(s.id, now);
       this.drawn[s.id] = st;
       if (tit) { // F10 (D46): el títere horneado, en píxeles reales
@@ -351,7 +381,7 @@ export class Scene {
         const r = m.mods.find(x => (x.type === 'roto' && now - x.from < EV.paignton.golpeMs && now >= x.from) || (x.type === 'paignton' && x.until - now < 1200 && now >= x.from));
         if (r) rocks.push({ s, x: r, now });
       }
-    }
+    } }
     while (ai < actors.length) actors[ai++].draw();
     if (!tit) for (const r of rocks) this._rock(c, r.s, r.x, now); // con el títere, rompe el teclado a golpes ('romper')
     if (ev) for (const p of ev.props) if (p.kind === 'bollo') { const b = bolloPos(p, now); drawProp(c, 'bollo', b.frame, Math.round(b.x - 8 * b.k), Math.round(b.y - 8 * b.k), b.k); }
@@ -361,6 +391,7 @@ export class Scene {
       c.fillStyle = 'rgba(2,4,9,.94)'; c.fillRect(0, 0, W, H);
       for (const s of this.slots) {
         const st = this.drawn[s.id]; if (st === 'vacio' || st === 'dormir') continue;
+        if (TIT.listo && !s.cara) continue; // de espaldas: no se le ven los ojos
         const parpadea = ((s.id * 7919 + Math.floor(now / 160)) % 19) === 0;
         const h = this._cabeza(s.id);
         if (h) { // F10: los dos ojos, del lado de la cara (el de adelante más brillante)

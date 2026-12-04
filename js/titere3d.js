@@ -540,9 +540,12 @@ export function puesto(esp, nombre, t, o = {}) {
 // ---- rasterizado ----
 const ruido = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // partes: lista de puesto(); vista: { x0, y0, w, h } en unidades de pantalla; q = píxeles por unidad
-export function rasterizar(partes, vista, q = 2, sombras = []) {
+// ocultar: grupos (p. ej. la mesa) que no se pintan: donde tapan al mono quedan del color plano de esa parte (la escena
+// dibuja la misma mesa debajo, en perspectiva) y donde no hay nada detrás quedan transparentes.
+export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
   const cam = camara(), W = Math.round(vista.w * q), H = Math.round(vista.h * q);
   const prof = new Float32Array(W * H).fill(Infinity), id = new Int32Array(W * H).fill(-1), nor = new Float32Array(W * H * 3);
+  const oc = i => ocultar && ocultar.has(partes[i].g), detras = ocultar ? new Int32Array(W * H).fill(-1) : null, prof2 = ocultar ? new Float32Array(W * H).fill(Infinity) : null;
   const O0 = (sx, sy) => ad(ad(mu(cam.R, sx), mu(cam.U, -sy)), mu(cam.D, -500));
   for (let i = 0; i < partes.length; i++) {
     const f = partes[i].f, [a, b, c, d] = cajaPantalla(f, cam);
@@ -551,6 +554,7 @@ export function rasterizar(partes, vista, q = 2, sombras = []) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const h = choque(f, O0(vista.x0 + (x + 0.5) / q, vista.y0 + (y + 0.5) / q), cam.D);
       if (h && h.t < prof[y * W + x]) { const k = y * W + x; prof[k] = h.t; id[k] = i; nor[k * 3] = h.n[0]; nor[k * 3 + 1] = h.n[1]; nor[k * 3 + 2] = h.n[2]; }
+      if (h && ocultar && !oc(i) && h.t < prof2[y * W + x]) { prof2[y * W + x] = h.t; detras[y * W + x] = i; }
     }
   }
   const d = new Uint8ClampedArray(W * H * 4);
@@ -564,10 +568,16 @@ export function rasterizar(partes, vista, q = 2, sombras = []) {
   const g = i => (i < 0 ? null : partes[i].g);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const k = y * W + x, i = id[k]; if (i < 0) continue;
+    if (ocultar && oc(i)) { // la mesa: plana (tapa con luz, el resto en su color) si tapa algo; si no, nada
+      if (detras[k] < 0) continue;
+      const c = partes[i].c, col = nor[k * 3 + 1] > 0.5 ? c.luz : c.base, o = k * 4;
+      d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; continue;
+    }
     const P = partes[i], c = P.c;
     let borde = 0;
     for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-      const xx = x + dx, yy = y + dy, j = xx < 0 || yy < 0 || xx >= W || yy >= H ? -1 : id[yy * W + xx];
+      const xx = x + dx, yy = y + dy; let j = xx < 0 || yy < 0 || xx >= W || yy >= H ? -1 : id[yy * W + xx];
+      if (j >= 0 && ocultar && oc(j) && detras[yy * W + xx] < 0) j = -1;
       if (j < 0) borde = 2; else if (g(j) !== P.g && prof[yy * W + xx] > prof[k] + 0.9 && borde < 1) borde = 1;
     }
     let col;

@@ -23,21 +23,21 @@ TIT.meta = meta; TIT.pag = meta.paginas.map(() => ({})); TIT.listo = true;
   const fake = { _activo: Scene.prototype._activo, mon: slots.map(() => ({ last: -1e9, phase: 0 })), engine: { monkeys: slots.map(() => ({ mods: [], forced: false })) } };
   const pedir = (id, now) => {
     const p = Scene.prototype._pose.call(fake, id, now);
-    for (const e of meta.especies) { const n = p.a === 'vacio' ? 'vacio' : `${e}/${p.a}`; pedidas.add(n); if (!meta.anims[n]) faltan.add(n); }
+    for (const e of meta.especies) for (const o of ['c', 'e']) { const n = p.a === 'vacio' ? o + '/vacio' : `${e}/${o}/${p.a}`; pedidas.add(n); if (!meta.anims[n]) faltan.add(n); }
   };
   for (const type of Object.keys(PRI)) for (const id of [0, 1, 2, 3, 41, 77]) for (const forced of [false, true]) for (const dt of [0, 100, 500, 900, 1300, 2500, 3500, 6000]) {
     fake.engine.monkeys[id] = { forced, mods: [{ type, from: 1000, until: type === 'paignton' ? 1000 + 1000 + 3000 : 1000 + 4000 }] };
     pedir(id, 1000 + dt);
   }
   for (const id of [0, 5]) { fake.engine.monkeys[id] = { mods: [] }; fake.mon[id].last = 0; pedir(id, 50); pedir(id, 1000); pedir(id, 9000); }
-  ok(!faltan.size, `Atlas: las ${pedidas.size} animaciones que pide la escena (${Object.keys(PRI).length} modificadores × 6 especies, más teclear y parado) están` + (faltan.size ? ': faltan ' + [...faltan].slice(0, 6).join(', ') : ''));
+  ok(!faltan.size, `Atlas: las ${pedidas.size} animaciones que pide la escena (${Object.keys(PRI).length} modificadores × 6 especies × de cara y de espaldas, más teclear y parado) están` + (faltan.size ? ': faltan ' + [...faltan].slice(0, 6).join(', ') : ''));
 }
 // 2) jefe y los que caminan
 {
   const pedidas = [...['jcaminar', 'llevar'].flatMap(a => ['frente', 'espalda', 'der'].map(d => `jefe/${a}/${d}`)), 'jefe/jparado', 'jefe/reta', 'jefe/jcomer',
-    ...meta.especies.flatMap(e => ['caminar', 'caido'].flatMap(a => ['frente', 'espalda', 'der'].map(d => `${e}/${a}/${d}`)))];
+    ...meta.especies.flatMap(e => [...['frente', 'espalda', 'der'].map(d => `${e}/caminar/${d}`), `${e}/caido/frente`])];
   const faltan = pedidas.filter(n => !meta.anims[n]);
-  ok(!faltan.length, `Atlas: jefe (caminar, llevar × 3 direcciones, parado, reta, comer) y los que caminan (6 especies × caminar, caído × 3) están` + (faltan.length ? ': faltan ' + faltan.join(', ') : ''));
+  ok(!faltan.length, `Atlas: jefe (caminar, llevar × 3 direcciones, parado, reta, comer) y los que caminan (6 especies × caminar × 3 direcciones y caído) están` + (faltan.length ? ': faltan ' + faltan.join(', ') : ''));
   const malos = meta.cuadros.filter(([p, x, y, w, h]) => !meta.paginas[p] || x < 0 || y < 0 || x + w > meta.paginas[p].w || y + h > meta.paginas[p].h || w < 1 || h < 1);
   ok(!malos.length, `Atlas: los ${meta.cuadros.length} cuadros caen dentro de sus ${meta.paginas.length} páginas`);
   const usados = new Set(Object.values(meta.anims).flatMap(a => a.seq)), pasos = Object.values(meta.anims).reduce((s, a) => s + a.seq.length, 0);
@@ -58,7 +58,7 @@ TIT.meta = meta; TIT.pag = meta.paginas.map(() => ({})); TIT.listo = true;
 {
   const kb = f => statSync(path.join(DIR, f)).size / 1024;
   const base = meta.paginas.filter(p => p.grupo === 'base').reduce((s, p) => s + kb(p.src), 0), tot = meta.paginas.reduce((s, p) => s + kb(p.src), 0) + kb('titere.json');
-  ok(base < 120 && tot < 1500, `Peso: página base ${base.toFixed(0)} KB (carga primero), todo ${tot.toFixed(0)} KB`);
+  ok(base < 120 && tot < 1600, `Peso: página base ${base.toFixed(0)} KB (carga primero), todo ${tot.toFixed(0)} KB`);
 }
 console.log(fallos ? `${fallos} FALLAS` : 'Todo OK');
 process.exit(fallos ? 1 : 0);

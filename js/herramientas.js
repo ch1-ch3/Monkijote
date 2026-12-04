@@ -1,6 +1,7 @@
 // F3: barra de herramientas (molestar / banana / jefe), cursores pixel y el jefe que recorre el pasillo.
 import { banana, molestar, jefeCerca, JEFE, BANANA } from './interacciones.js';
 import { drawSprite, BOSS } from './sprites.js';
+import { kDeY, camino, tiempos, enPiso, enParada, mundo } from './sala.js';
 
 // Íconos pixel 12×12 dibujados en código (mismo estilo que el atlas).
 const ICONS = {
@@ -30,29 +31,28 @@ function iconCanvas(name, scale = 1) {
 // al lado del escritorio, lo despierta ("¡EY!" + carraspeo) y se va (o sigue la recorrida donde la dejó).
 // Las visitas no tocan el enfriamiento del botón. Puro (sin DOM): se prueba con Node (tests/eventos.mjs).
 export const JEFE_VISITA = { esperaMs: 10000, vel: 60, pausaMs: 1300, entrada: { x: 320, y: 372 }, tope: 9000 };
-const PASILLO = 320, CELDA = 16;
-const kDe = y => (y < 150 ? 1 : y < 238 ? 2 : 3);
+const PASILLO = 320;
+const kDe = kDeY; // F10 (D49): perspectiva continua (js/sala.js)
+const CERCA = { x: 60, z: 36 };  // unidades del mundo: de un pasillo llega a los dos monos de cada lado; ±1 fila
 // Recorrida del usuario: entra por adelante, sube por el pasillo hasta el fondo y vuelve (más lento al fondo).
 const yPatrulla = s => { const u = s < 0.5 ? s * 2 : (1 - s) * 2; return 372 - 252 * Math.pow(u, 0.8); };
 // s de la ida de la recorrida que pasa por la altura y (para retomarla desde ahí)
 const sPatrulla = y => Math.min(0.5, Math.max(0, Math.pow(Math.max(0, (372 - y) / 252), 1 / 0.8) / 2));
-// Tramos rectos a velocidad vel·k px/s (k de la perspectiva en el medio de cada tramo).
+// Tramos rectos en el piso, a vel px/s cuando k = 1 (parejo en el mundo: más lento en pantalla cuanto más al fondo).
 export function ruta(pts, t0, vel = JEFE_VISITA.vel) {
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], q = pts[i]; cum.push(cum[i - 1] + Math.hypot(q.x - p.x, q.y - p.y) / (vel * kDe((p.y + q.y) / 2)) * 1000); }
-  return { pts, cum, t0, fin: t0 + cum[cum.length - 1] };
+  const r = tiempos(pts, vel);
+  return { pts: r.pts, cum: r.cum, t0, fin: t0 + r.cum[r.cum.length - 1] };
 }
+// F10 (D49): de un punto del piso a otro por los pasillos (el de su lado, el cruzado de adelante y el del otro)
+const porPasillos = (a, b) => camino(enPiso(a), b.carril != null ? b : enPiso(b));
 export function enRuta(r, now) {
   const t = now - r.t0, { pts, cum } = r;
   if (t <= 0) return { ...pts[0] };
   for (let i = 1; i < pts.length; i++) if (t <= cum[i]) { const u = (t - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), p = pts[i - 1], q = pts[i]; return { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }; }
   return { ...pts[pts.length - 1] };
 }
-// Dónde se para el jefe para despertar al mono del lugar sl: delante del escritorio, corrido hacia el pasillo.
-export function puntoEscritorio(sl) {
-  const sz = CELDA * sl.k, cx = sl.x + sz / 2, lado = cx < PASILLO ? 1 : -1;
-  return { x: Math.round(cx + lado * sz * 0.75), y: sl.y + sz };
-}
+// Dónde se para el jefe para despertar al mono del lugar sl: en el pasillo, detrás de la silla.
+export function puntoEscritorio(sl) { return { ...sl.parada }; }
 
 export class Jefe {
   constructor(engine, scene, { onBossNear = () => {}, eventos = null } = {}) {
@@ -84,10 +84,7 @@ export class Jefe {
     return null;
   }
   _pts(id, desde) {
-    const sl = this.scene.slots[id], dst = puntoEscritorio(sl), pts = [desde];
-    if (Math.abs(desde.x - PASILLO) > 0.5) pts.push({ x: PASILLO, y: desde.y });
-    pts.push({ x: PASILLO, y: dst.y }, dst);
-    return pts;
+    return porPasillos(desde, enParada(this.scene.slots[id]));
   }
   _irA(id, desde, now, kind = 'dormido') {
     this.visita = { id, fase: 'ida', r: ruta(this._pts(id, desde), now), desde: now, kind };
@@ -118,7 +115,7 @@ export class Jefe {
       const p = enRuta(v.r, now);
       if (now < v.hasta) return { ...p, parado: true };
       // se lo lleva: por el pasillo hasta la salida (la entrada, abajo); el mono camina detrás
-      const r = ruta([p, { x: PASILLO, y: p.y }, { ...JEFE_VISITA.entrada }], now);
+      const r = ruta(porPasillos(p, JEFE_VISITA.entrada), now);
       this.visita = { id: v.id, fase: 'llevar', r, kind: 'quijote' };
       this.eventos.quijoteSeVa(v.id, r, now);
       return this._mover(now);
@@ -148,12 +145,8 @@ export class Jefe {
     return this._mover(now);
   }
   _volver(desde, now) {
-    const pts = [desde, { x: PASILLO, y: desde.y }];
-    let fin;
-    if (this.patrulla) { fin = { x: PASILLO, y: yPatrulla(this.patrulla.hecho / JEFE.walkMs) }; }
-    else fin = { ...JEFE_VISITA.entrada };
-    pts.push(fin);
-    this.visita = { id: null, fase: 'vuelta', r: ruta(pts, now) };
+    const fin = this.patrulla ? { x: PASILLO, y: yPatrulla(this.patrulla.hecho / JEFE.walkMs) } : { ...JEFE_VISITA.entrada };
+    this.visita = { id: null, fase: 'vuelta', r: ruta(porPasillos(desde, fin), now) };
   }
   // Posición del jefe en este cuadro (null = fuera de escena).
   _mover(now) {
@@ -209,11 +202,11 @@ export class Jefe {
     if (!p) { if (this.active) { this.scene.boss = null; this.near.clear(); this.log.push({ t: now, ev: 'salió' }); } this.pos = null; return; }
     this.pos = p;
     const k = kDe(p.y - 1), x = p.parado ? p.x : p.x + Math.sin(now / 260) * k;
-    const radius = { rx: 62 * k, ry: 16 * k };
+    const mp = mundo(p), radius = { rx: CERCA.x * 0.58 * k, ry: CERCA.z * k * 100 / mp.Z }; // la zona de CERCA, vista en el piso
     this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado, comiendo: !!p.comiendo, lleva: this.visita?.fase === 'llevar' };
-    const now2 = new Set();
+    const now2 = new Set(), m = mundo(p); // F10 (D49): cerca = en el mundo (los de al lado del pasillo por donde pasa, ±1 fila)
     for (const sl of this.scene.slots) {
-      const c = this.scene.center(sl.id), dx = (c.x - x) / radius.rx, dy = (c.y - p.y) / radius.ry;
+      const dx = sl.wx != null ? (sl.wx - m.X) / CERCA.x : (this.scene.center(sl.id).x - x) / radius.rx, dy = sl.wx != null ? (sl.wz - m.Z) / CERCA.z : (this.scene.center(sl.id).y - p.y) / radius.ry;
       if (dx * dx + dy * dy <= 1) {
         now2.add(sl.id); jefeCerca(this.engine, sl.id, now);
         // al que va a despertar lo despierta él al llegar ("¡EY!"), no al pasar cerca

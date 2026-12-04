@@ -21,7 +21,11 @@ const PNG = process.argv.includes('--png');
 
 // ---- qué se hornea ----
 export const Q = { mono: 3, jefe: 4 };           // píxeles por unidad del títere (la escena escala desde acá)
-export const YAW = { mesa: 22, pasillo: 0 };      // cámara: los de las mesas, un poco desde el pasillo; los que caminan, de frente
+export const YAW = { mesa: 18, pasillo: 0 };      // cámara: los de las mesas, un poco desde el pasillo; los que caminan, de frente
+// F10 (D49): mesas largas con monos enfrentados. Cada mono se hornea sin su pedazo de mesa (la escena dibuja la mesa
+// larga en perspectiva): 'c' mira hacia el pasillo (se le ve la cara), 'e' le da la espalda. Los de la derecha, en espejo.
+const ORIENT = { c: 1, e: -1 };
+const MUEBLE = new Set(['mesa']), QUITAR = new Set(['faldon', 'patas']); // la tapa tapa al mono (se rellena plana); faldón y patas, fuera
 const ESP = Object.keys(ESPECIES);                // el orden es el de las variantes de la sala (0–5)
 const rango = (t0, paso, n) => Array.from({ length: n }, (_, i) => t0 + i * paso);
 // [nombre, pose, tiempos, opciones]; paso: ms entre muestras (la escena elige el cuadro con el reloj)
@@ -46,7 +50,7 @@ const MESA = [
 const BASE = new Set(['teclear', 'parado']);
 // los que caminan (resbalón, Quijote): por el pasillo, de frente, de espaldas o de costado
 const DIRS = { frente: 90, espalda: -90, der: 0 };
-const PIE = [['caminar', 'caminar', rango(0, 70, 8)], ['caido', 'caido', rango(0, 100, 24)]];
+const PIE = [['caminar', 'caminar', rango(0, 70, 8), Object.keys(DIRS)], ['caido', 'caido', rango(0, 100, 24), ['frente']]];
 const JEFE = [
   ...Object.keys(DIRS).map(d => ['jcaminar/' + d, 'jcaminar', rango(0, 77.5, 8), { dir: d }]),
   ...Object.keys(DIRS).map(d => ['llevar/' + d, 'llevar', rango(0, 60, 8), { dir: d }]),
@@ -56,8 +60,9 @@ const JEFE = [
 ];
 
 // ---- rasterizado de un cuadro: recorta lo transparente y guarda dónde cae el ancla y la cabeza ----
-function cuadro(L, q, ancla) {
-  const v = encuadre(L, 1.5), img = rasterizar(L, v, q, []), { width: W, height: H, data: d } = img;
+function cuadro(L, q, ancla, ocultar = null) {
+  if (ocultar) L = Object.assign(L.filter(p => !QUITAR.has(p.g)), { cabeza: L.cabeza });
+  const v = encuadre(L, 1.5), img = rasterizar(L, v, q, [], ocultar), { width: W, height: H, data: d } = img;
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < 0) { x0 = y0 = 0; x1 = y1 = 0; }
@@ -74,21 +79,23 @@ function agregar(grupo, c) {
   if (porHash.has(k)) return porHash.get(k);
   cuadros.push({ ...c, grupo }); porHash.set(k, cuadros.length - 1); return cuadros.length - 1;
 }
-function anim(nombre, grupo, tiempos, hacer, q, ancla) {
-  const seq = tiempos.map(t => agregar(grupo, cuadro(hacer(t), q, ancla)));
+function anim(nombre, grupo, tiempos, hacer, q, ancla, ocultar = null) {
+  const seq = tiempos.map(t => agregar(grupo, cuadro(hacer(t), q, ancla, ocultar)));
   anims[nombre] = { paso: tiempos.length > 1 ? tiempos[1] - tiempos[0] : 0, seq };
 }
 
 const t0 = Date.now();
-// en la mesa: el ancla es el centro del puesto en el piso (entre el respaldo y el borde lejano de la mesa)
-const ANCLA_MESA = [7, 0, 0];
+// en la mesa: el ancla es el lugar del mono en el piso (la mesa empieza 11 unidades adelante)
+const ANCLA_MESA = [0, 0, 0];
 CAM.yaw = YAW.mesa;
-anim('vacio', 'base', [0], t => puesto('chimpance', 'vacio', t, { mira: 1 }), Q.mono, ANCLA_MESA);
-for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira: 1 }), Q.mono, ANCLA_MESA);
+for (const [o, mira] of Object.entries(ORIENT)) {
+  anim(`${o}/vacio`, 'base', [0], t => puesto('chimpance', 'vacio', t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
+  for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
+}
 console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
 CAM.yaw = YAW.pasillo;
-for (const e of ESP) for (const [n, p, ts] of PIE) for (const [d, ang] of Object.entries(DIRS))
-  anim(`${e}/${n}/${d}`, 'resto', ts, t => puesto(e, p, t, { ang, cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
+for (const e of ESP) for (const [n, p, ts, ds] of PIE) for (const d of ds) { const ang = DIRS[d];
+  anim(`${e}/${n}/${d}`, 'resto', ts, t => puesto(e, p, t, { ang, cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]); }
 for (const [n, p, ts, o] of JEFE) anim('jefe/' + n, 'jefe', ts, t => jefe(p, t, o), Q.jefe, [0, 0, 0]);
 console.log('total:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
 
@@ -130,7 +137,7 @@ for f in sys.argv[1:]: Image.open(f).save(f[:-4] + '.webp', lossless=True, quali
 if (!PNG) for (const f of pngs) rmSync(f);
 
 const meta = {
-  version: Date.now().toString(36), q: Q, yaw: YAW, especies: ESP,
+  version: Date.now().toString(36), q: Q, yaw: YAW, pitch: CAM.pitch, especies: ESP,
   paginas: paginas.map(p => ({ src: p.src, grupo: p.grupo, w: p.w, h: p.h })),
   // cada cuadro: [página, x, y, ancho, alto, x del ancla, y del ancla, cabeza x, cabeza y] (px horneados; ancla = 0,0)
   cuadros: cuadros.map((c, i) => [ubic[i][0], c.x, c.y, c.w, c.h, c.ox, c.oy, ...(c.cab || [0, 0])]),
