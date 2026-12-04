@@ -100,9 +100,9 @@ export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
-export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3 };
+export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3, jcomer: 2 };
 // Poses del jefe (de pie, sin silla ni mesa). La dirección (de frente, de espaldas, de costado) la da jefe(..., { dir }).
-export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar'];
+export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1'];
 function pose(nombre, t, estilo) {
   const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0);
   const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
@@ -232,7 +232,7 @@ function pose(nombre, t, estilo) {
       const lleva = nombre === 'llevar', c = (t / (lleva ? 480 : 620)) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.5;
       p.escritorio = false; p.silla = null; p.cadera = [20, 23.4 - b]; p.cuello = [lleva ? 21.6 : 20.8, 12.4 - b]; p.cabezaD = [1.6, -5.3]; p.inclina = lleva ? 0.05 : -0.06;
       p.pieA = [20 - s * 3.6, 40 - Math.max(0, -Math.cos(c)) * 1.2]; p.pieF = [20 + s * 3.6, 40 - Math.max(0, Math.cos(c)) * 1.2];
-      p.manoF = [20 - s * 4.6, 27.8 - Math.abs(s) * 1.2]; p.lat = [-4.6, 4.6]; p.ojos = 'enojados';
+      p.manoF = [20 - s * 3.6, 29.4 - Math.abs(s) * 0.6]; p.lat = [-4.6, 5]; p.ojos = 'enojados'; // brazo casi recto (bien abajo, no se quiebra)
       // llevar: el mono lo sigue solo, atrás (sin tomarse de la mano): el jefe va más rápido y apretando los dientes
       p.manoA = [20 + s * 2.4, 28.6]; p.maletin = true; if (lleva) p.boca = 'dientes';
       break; }
@@ -241,6 +241,25 @@ function pose(nombre, t, estilo) {
       p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [19.2, 40]; p.pieF = [21.4, 40]; p.cuello = [20.6, 12.2 + tira * 0.2]; p.cabezaD = [1.6, -5.3];
       p.inclina = -0.08 + tira * 0.06; p.manoA = [24.2, 17.4 + tira * 1.6]; p.manoF = [24.4, 17.8 + tira * 1.6]; p.lat = [-1.7, 1.7];
       p.ojos = (t % 3100) < 140 ? 'cerrados' : 'enojados'; break; }
+    case 'jcomer': { // de pie, se come una banana bien tranquilo. #0: la saca del bolsillo del saco; #1: ya la tiene (la robada).
+      // Después, como el mono sentado: la mira, la pela en 3 tiras y la come en 4 mordiscos (pasos de 360 ms), sobrador.
+      const bol = estilo % 2 === 0, ini = bol ? 1300 : 0, m = t % (ini + 14 * 360);
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [19.2, 40]; p.pieF = [21.4, 40]; p.cuello = [20.6, 12.2]; p.cabezaD = [1.6, -5.3];
+      p.manoA = [19.4, 24]; p.lat = [-5.2, 4.2]; p.abreA = -1; p.ojos = 'abiertos';
+      const sh = ([x, y]) => [x - 1.8, y - 4.4];                       // lo de comer sentado, subido a la altura de parado
+      if (m < ini) { // mano al bolsillo del costado y sale con la banana
+        if (m < 600) p.manoF = [22.6, 26.4];
+        else { const u = (m - 600) / 700, e = u * u * (3 - 2 * u); p.manoF = [22.6 + e * 6.6, 26.4 - e * 9.4]; p.banana = { pelada: 0 }; p.lat = [-5.2, 4.2 - e * 2]; }
+        p.ojos = m < 600 ? 'enojados' : 'abiertos'; break;
+      }
+      const k = Math.floor((m - ini) / 360); p.inclina = 0.1; p.lat = [-3.2, 1.6];
+      p.manoA = sh([33.5, 23.4]); p.manoF = sh([31.4, 21.4]); p.abreA = 0;
+      if (k < 2) p.banana = { pelada: 0 };
+      else if (k < 8) { const j = k - 2, tira = j >> 1, tira0 = j & 1; p.banana = { pelada: tira + tira0, tirando: !tira0 };
+        p.lat = [0.4, 1.6]; p.manoA = sh(tira0 ? [32.2, 21] : [33.6, 16.6]); }
+      else { const j = k - 8, muerde = !(j & 1); p.inclina = -0.05; p.banana = { pelada: 3, comiendo: true, largo: 5 - (j >> 1) * 0.9 };
+        p.manoA = [19.4, 24]; p.lat = [-5.2, 1.6]; p.abreA = -1; p.manoF = sh(muerde ? [31.6, 18.4] : [32.4, 20.4]); p.boca = muerde ? 'abierta' : 'mastica'; p.ojos = muerde ? 'abiertos' : 'apretados'; }
+      break; }
     case 'reta': { // reta a un mono: se inclina hacia él, lo señala con el brazo estirado y le grita; la otra mano en la cintura
       const s = f2(450); p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [18.4, 40]; p.pieF = [22.4, 40];
       p.cuello = [22.2, 12.6]; p.cabezaD = [2, -5.1]; p.inclina = -0.05; p.gira = -0.1;
@@ -360,6 +379,7 @@ export function puesto(esp, nombre, t, o = {}) {
     if (!E.sinCola) {
       const tipo = P.cola || E.cola || 'cuelga';
       const pts2 = tipo === 'arriba' ? [[-4.2, 2.6], [-7.6, 4.2], [-10.4, 1.8], [-11, -2], [-9.4, -4]] : tipo === 'suelo' ? [[3, 0.4], [7, 1.6], [10.5, 1.8], [12.6, 0.2]]
+        : P.silla == null ? [[-2.6, 0.8], [-5.4, 2.4], [-7.6, 5.6], [-8.8, 9.6], [-11.2, 11.4], [-12.6, 10]] // de pie: sale de la cola del saco, pegada
         : [[-4.2, 2.6], [-6.8, 6.6], [-8.8, 11.4], [-11.6, 12.2], [-12.4, 10]];
       let pts = pts2.map(([dx, dy]) => D2([P.cadera[0] + dx, P.cadera[1] + dy], -0.6));
       if (P.silla === 0 && tipo !== 'suelo' && P.cadera[1] > 26) { // solo si está sentado en la silla
@@ -370,7 +390,7 @@ export function puesto(esp, nombre, t, o = {}) {
           : [c, w(-4, 14.9), w(-7.8, 15.4), w(-10.2, 12.6), w(-11, 8.6), w(-10.6, 5.2), w(-9.4, 4.2)];
       }
       const n = E.colaCorta ? 2 : pts.length - 1;
-      for (let i = 0; i < n; i++) parte('cola', atras, cap(pts[i], pts[i + 1], 0.95 - i * 0.05), { pelo: true });
+      for (let i = 0; i < n; i++) parte('cola', atras, cap(pts[i], pts[i + 1], (i ? 0.95 : 1.2) - i * 0.05), { pelo: true });
     }
     // piernas (la rodilla va adelante)
     for (const [lado, pie, c] of [[-1, P.pieA, saco2], [1, P.pieF, E.traje ? saco2 : pelo]]) {

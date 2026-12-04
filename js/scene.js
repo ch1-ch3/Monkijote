@@ -33,8 +33,8 @@ export function buildSlots() {
 
 const ANIM_MS = 110;
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-const PRI = { comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie']);
+const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
+const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 const BUB_COL = { normal: '#1b2230', grito: '#c0262d', zzz: '#3a5bc7', golpe: '#a0430a' };
 export const MAX_PEELS = 40;
@@ -225,6 +225,8 @@ export class Scene {
       // F10: palabra buena: se da vuelta a mirar la pantalla (sentado, o de pie). Con el arte de sprites no hay pose
       // propia: la más parecida es quieto sentado y, de pie, la del que mira al del Quijote. El títere usa 'pantalla#n'.
       case 'pantalla': return ['parado', 0];
+      case 'merienda': return ['comer', 0];                               // F10: con la banana en la mano (el jefe viene)
+      case 'robado': return ['enojado', typing ? m.phase : 0];            // F10: le robaron la banana
       case 'pantallaPie': return ['aplaudir', 0];
       case 'bollo': return ['gritar', 1];
       case 'molestar': return now - from < MOLESTAR.shoutMs ? ['gritar', Math.floor(now / 120) & 1] : ['enojado', typing ? m.phase : 0];
@@ -339,7 +341,7 @@ export class Scene {
       }
       this._sombra(c, b.x, b.y, 7 * ks, 1.9 * ks, 0.45);
       this._sombra(c, b.x, b.y, 4 * ks, 1.0 * ks, 0.35);
-      const st = b.parado ? (b.visita != null ? 'reta' : 'parado') : j.dir, fr = b.parado ? Math.floor(performance.now() / 450) & 1 : b.frame;
+      const st = b.parado ? (b.visita != null && !b.comiendo ? 'reta' : 'parado') : j.dir, fr = b.parado ? Math.floor(performance.now() / 450) & 1 : b.frame;
       const D = this.SD;
       c.setTransform(1, 0, 0, 1, 0, 0);
       const mira = b.parado && b.visita != null ? this.center(b.visita).x < b.x : j.flip; // al retar, mira al mono

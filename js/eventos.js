@@ -6,7 +6,7 @@ import { VARIANTS } from './sprites.js';
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
   intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
-  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5 }, // F7: bostezo con el peso del grito
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1 }, // F7: bostezo con el peso del grito; F10: robo de banana
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
   quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
@@ -52,6 +52,10 @@ export const CFG = {
   // F5: el bollo sale tras sinRarasFactor × (espera media entre "raras") sin ninguna. La espera media sale del ritmo
   // real (letrasPorRara ÷ letras/s sin modificadores), así se adapta a la velocidad: ~13 min con 1×, ~4,4 min con 3×.
   // letrasPorRara: medido en tests/tasa_palabras.mjs (12 h × 4 velocidades: 1 palabra de ≥5 cada ~53.000 letras).
+  // F10 (D48, idea del usuario): un mono saca una banana para comer; el jefe la ve, va hasta el escritorio, se la roba y se
+  // la come ahí delante (comerMs). El mono se queda enojado y teclea más lento (lentoMul) un rato (enojoMs). Si el jefe
+  // no llega en topeMs (ocupado con otra cosa), el mono se la come solo, sin enojo.
+  robo: { lentoMul: 0.5, enojoMs: [10000, 15000], comerMs: 4600, topeMs: 40000 },
   critico: { minLen: 5, mirarMs: 800, ms: 4200, sinPalabraMs: null, letrasPorRara: 53000, sinRarasFactor: 1.5, bolloMinLen: 5, volarMs: 1100,
     // F10 (D47): ya no aplaude uno solo: reacciona un grupo según el largo de la palabra (vecinos además del crítico).
     // La reacción arranca en el crítico y se contagia hacia afuera (el más cercano primero), con ondaMs entre uno y otro.
@@ -63,7 +67,7 @@ export const CFG = {
 export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
-  quijote: 'Quijote',
+  quijote: 'Quijote', robo: 'El jefe roba una banana',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -72,6 +76,7 @@ export const TIPOS = {
   dormido: 'dormido (solo Z)', apagon: 'apagón x0', paignton: 'Paignton (solo S) x2', roto: 'teclado roto x0',
   grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', pantalla: 'mirando la pantalla x0', pantallaPie: 'de pie mirando la pantalla x0', bollo: 'tirando un bollo x0',
   quijote: 'escribe el Quijote (no es azar: no cuenta) x0', mirar: 'mirando al del Quijote x0',
+  merienda: 'por comerse una banana x0', robado: 'enojado: le robaron la banana x0,5',
 };
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
@@ -660,6 +665,40 @@ export class Eventos {
     return inst;
   }
 
+  // ---- 11. El jefe roba una banana (F10, D48) ----
+  // Solo con jefe y con el jefe fuera de la sala (sale de la puerta a buscarla: herramientas.js, Jefe._moverRobo).
+  _robo(now, { id } = {}) {
+    if (!this.hayJefe || this.activo('robo') || this.activo('quijote') || this.getBoss()) return null;
+    id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
+    const c = this.cfg.robo, inst = this._start('robo', [id], now, Infinity);
+    inst.fase = 'merienda'; inst.tagM = this._mod(inst, id, { type: 'merienda', rateMul: 0, from: now, until: Infinity }).tag;
+    this._bubble(inst, id, '¡ÑAM!', now, now + 1200);
+    this._log(now, `${mono(id)} saca una banana para comer... y el jefe la vio`, `#${id + 1} saca una banana`);
+    this._at(now + c.topeMs, inst, t => { // el jefe no llegó: se la come él
+      if (inst.fase !== 'merienda') return;
+      inst.fase = 'comio'; this.engine.removeModifiers(id, { tag: inst.tagM });
+      this._mod(inst, id, { type: 'comer', rateMul: 0, from: t, until: t + 2000 });
+      inst.end = t + 2000; this._at(inst.end, inst, tt => this._end(inst, tt));
+    });
+    return inst;
+  }
+  // Para el jefe: a quién tiene que ir a robarle la banana ({ id }), o null.
+  roboPendiente() { const i = this.activo('robo'); return i && i.fase === 'merienda' ? { id: i.ids[0] } : null; }
+  // El jefe llegó al escritorio: se la saca y el mono queda enojado y más lento.
+  jefeRoba(id, now = this.last) {
+    const inst = this.activo('robo');
+    if (!inst || inst.fase !== 'merienda' || inst.ids[0] !== id) return false;
+    const c = this.cfg.robo, fin = now + this._u(c.enojoMs);
+    inst.fase = 'robado'; this.engine.removeModifiers(id, { tag: inst.tagM });
+    this._mod(inst, id, { type: 'robado', rateMul: c.lentoMul, from: now, until: fin });
+    this._bubble(inst, id, '¡UH UH! ¡GRRR!', now + 300, now + 2200, 'grito');
+    this._bubble(inst, 'jefe', '¡ÑAM ÑAM!', now + 1200, now + 3400);
+    this.cue('grito', id);
+    this._log(now, `El jefe le robó la banana al ${mono(id)}: enojado, teclea a la mitad de ritmo`, `El jefe roba la banana de #${id + 1}`);
+    inst.end = fin; this._at(fin, inst, t => this._end(inst, t));
+    return true;
+  }
+
   // ---- 10. Quijote (F11, D37) ----
   // Un mono libre (filas de adelante) teclea el comienzo del Quijote, exacto, a ~3 teclas/s: letras forzadas del motor
   // (no al azar: fuera de la estadística). 2–4 vecinos se dan vuelta a mirar y no teclean. El jefe sale con anticipación
@@ -830,6 +869,7 @@ export class Eventos {
       else if (i.name === 'critico') out.push(i.ids.length > 1 ? `${i.ids.length} monos festejan «${i.palabra ?? ''}» y no teclean` : `${mono(id)} aplaude`);
       else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
       else if (i.name === 'quijote') out.push(this._resumenQuijote(i));
+      else if (i.name === 'robo') out.push(i.fase === 'robado' ? `${mono(id)} enojado: le robaron la banana (x0,5)` : `${mono(id)} saca una banana (el jefe va a buscarla)`);
     }
     if (bostezan) { const n = bostezan.ids.size;
       out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }

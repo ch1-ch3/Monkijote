@@ -63,6 +63,7 @@ export class Jefe {
     this.visita = null;     // { id, fase: 'ida' | 'pausa' | 'vuelta', r: ruta, hasta }
     this.pos = null; this.visitas = [];
     this.quijotes = []; // F11: { id, sale, llega } de cada vez que fue a cortar al del Quijote
+    this.robos = [];    // F10: { id, sale, llega } de cada banana que fue a robar
   if (eventos) eventos.hayJefe = true; // el Quijote solo sale si hay jefe: siempre lo echa él
   }
   get active() { return this.scene.boss !== null; }
@@ -91,6 +92,7 @@ export class Jefe {
   _irA(id, desde, now, kind = 'dormido') {
     this.visita = { id, fase: 'ida', r: ruta(this._pts(id, desde), now), desde: now, kind };
     if (kind === 'quijote') { this.quijotes.push({ id, sale: now }); this.log.push({ t: now, ev: 'quijote', id }); return; }
+    if (kind === 'robo') { this.robos.push({ id, sale: now }); this.log.push({ t: now, ev: 'robo', id }); return; }
     this.visitas.push({ id, sale: now }); this.log.push({ t: now, ev: 'visita', id });
   }
   // F11 (D37): ¿hay que salir ya a cortar al del Quijote? Sale cuando la caminata desde donde está (o desde la entrada)
@@ -128,6 +130,23 @@ export class Jefe {
     if (this.patrulla) { this._volver(fin, now); return this._mover(now); } // vuelve a la recorrida desde la puerta
     return this._mover(now);
   }
+  // F10 (D48): va al escritorio del que saca la banana, se la roba y se la come ahí parado (comerMs); después se va.
+  _moverRobo(v, now) {
+    if (v.fase === 'ida') {
+      if (!this.eventos.roboPendiente()) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya no está
+      if (now >= v.r.fin) {
+        v.fase = 'pausa'; v.hasta = now + (this.eventos.cfg?.robo?.comerMs ?? 4000);
+        this.robos[this.robos.length - 1].llega = now;
+        this.eventos.jefeRoba(v.id, now);
+      }
+      return { ...enRuta(v.r, now), parado: v.fase === 'pausa', comiendo: v.fase === 'pausa' };
+    }
+    const p = enRuta(v.r, now);
+    if (now < v.hasta) return { ...p, parado: true, comiendo: true };
+    const sig = this._pendiente(now);
+    if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
+    return this._mover(now);
+  }
   _volver(desde, now) {
     const pts = [desde, { x: PASILLO, y: desde.y }];
     let fin;
@@ -143,8 +162,14 @@ export class Jefe {
       if (this.patrulla && !this.visita) this.patrulla.hecho += now - this.patrulla.desde; // guarda la recorrida
       this._irA(q.id, q.desde, now, 'quijote');
     }
+    if (!this.visita && this.eventos?.roboPendiente?.()) { // F10: la banana, si no está ocupado con otra visita
+      if (this.patrulla) this.patrulla.hecho += now - this.patrulla.desde;
+      const p = this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada };
+      this._irA(this.eventos.roboPendiente().id, p, now, 'robo');
+    }
     const v = this.visita;
     if (v && v.kind === 'quijote') return this._moverQuijote(v, now);
+    if (v && v.kind === 'robo') return this._moverRobo(v, now);
     if (v) {
       if (v.fase === 'ida') {
         if (!this.eventos.dormido(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya lo despertaron
@@ -185,7 +210,7 @@ export class Jefe {
     this.pos = p;
     const k = kDe(p.y - 1), x = p.parado ? p.x : p.x + Math.sin(now / 260) * k;
     const radius = { rx: 62 * k, ry: 16 * k };
-    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado };
+    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado, comiendo: !!p.comiendo };
     const now2 = new Set();
     for (const sl of this.scene.slots) {
       const c = this.scene.center(sl.id), dx = (c.x - x) / radius.rx, dy = (c.y - p.y) / radius.ry;
@@ -247,10 +272,10 @@ export class Herramientas {
   update(now) {
     this.jefe.update(now);
     while (this.pendingPeels.length && this.pendingPeels[0].at <= now) this.scene.addPeel(this.pendingPeels.shift().id);
-    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando, quij = this.jefe.visita?.kind === 'quijote';
+    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando, quij = this.jefe.visita?.kind === 'quijote', robo = this.jefe.visita?.kind === 'robo';
     const dis = cd > 0 || busy;
     if (this.bJefe.disabled !== dis) this.bJefe.disabled = dis;
-    const txt = busy ? 'El jefe está recorriendo...' : quij ? `El jefe va a buscar al #${vis + 1}` : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
+    const txt = busy ? 'El jefe está recorriendo...' : robo ? `El jefe va por la banana del #${vis + 1}` : quij ? `El jefe va a buscar al #${vis + 1}` : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
     if (this.jefeLabel.textContent !== txt) this.jefeLabel.textContent = txt;
     this.cd.style.width = (cd > 0 ? (1 - cd / JEFE.cooldownMs) * 100 : 0) + '%';
   }

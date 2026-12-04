@@ -11,6 +11,7 @@ const EVENTOS = [
   ['bollo', 'Bollo', 'Mono crítico: tira un bollo de papel a la pantalla'],
   ['bostezo', 'Bostezo', 'Un mono bosteza y se estira; se contagia a 0–4 vecinos'],
   ['tos', 'Tos', 'Un mono tose un momento y no teclea'],
+  ['robo', 'Robo', 'Un mono saca una banana; el jefe se la roba y se la come, y el mono queda enojado y más lento'],
   ['quijote', 'Quijote', 'Un mono escribe el Quijote sin errores; el jefe (o un compañero que le avisa) lo corta, lo echa y entra otro'],
 ];
 const GRITADERA = [['grupito', 'Grupito', '5 a 15 monos'], ['media', 'Media sala', '40 a 60 monos'], ['sala', 'Sala', 'Sala entera: 90 a 100 monos']];

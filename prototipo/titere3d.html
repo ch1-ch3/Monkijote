@@ -53,7 +53,7 @@ function dibujar() {
       const tt = document.createElement('div'); tt.style.cssText = 'font-weight:600;margin:8px 0 2px'; tt.textContent = p; out.appendChild(tt);
       for (const d of dirs) {
         const fila = document.createElement('div'); fila.className = 'fila'; fila.innerHTML = `<div class="nom">${d}</div>`;
-        for (let i = 0; i < 4; i++) fila.appendChild(lienzo(rasterizar(jefe(p, t + i * paso, { dir: d }), v, q, sh), z));
+        for (let i = 0; i < +(prm.get('n') || 4); i++) fila.appendChild(lienzo(rasterizar(jefe(p, t + i * paso, { dir: d }), v, q, sh), z));
         out.appendChild(fila);
       }
     }
