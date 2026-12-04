@@ -1,0 +1,15 @@
+{
+  "name": "Random Monkeys",
+  "short_name": "Monkeys",
+  "description": "El teorema del mono infinito, con monos de verdad (bueno, de píxeles).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#2a2433",
+  "theme_color": "#2a2433",
+  "icons": [
+    { "src": "assets/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -26,7 +26,7 @@ b, strong { font-weight: normal; }
 .tab:hover { background: linear-gradient(#fbecc4, #ecd59c); }
 .tab.on { background: linear-gradient(#ffe46a, #f3c93a); border-color: #8a6a10; margin-right: calc(var(--u) * -4); }
 .tab-ico { color: #8a6a3a; }
-.tab:focus-visible, #tools button:focus-visible, .panel-x:focus-visible { outline: calc(var(--u) * 2) solid #3a8fe0; outline-offset: calc(var(--u) * 1); }
+.tab:focus-visible, #tools button:focus-visible, #arriba button:focus-visible, .panel-x:focus-visible { outline: calc(var(--u) * 2) solid #3a8fe0; outline-offset: calc(var(--u) * 1); }
 
 /* ---- Paneles: cosas de la oficina (pizarrón, cuaderno, corcho, hoja). Cerrados no existen (hidden) ---- */
 #panels { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 96);
@@ -107,17 +107,20 @@ b, strong { font-weight: normal; }
   border: var(--u) solid var(--c-etiquetaTexto); white-space: nowrap; z-index: 5; }
 #tip.long { white-space: normal; width: max-content; max-width: min(48ch, 90%); }
 
+/* ---- Arriba a la izquierda: pantalla completa (en el celu la barra del navegador tapa todo) ---- */
+#arriba { position: absolute; left: calc(var(--k) * 4px); top: calc(var(--k) * 4px); z-index: 4; }
+
 /* ---- Barra de abajo: herramientas y velocidad (franja libre, y > 344) ---- */
 #tools { position: absolute; left: calc(var(--k) * 4px); bottom: calc(var(--k) * 2px); display: flex; align-items: center; gap: calc(var(--u) * 6); z-index: 4; }
-#tools button { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
+#tools button, #arriba button { all: unset; box-sizing: border-box; white-space: nowrap; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
   height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 5); cursor: pointer;
   background: linear-gradient(#f4f5f7, #dfe2e7); color: #2a2433; border: var(--u) solid #484357; border-radius: calc(var(--u) * 4);
   border-bottom-width: calc(var(--u) * 4); box-shadow: inset 0 var(--u) 0 #fff, var(--u) var(--u) 0 rgba(30, 24, 40, .25); overflow: hidden; }
-#tools button:hover { background: linear-gradient(#ffffff, #eceef2); }
-#tools button:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
-#tools button[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button:hover, #arriba button:hover { background: linear-gradient(#ffffff, #eceef2); }
+#tools button:active, #arriba button:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button[aria-pressed="true"], #arriba button[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
 #tools button:disabled { cursor: not-allowed; color: #8a8494; background: #c9ccd3; }
-#tools button canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
+#tools button canvas, #arriba button canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
 #tools .cd { position: absolute; left: 0; bottom: 0; height: calc(var(--u) * 2); background: #2f8a4a; }
 #tools .kbd { color: #8a8494; }
 #tools button[aria-pressed="true"] .kbd { color: #6e5410; }
@@ -176,3 +179,8 @@ b, strong { font-weight: normal; }
 #prueba .pr-auto[aria-pressed="false"] { color: var(--c-peor); border-color: var(--c-peor); }
 #prueba .pr-estado { margin-top: calc(var(--u) * 2); color: var(--c-textoTenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #prueba .pr-estado.pr-error { color: var(--c-peor); }
+#arriba button { padding: 0 calc(var(--u) * 5); }
+@media (pointer: coarse) { /* en el celu, del tamaño de un dedo */
+  #arriba button { width: 34px; height: 30px; justify-content: center; padding: 0; border-width: 1px 1px 3px; }
+  #arriba button canvas { width: 16px; height: 16px; }
+}

@@ -17,6 +17,7 @@ import { cargarFuente, vga, faltantes } from './font.js';
 import { Paneles, BitacoraPanel, creditos, loadUI, saveUI } from './paneles.js';
 import { Audio, ControlesAudio, loadAudioPrefs, saveAudioPrefs } from './audio.js';
 import { PanelPrueba, modoPrueba } from './prueba.js';
+import { botonPantalla } from './pantalla.js';
 
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;
@@ -149,8 +150,10 @@ const paneles = new Paneles(document.getElementById('tabs'), document.getElement
 // F5: la capa de texto va en píxeles reales del dispositivo (D = k · devicePixelRatio) con glifos a escala entera f.
 let k = 1;
 function resize() {
+  // en el celu, el lugar que de verdad se ve (sin la barra del navegador)
+  const vv = globalThis.visualViewport, innerWidth = vv ? Math.min(vv.width, globalThis.innerWidth) : globalThis.innerWidth, innerHeight = vv ? Math.min(vv.height, globalThis.innerHeight) : globalThis.innerHeight;
   const ratio = Math.min(innerWidth / W, innerHeight / H), dpr = devicePixelRatio || 1;
-  k = ratio >= 2 ? Math.floor(ratio) : Math.max(1, Math.floor(ratio * 100) / 100);
+  k = ratio >= 2 ? Math.floor(ratio) : Math.max(0.3, Math.floor(ratio * 100) / 100); // en el celu, más chico que 1: que entre entera
   const D = k * dpr, f = escalaTexto(D);
   const sw = W * k, sh = H * k;
   // el escenario arranca en un píxel entero del dispositivo: así la capa de texto no se remuestrea (nítida)
@@ -161,7 +164,8 @@ function resize() {
   scene.setHud(hud, D);
   hud.style.width = hud.width / dpr + 'px'; hud.style.height = hud.height / dpr + 'px';
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize); globalThis.visualViewport?.addEventListener('resize', resize); resize();
+botonPantalla(document.getElementById('arriba'));
 matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', resize);
 
 // Mouse: tooltip con el mono autor de la letra; pausa la pantalla mientras se mira
