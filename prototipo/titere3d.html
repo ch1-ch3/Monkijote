@@ -11,11 +11,11 @@
 </style>
 </head>
 <body>
-<nav><a href="?vista=mesa">Mesa</a><a href="?vista=reaccion">Reacción</a><a href="?vista=especies">Especies</a><a href="?vista=poses">Poses</a><a href="?vista=mono&esp=chimpance">Un mono</a></nav>
+<nav><a href="?vista=mesa">Mesa</a><a href="?vista=reaccion">Reacción</a><a href="?vista=especies">Especies</a><a href="?vista=poses">Poses</a><a href="?vista=mono&esp=chimpance">Un mono</a><a href="?vista=jefe">Jefe</a></nav>
 <h1 id="tit"></h1><p id="sub"></p>
 <div id="out"></div>
 <script type="module">
-import { puesto, rasterizar, encuadre, ESPECIES, POSES, ESTILOS, CAM } from '../js/titere3d.js';
+import { puesto, rasterizar, encuadre, ESPECIES, POSES, ESTILOS, CAM, jefe, JPOSES } from '../js/titere3d.js';
 const prm = new URLSearchParams(location.search); CAM.yaw = +(prm.get('yaw') ?? 22); CAM.pitch = +(prm.get('pitch') ?? 30);
 const vista = new URLSearchParams(location.search).get('vista') || 'mesa';
 const q = +(new URLSearchParams(location.search).get('q') || 2), zoom = +(new URLSearchParams(location.search).get('zoom') || 2);
@@ -43,6 +43,27 @@ function dibujar() {
       : 'Como en tu referencia: la mesa va hacia el fondo y los monos se sientan a los dos lados. 6 especies.';
     const { L, sombras } = mesa(t, +(prm.get('filas') || 3), (prm.get('poses') || (reac ? 'pantalla#1,teclear,pantalla#0,aplaudir#0,teclear,pantalla#2,aplaudir#3,pantalla#0' : 'teclear,teclear,comer,teclear,gritar,dormir')).split(','));
     out.appendChild(lienzo(rasterizar(L, encuadre(L, 2), q, sombras), 3));
+  } else if (vista === 'jefe') {
+    // el jefe: cada pose (columnas: 4 momentos de la animación) mirando hacia cada lado (filas), y abajo dos escenas
+    const z = +(prm.get('z') || 3), paso = +(prm.get('paso') || 155), dirs = (prm.get('dirs') || 'frente,espalda,der,izq').split(',');
+    document.getElementById('tit').textContent = 'El jefe (títere 3D)';
+    document.getElementById('sub').textContent = 'Filas: hacia dónde mira (de frente, de espaldas, de costado). Abajo: reta a un dormido y se lleva al del Quijote.';
+    const sh = [{ x: 0, z: 0, rx: 6, rz: 4, a: 0.35 }], v = { x0: -22, y0: -46, w: 44, h: 50 };
+    for (const p of (prm.get('poses') || JPOSES.join(',')).split(',')) {
+      const tt = document.createElement('div'); tt.style.cssText = 'font-weight:600;margin:8px 0 2px'; tt.textContent = p; out.appendChild(tt);
+      for (const d of dirs) {
+        const fila = document.createElement('div'); fila.className = 'fila'; fila.innerHTML = `<div class="nom">${d}</div>`;
+        for (let i = 0; i < 4; i++) fila.appendChild(lienzo(rasterizar(jefe(p, t + i * paso, { dir: d }), v, q, sh), z));
+        out.appendChild(fila);
+      }
+    }
+    // escena 1: reta a un mono dormido (el jefe parado en el pasillo, señalándolo). Escena 2: se lleva al del Quijote.
+    const esc = document.createElement('div'); esc.className = 'fila';
+    { const L = [...puesto('chimpance', 'dormir', t, { mira: 1, ancho: 17 }), ...jefe('reta', t, { dir: 'izq', x: 33, z: 6 })];
+      esc.appendChild(lienzo(rasterizar(L, encuadre(L, 2), q, [{ x: 2, z: 0, rx: 9, rz: 6, a: 0.35 }, { x: 33, z: 6, rx: 6, rz: 4, a: 0.35 }]), z)); }
+    { const L = [...jefe('llevar', t, { dir: 'der', x: 12, z: 0 }), ...puesto('macaco', 'caminar', t + 90, { mira: 1, x: -2, z: 6, mesa: false })];
+      esc.appendChild(lienzo(rasterizar(L, encuadre(L, 2), q, [{ x: 12, z: 0, rx: 6, rz: 4, a: 0.35 }, { x: -2, z: 6, rx: 6, rz: 4, a: 0.35 }]), z)); }
+    out.appendChild(esc);
   } else if (vista === 'detalle') {
     // una pose, varios momentos de la animación (columnas) y tres especies (filas), bien grande
     const pose = prm.get('pose') || 'comer', paso = +(prm.get('paso') || 300), n = +(prm.get('n') || 8);
