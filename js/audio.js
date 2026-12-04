@@ -69,7 +69,7 @@ const VOCES_CUE = new Set(['grito', 'shh', 'despertar', 'levantarse', 'bostezar'
 // Qué sonido de mono va con el texto de un globo (los monos no hablan: todos son sonidos). null: el evento ya suena solo.
 export function tipoGlobo(text, kind) {
   const t = (text || '').toUpperCase();
-  if (/SHH|ZZZ|COF|AAAHM|PLAF|^UF/.test(t)) return null;      // shhh, ronquido, tos, bostezo, piedra, suspiro: sonido propio
+  if (/SHH|ZZZ|COF|AAAHM|PLAF|^UF|CUIC|PRRRT/.test(t)) return null;      // shhh, ronquido, tos, bostezo, piedra, suspiro: sonido propio
   if (/ÑAM/.test(t)) return 'nam';
   if (/BUU/.test(t)) return 'abucheo';
   if (/JI JI/.test(t)) return 'risa';
@@ -152,6 +152,19 @@ export class Audio {
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(NIVEL.chirrido, t0 + 0.02); g.gain.setValueAtTime(NIVEL.chirrido, t0 + 0.15); g.gain.linearRampToValueAtTime(0, t0 + 0.22);
     p.pan.value = this.panX(x); o.connect(g); g.connect(p); p.connect(this.bus.efectos); o.start(t0); o.stop(t0 + 0.25);
   }
+  // Tono sintetizado: f = [inicio, (medio), fin] en Hz; trino: vibrato rápido (Hz) que lo hace "brrr"; filtro: pasabajos.
+  _tono({ id = null, x = null, tipo = 'square', f = [440, 440], dur = 0.2, cuando = 0, gain = 0.05, filtro = 0, trino = 0 }) {
+    const ctx = this.ctx, t0 = this.t + cuando, o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner();
+    o.type = tipo; o.frequency.setValueAtTime(f[0], t0);
+    if (f.length > 2) o.frequency.linearRampToValueAtTime(f[1], t0 + dur * 0.35);
+    o.frequency.linearRampToValueAtTime(f[f.length - 1], t0 + dur);
+    let n = o;
+    if (trino) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = trino; lg.gain.value = f[0] * 0.25; l.connect(lg); lg.connect(o.frequency); l.start(t0); l.stop(t0 + dur + 0.05); }
+    if (filtro) { const b = ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = filtro; o.connect(b); n = b; }
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.015); g.gain.setValueAtTime(gain, t0 + dur * 0.8); g.gain.linearRampToValueAtTime(0, t0 + dur);
+    p.pan.value = this.panX(x ?? this.xMono(id)); n.connect(g); g.connect(p); p.connect(this.bus.efectos); o.start(t0); o.stop(t0 + dur + 0.05);
+    this.tocados?.push('tono:' + tipo);
+  }
   clic(id, gain = 1) {
     if (!this.marcas.length) return;
     const m = this.marcas[Math.floor(this.rnd() * this.marcas.length)];
@@ -201,6 +214,14 @@ export class Audio {
       case 'ahem': this.tocar('carraspeo', { x: this.scene?.boss?.x ?? this.xMono(id), gain: NIVEL.carraspeo * 1.3, bus: 'voces' }); break;
       case 'entra': this.tocar('pasos', { x: W / 2, gain: NIVEL.pasos * 0.5, dur: 2.5 }); break;
       case 'sentarse': this.clic(id, 2); break;
+      // impresora, casilleros, pollo de goma y almohadón pedorro: sintetizados (osciladores y ruido)
+      case 'impresora': for (let i = 0; i < 4; i++) this._tono({ id, tipo: 'sawtooth', f: [180, 240], dur: 0.38, cuando: i * 0.62, gain: 0.05, filtro: 900, trino: 32 }); this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 0.8, cuando: 2.2 }); break;
+      case 'atasco': for (let i = 0; i < 3; i++) this._tono({ id, tipo: 'square', f: [140, 90], dur: 0.12, cuando: i * 0.16, gain: 0.045, filtro: 700 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.55, gain: 0.03 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.75, gain: 0.03 }); break;
+      case 'golpeImpresora': this.tocar('piedra', { id, gain: NIVEL.piedra * 0.6, rate: 1.4 }); this.tocar('plastico', { id, gain: NIVEL.plastico, rate: 0.8, cuando: 0.02 }); break;
+      case 'casillero': this._tono({ id, tipo: 'square', f: [320, 250], dur: 0.07, gain: 0.04, filtro: 1500 }); this.tocar('plastico', { id, gain: NIVEL.plastico * 0.5, rate: 0.6, cuando: 0.03 }); break;
+      case 'avalancha': for (let i = 0; i < 9; i++) this.tocar(i % 3 ? 'plastico' : 'caida', { id, gain: (i % 3 ? NIVEL.plastico * 0.45 : 0.35), rate: 0.7 + this.rnd() * 0.5, cuando: i * 0.07 }); break;
+      case 'pollo': this._tono({ id, tipo: 'square', f: [1300, 2300, 1100], dur: 0.24, gain: 0.05, filtro: 3200, trino: 18 }); break;
+      case 'pedo': this._tono({ id, tipo: 'sawtooth', f: [110, 70], dur: 0.75, gain: 0.12, filtro: 420, trino: 24 }); break;
       case 'apagon': this._apagon(true); break;
       case 'luz': this._apagon(false); break;
       case 'paignton': for (let i = 0; i < 5; i++) this.tocar('teclas', { id, offset: this.marcas[i % this.marcas.length] || 0, dur: 0.07, gain: NIVEL.teclas * 1.6, cuando: i * 0.11 }); break;

@@ -50,11 +50,12 @@ const MESA = [
   // tira la cáscara de la banana por encima del hombro; tira un avión, un cubo o un bollo; dobla la hoja (#n dobleces:
   // cuadro 0 la sostiene, 1 aprieta el doblez); forcejea con el octavo; gira el cubo de Rubik y festeja si lo arma
   ['tirarAtras', 'tirarAtras', rango(0, 50, 14)],
-  ...['avion', 'rubik', 'bollo'].map(o => ['tirar#' + o, 'tirar#' + o, rango(0, 80, 10)]),
+  ...['avion', 'rubik', 'bollo', 'pollo'].map(o => ['tirar#' + o, 'tirar#' + o, rango(0, 80, 10)]),
   ...[0, 1, 2, 3, 4, 5, 6, 7].map(n => ['doblar#' + n, 'doblar#' + n, [0, 350]]),
   ['forcejear', 'forcejear', rango(0, 90, 2)],
   ['rubik', 'rubik', rango(0, 160, 8)],
   ['rubikArmado', 'rubikArmado', rango(0, 150, 2)],
+  ['pollo', 'pollo', rango(0, 150, 4)],
 ];
 const BASE = new Set(['teclear', 'parado']);
 // los que caminan (resbalón, Quijote): por el pasillo, de frente, de espaldas o de costado

@@ -39,7 +39,7 @@ const Y = [0, 1, 0];
 // Apoyadas en la altura h (la tapa de la mesa o el piso), centradas en el origen. x: hacia el pasillo del medio, z: hacia la cámara.
 const GIRO = (a) => { const c = Math.cos(a), s = Math.sin(a); return [[c, 0, -s], Y, [s, 0, c]]; }; // ejes girados en el piso
 const PAPEL = '#f3f2ec', CARTON = '#b98a52', GRIS = '#cfd5dd', GRIS2 = '#9aa3b0', OSCURO = '#323a48';
-export const OBJETOS3D = ['teclados#1', 'teclados#2', 'teclados#3', 'teclados#4', 'resma', 'impresora', 'rubik', 'avion', 'laptop', 'caja', 'cajas', 'tacho', 'bollos', 'fotocopiadora', 'avionPiso', 'rubikPiso', 'bolloPiso'];
+export const OBJETOS3D = ['teclados#1', 'teclados#2', 'teclados#3', 'teclados#4', 'resma', 'impresora', 'rubik', 'avion', 'laptop', 'caja', 'cajas', 'tacho', 'bollos', 'fotocopiadora', 'avionPiso', 'rubikPiso', 'bolloPiso', 'matafuego', 'bananaPiso', 'hojaPiso', 'polloPiso', 'pedorroPiso'];
 export function objeto(nombre, h = 0) {
   const L = [], parte = (g, c, f) => L.push({ g, c: typeof c === 'string' ? rampa(c) : c, f }), P = (x, y, z) => [x, h + y, z];
   const [base, n] = nombre.split('#');
@@ -64,6 +64,23 @@ export function objeto(nombre, h = 0) {
       } break; }
     case 'avionPiso': avionPapel(parte, P(0, 0.6, 0), GIRO(0.6), 0.75); break;            // los que vuelan y quedan en el piso
     case 'rubikPiso': cuboRubik(parte, P(0, 1.45, 0), GIRO(0.3), 1.45, { semilla: 11 }); break;
+    case 'matafuego': { // matafuego rojo colgado de la pared (atrás, en -x), con manguera, manómetro y su cartel
+      const R = '#e0362b'; parte('soporte', OSCURO, caja(P(-2.2, 15, 0), GIRO(0), [0.35, 1.2, 1.3]));
+      parte('cuerpo', R, cap(P(0, 9.6, 0), P(0, 18.4, 0), 1.9)); parte('etiqueta', '#f1e9d2', cap(P(0, 12.4, 0), P(0, 15.2, 0), 1.95));
+      parte('franja', '#2c2a36', cap(P(0, 13.6, 0), P(0, 14, 0), 1.97));
+      parte('valvula', '#3a3846', caja(P(0, 20.6, 0), GIRO(0), [0.7, 0.8, 0.7])); parte('palanca', '#c9cfd8', caja(P(0.9, 21.6, 0), GIRO(0), [1.4, 0.22, 0.4]));
+      parte('manometro', '#f7f3e8', esf(P(0.8, 20.7, -0.7), 0.45));
+      parte('manguera', '#1d1b26', cap(P(0.5, 20.4, 0.5), P(1.9, 18.6, 1.1), 0.32)); parte('manguera', '#1d1b26', cap(P(1.9, 18.6, 1.1), P(2.2, 11.6, 0.9), 0.32));
+      parte('boquilla', '#3a3846', cap(P(2.2, 11.6, 0.9), P(2.3, 10.2, 0.8), 0.45));
+      parte('cartel', '#d0342b', caja(P(-2.3, 27, 0), GIRO(0), [0.08, 2.4, 2])); parte('cartel', '#f7f3e8', caja(P(-2.2, 27, 0), GIRO(0), [0.06, 1.4, 0.4])); break; }
+    case 'polloPiso': polloGoma(parte, P(0, 1.2, 0), GIRO(-0.5), 1); break;                     // cosas de los casilleros
+    case 'pedorroPiso': almohadon(parte, P(0, 0.6, 0), GIRO(0.3)); break;
+    case 'bananaPiso': { const pt = u => P(-2.6 + u * 5.2, 0.7, Math.sin(u * Math.PI) * 1.4 - 0.7);
+      parte('banana', '#f3d34a', cap(pt(0.04), pt(0.5), 0.7)); parte('banana', '#f3d34a', cap(pt(0.5), pt(0.96), 0.7));
+      parte('punta', '#5a3d10', esf(pt(0), 0.32)); parte('punta', '#5a3d10', esf(pt(1), 0.3)); break; }
+    case 'hojaPiso': { // hoja impresa: con renglones de letras al azar
+      const E = GIRO(0.35); parte('hoja', PAPEL, caja(P(0, 0.05, 0), E, [2.1, 0.05, 2.9]));
+      for (let i = 0; i < 5; i++) parte('letras', '#7d8594', caja(P(0, 0.11, -2.1 + i * 0.9), E, [1.5 - (i % 2) * 0.4, 0.02, 0.14])); break; }
     case 'bolloPiso': { const d = dimsHoja(7); parte('hoja', PAPEL, caja(P(0, d.g / 2, 0), GIRO(0.4), [d.a / 2, d.g / 2, d.b / 2])); break; }
     case 'avion': { // avión de papel: dos alas en V y la quilla
       const a = 0.6, E = GIRO(a), al = 0.42;
@@ -89,8 +106,44 @@ export function objeto(nombre, h = 0) {
       parte('panel', OSCURO, caja(P(4.6, 18.2, 5.6), GIRO(0), [2.4, 0.2, 3.2])); parte('luz', '#4be07a', esf(P(4.6, 18.5, 2), 0.5));
       for (const y of [3.2, 7.4, 11.6]) parte('cajon', GRIS2, caja(P(7.62, y, 0), GIRO(0), [0.05, 1.7, 9.2]));
       parte('bandeja', '#8c96a3', caja(P(9.2, 13.4, 0), GIRO(0), [1.6, 0.2, 6.6])); parte('hoja', PAPEL, caja(P(9.1, 13.75, 0.4), GIRO(0.06), [1.7, 0.06, 4.6])); break;
+    case 'casilleros': { // n: qué puerta está abierta (0 = ninguna). Girada para que las puertas se vean desde el pasillo
+      const i0 = L.length; casilleros(parte, P, +n);
+      const c = Math.cos(0.75), s = Math.sin(0.75), rot = q => [q[0] * c - q[2] * s, q[1], q[0] * s + q[2] * c];
+      for (const { f } of L.slice(i0)) { for (const k of ['c', 'a', 'b']) if (f[k]) f[k] = rot(f[k]); if (f.e) f.e = f.e.map(rot); }
+      break;
+    }
   }
   return L;
+}
+// Fila de 3 casilleros de chapa contra la pared del costado, con el frente hacia el pasillo (+x): donde los monos
+// guardan sus cosas. abierta = 1..3: esa puerta está abierta (bisagra atrás) y se ve lo que hay adentro.
+const LOCKER = '#6f93b4', LOCKER2 = '#5d7f9e';
+function casilleros(parte, P, abierta, giro = 1.25) {
+  // hueca por dentro (fondo, costados y divisiones) para que se vea lo guardado en la que está abierta
+  parte('fondo', LOCKER2, caja(P(-3.3, 13.4, 0), GIRO(0), [0.3, 13.4, 9.6]));
+  for (const z of [-9.45, -3.15, 3.15, 9.45]) parte('lado', LOCKER2, caja(P(0, 13.4, z), GIRO(0), [3.6, 13.4, 0.15]));
+  parte('techo', '#8fb0cc', caja(P(0.1, 26.9, 0), GIRO(0), [3.8, 0.25, 9.8]));
+  parte('zocalo', OSCURO, caja(P(0.2, 0.9, 0), GIRO(0), [3.6, 0.9, 9.6]));
+  for (let i = 0; i < 3; i++) {
+    const zc = -6.3 + i * 6.3;
+    if (abierta === i + 1) { // estante, una banana guardada, una taza, una toalla colgada y la puerta abierta
+      parte('hueco', '#262a36', caja(P(-2.95, 13.8, zc), GIRO(0), [0.05, 12, 2.95]));
+      for (const d of [-1, 1]) parte('hueco', '#343a4c', caja(P(0, 13.8, zc + d * 2.95), GIRO(0), [3.55, 12, 0.04]));
+      parte('estante', GRIS2, caja(P(0.4, 19.2, zc), GIRO(0), [3.2, 0.18, 2.9]));
+      const pt = t => P(0.6 + Math.sin(t * Math.PI) * 1.2, 20, zc - 1.9 + t * 3.8);
+      parte('banana', '#f3d34a', cap(pt(0.08), pt(0.5), 0.6)); parte('banana', '#f3d34a', cap(pt(0.5), pt(0.92), 0.6)); parte('banana', '#5a3d10', esf(pt(0.02), 0.32));
+      parte('taza', '#d0342b', caja(P(-1.4, 20.3, zc + 1.4), GIRO(0.4), [0.7, 0.9, 0.7]));
+      parte('toalla', '#e9e2cf', caja(P(-1.6, 13.4, zc - 0.3), GIRO(0.1), [0.25, 4.4, 1.8])); parte('toalla', '#cf3038', caja(P(-1.58, 10.1, zc - 0.3), GIRO(0.1), [0.27, 0.45, 1.82]));
+      const [A, , Wd] = GIRO(giro), bis = [3.75, zc + 2.95], c = [bis[0] + 2.85 * Wd[0], bis[1] + 2.85 * Wd[2]];
+      parte('puerta', LOCKER, caja(P(c[0], 13.8, c[1]), GIRO(giro), [0.1, 12.2, 2.85]));
+      for (const y of [22.6, 23.6, 24.6]) parte('rejilla', OSCURO, caja(P(c[0] + 0.12 * A[0], y, c[1] + 0.12 * A[2]), GIRO(giro), [0.03, 0.2, 1.8]));
+      continue;
+    }
+    parte('puerta', LOCKER, caja(P(3.66, 13.8, zc), GIRO(0), [0.08, 12.2, 2.85]));
+    for (const y of [22.6, 23.6, 24.6]) parte('rejilla', OSCURO, caja(P(3.76, y, zc), GIRO(0), [0.03, 0.2, 1.8]));
+    parte('chapita', '#f1e9d2', caja(P(3.76, 19.6, zc), GIRO(0), [0.03, 0.55, 1]));
+    parte('manija', '#d7dbe2', caja(P(3.9, 13.2, zc + 2), GIRO(0), [0.18, 1.1, 0.3]));
+  }
 }
 // ---- cámara: inclinada PITCH grados hacia abajo, mirando hacia el fondo (-z) ----
 // yaw: giro de la cámara (grados); con la mesa a la izquierda del pasillo se mira un poco desde la derecha y al revés,
@@ -155,7 +208,7 @@ function cajaPantalla(f, cam) {
 }
 
 // ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
-export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado'];
+export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado', 'pollo'];
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
@@ -322,6 +375,11 @@ function pose(nombre, t, estilo) {
       p.objEn = [32.4, 16.2]; p.lleva = 'rubik'; p.rubik = { giro: (k % 4) * 0.42, semilla: k };
       p.manoA = [32.2, 17.8 + s * 0.4]; p.manoF = [32.6, 16.4 - s * 0.6]; p.lat = [-2.3, 2.2]; p.abreA = -1; p.abreF = 1;
       p.ojos = (t % 2100) < 140 ? 'cerrados' : 'abiertos'; break; }
+    case 'pollo': { // aprieta un pollo de goma delante de la cara: cuadros 1 y 2 lo estruja (chilla) y se ríe
+      const k = Math.floor(t / 150) % 4, ap = k === 1 || k === 2; p.cuello = [22.8, 16.8]; p.cabezaD = [1.8, -5.1]; p.inclina = ap ? -0.08 : 0.12; p.gira = 0.1;
+      p.objEn = [33.4, 14.6]; p.lleva = 'pollo'; p.pollo = ap;
+      p.manoA = [32.2, 18 - (ap ? 0.5 : 0)]; p.manoF = [32.8, 15.6 + (ap ? 0.6 : 0)]; p.lat = [-3.2 + (ap ? 0.8 : 0), 3.1 - (ap ? 0.8 : 0)]; p.abreA = -1; p.abreF = 1;
+      p.ojos = ap ? 'apretados' : 'abiertos'; p.boca = ap ? 'abierta' : 'cerrada'; break; }
     case 'rubikArmado': { // ¡lo armó! lo levanta bien alto con una mano y festeja con la otra
       const s = f2(150); p.cuello = [21.6, 16]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.25; p.gira = 0.2; p.cola = 'arriba';
       p.manoF = [27.6, 1.6 - s * 0.8]; p.manoA = s ? [21.4, 3] : [22.6, 3.6]; p.lat = [-5.6, 4.6]; p.abreA = -1; p.abreF = 1;
@@ -444,6 +502,22 @@ function cuboRubik(parte, C, E, r, { giro = 0, semilla = 0, armado = false } = {
   }
 }
 // Avión de papel con la punta hacia F (ejes [F, arriba, costado]), centrado en C.
+// Pollo de goma amarillo (cuerpo, cuello largo, cabeza con cresta roja, pico y patas naranjas). apretado: lo estrujan.
+function polloGoma(parte, C, E, e = 1, apretado = false) {
+  const [F, U, S] = E, at = (f, u, s2 = 0) => ad(C, ad(ad(mu(F, f * e), mu(U, u * e)), mu(S, s2 * e)));
+  const am = rampa('#f2d23c'), na = rampa('#f08a24'), q = apretado ? 0.65 : 1, hu = apretado ? 2.2 : 3.5;
+  parte('pollo', am, eli(at(0, 0), E, [2.2 * e * (apretado ? 1.15 : 1), 1.2 * e * q, 1.3 * e * (apretado ? 1.15 : 1)]));
+  parte('pollo', am, cap(at(1.5, 0.5), at(2.5, hu - 0.4), 0.45 * e));
+  parte('pollo', am, esf(at(2.6, hu), 0.8 * e));
+  parte('cresta', rampa('#d0342b'), esf(at(2.4, hu + 0.85), 0.38 * e));
+  parte('pico', na, cap(at(3.2, hu - 0.1), at(apretado ? 4.3 : 3.9, hu - 0.2), (apretado ? 0.34 : 0.26) * e));
+  for (const k of [-0.5, 0.5]) { parte('ojo', rampa('#1b1a22'), esf(at(2.95, hu + 0.25, k), 0.16 * e)); parte('pata', na, cap(at(-0.2, -0.9, k), at(0.4, -1.6, k * 1.4), 0.2 * e)); }
+}
+// Almohadón pedorro: un globo de goma rosado chato con la boquilla.
+function almohadon(parte, C, E) {
+  const [F, U] = E; parte('almohadon', rampa('#e2557a'), eli(C, E, [2.5, 0.6, 2.5]));
+  parte('boquilla', rampa('#c43d63'), cap(ad(C, mu(F, 2.2)), ad(C, ad(mu(F, 3.4), mu(U, -0.2))), 0.45));
+}
 function avionPapel(parte, C, E, e = 1) {
   const [F, U, S] = E, al = 0.42;
   for (const sg of [-1, 1]) { const U2 = nz(ad(U, mu(S, sg * al))), W2 = nz(cr(F, U2)); parte('ala', rampa(PAPEL), caja(ad(ad(C, mu(U, 0.5 * e)), mu(S, sg * 1.1 * e)), [F, U2, W2], [3.3 * e, 0.05, 1.1 * e])); }
@@ -671,6 +745,7 @@ export function puesto(esp, nombre, t, o = {}) {
       }
       else if (P.lleva === 'rubik') cuboRubik(parte, P.llevaEn ? ad(en, mu(Y, 0.4)) : en, [nz(ad(F, mu(S, 0.35))), Y, nz(sb(S, mu(F, 0.35)))], 1.45, P.rubik || {});
       else if (P.lleva === 'avion') avionPapel(parte, en, ej, 0.75);
+      else if (P.lleva === 'pollo') polloGoma(parte, ad(en, mu(Y, 1)), [nz(ad(F, mu(S, 0.8))), Y, nz(sb(S, mu(F, 0.8)))], 1.35, P.pollo);
     }
     if (P.maletin && manos[-1]) { // maletín de cuero colgando de la mano de atrás, con manija y cierres dorados
       const h = manos[-1], cu = rampa(E.maletin || '#7a4c26'), c0 = ad(h, mu(Y, -3.4));

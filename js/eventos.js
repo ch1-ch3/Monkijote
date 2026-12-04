@@ -2,12 +2,14 @@
 // Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
 // La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
 import { VARIANTS } from './sprites.js';
-import { kDeY, camino, tiempos, enLugar, enPiso, piso, zDeY, distLugares } from './sala.js';
+import { kDeY, camino, tiempos, enLugar, enPiso, piso, zDeY, distLugares, OBJETOS, CARRILES, MESA, proy, CASILLEROS } from './sala.js';
+import { KEYS } from './engine.js';
+import { BANANA } from './interacciones.js';
 
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
   intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
-  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5, impresora: 1.5, casillero: 2 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
   quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
@@ -63,6 +65,13 @@ export const CFG = {
   avion: { maxTiros: [10, 16], pResponde: 0.85, pSuma: 0.45, pensarMs: [500, 1300], tirarMs: 800, soltarMs: 430, velVuelo: 0.16,
     caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 1800, topeMs: 45000, finSinJefeMs: 1500 },
   // Papel: dobla una hoja por la mitad una y otra vez (2^n capas). Siete dobleces salen; el octavo no (forcejea y la tira).
+  // Impresora: imprime las últimas letras de la sala. A veces se traba (pAtasco): un mono va, la mira, le pega y escupe
+  // varias hojas al piso. Si no, un mono va a buscar la hoja y con ella hace un avión, la dobla o la hace un bollo.
+  impresora: { imprimirMs: 2600, pAtasco: 0.35, vel: 34, salirMs: 500, mirarMs: 1300, pegarMs: 700, escupe: [5, 8], letras: 26 },
+  // Casilleros: un mono va al suyo y saca algo. bananas: se le viene encima una avalancha; pollo: un pollo de goma que
+  // chilla y hace reír a los vecinos; pedorro: mientras no está, el vecino le pone un almohadón pedorro en la silla.
+  casillero: { vel: 34, abrirMs: 600, cosas: { bananas: 1, pollo: 1.3, pedorro: 1.1 }, avalancha: [8, 12], caidoMs: 1700,
+    polloMs: [5000, 7500], chillidoMs: 600, rien: [2, 3], pTiraPollo: 0.45, reirMs: 2200 },
   papel: { tomarMs: 900, dobleMs: 650, dobleMasMs: 220, forcejeoMs: 2600, tirarMs: 800, grosorMm: 0.1 },
   // Cubo de Rubik: lo gira al azar un rato; casi nunca lo arma (pArma: no es azar, ese mono sabe) y si no, lo revolea.
   rubik: { ms: [6000, 10000], giroMs: 480, pArma: 0.05, festejoMs: 2800, enojoMs: 1300, tirarMs: 800, aplauden: [2, 4],
@@ -78,7 +87,7 @@ export const CFG = {
 export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
-  quijote: 'Quijote', robo: 'El jefe roba una banana', avion: 'Guerra de aviones', papel: 'Papel: 7 dobleces', rubik: 'Cubo de Rubik',
+  quijote: 'Quijote', robo: 'El jefe roba una banana', avion: 'Guerra de aviones', papel: 'Papel: 7 dobleces', rubik: 'Cubo de Rubik', impresora: 'Impresora', casillero: 'Casillero',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -90,7 +99,7 @@ export const TIPOS = {
   merienda: 'por comerse una banana x0', robado: 'enojado: le robaron la banana x0,5',
   avion: 'guerra de aviones x0', papel: 'doblando un papel x0', rubik: 'con el cubo de Rubik x0',
 };
-const CON_POSE = new Set(['avion', 'papel', 'rubik']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
+const CON_POSE = new Set(['avion', 'papel', 'rubik', 'impresora', 'casillero']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
 const MAX_TIRADOS = 30;
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
@@ -154,6 +163,8 @@ export function walkerPos(w, now) {
     return { ...pts[pts.length - 1], seg: pts.length - 1 };
   };
   let p, estado = 'caminar', flip = false;
+  if (w.cae && now >= w.cae[0] && now < w.cae[1]) estado = 'caido'; // se cayó en el lugar (la avalancha de bananas)
+  if (w.quieto && now >= w.fallAt && now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: 0, flip, quieto: estado !== 'caido', caeT: w.cae?.[0] }; }
   if (now < w.fallAt) p = along(now - w.t0);
   else if (now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); estado = w.aviso ? 'caminar' : 'caido'; } // F11: el que avisa al jefe no se cae
   else { p = along(w.end - now); flip = true; }
@@ -881,8 +892,9 @@ export class Eventos {
   // ---- cosas que vuelan y quedan en el piso (aviones, cubos, bollos) ----
   // Del mono `de` a la cabeza del mono `a` (id) o a un punto del piso ({ x, y, k }); al final cae al piso (piso: { x, y, k }).
   _vuela(inst, obj, de, a, t0, piso, golpe = null) {
-    const sd = this.slots[de], sa = typeof a === 'number' ? this.slots[a] : null, pa = sa ? { x: sa.x + 8 * sa.k, y: sa.y + 4 * sa.k } : a;
-    const d = Math.hypot(pa.x - (sd.x + 8 * sd.k), pa.y - (sd.y + 4 * sd.k));
+    const sd = typeof de === 'number' ? this.slots[de] : null, pd = sd ? { x: sd.x + 8 * sd.k, y: sd.y + 4 * sd.k } : de;
+    const sa = typeof a === 'number' ? this.slots[a] : null, pa = sa ? { x: sa.x + 8 * sa.k, y: sa.y + 4 * sa.k } : a;
+    const d = Math.hypot(pa.x - pd.x, pa.y - pd.y);
     const t1 = t0 + 380 + d / this.cfg.avion.velVuelo * (obj === 'avion' ? 1 : 0.7), t2 = t1 + (sa ? this.cfg.avion.caerMs : 0);
     const p = { inst: null, kind: 'vuela', obj, de, a, piso, t0, t1, t2, until: t2 };
     this.props.push(p);
@@ -1072,6 +1084,201 @@ export class Eventos {
     if (inst.fase === 'enojado') return now >= inst.tTira ? { a: 'tirar#rubik', t: now - inst.tTira } : { a: 'enojado', t: now };
     return { a: 'rubik', t: now - inst.t0 };
   }
+  // ---- 15. Impresora y casilleros: caminar hasta una cosa de la sala y volver ----
+  // Camina del lugar al punto del mundo dest, se queda quietoMs y vuelve. Devuelve el caminante (llega, sale, end).
+  _irYVolver(inst, id, dest, t0, quietoMs, vel) {
+    const s = this.slots[id], r = caminar(enLugar(s), dest, t0, vel), ida = r.cum[r.cum.length - 1];
+    const w = { inst, id, pts: r.pts, cum: r.cum, t0, fallAt: t0 + ida, fallEnd: t0 + ida + quietoMs, end: t0 + 2 * ida + quietoMs, quieto: true, aviso: true };
+    this.walkers.push(w);
+    this._mod(inst, id, { type: 'caminar', rateMul: 0, from: t0, until: w.end });
+    this._at(t0, inst, () => this.cue('levantarse', id));
+    this._at(w.end, inst, () => { this.walkers = this.walkers.filter(x => x !== w); this.cue('sentarse', id); });
+    return w;
+  }
+  // Los libres más cerca de un punto del mundo (X, Z), los n primeros.
+  _cerca(X, Z, n, now, sin = []) {
+    return this.libres(now).filter(i => !sin.includes(i)).map(i => [i, Math.hypot(this.slots[i].wx - X, this.slots[i].wz - Z)]).sort((a, b) => a[1] - b[1]).slice(0, n).map(x => x[0]);
+  }
+  _ultimas(n) {
+    const e = this.engine, a = Math.max(0, e.count - n); let t = '';
+    for (let i = a; i < e.count; i++) if (e.available(i)) t += KEYS[e.keyAt(i)];
+    return t;
+  }
+  _pone(inst, id, a, t0, until = Infinity) { (inst.poses ??= new Map()).set(id, { a, t0, until }); }
+  _pose_impresora(inst, id, now) { return this._poseJuego(inst, id, now); }
+  _pose_casillero(inst, id, now) { return this._poseJuego(inst, id, now); }
+  _poseJuego(inst, id, now) { const q = inst.poses?.get(id); return q && now >= q.t0 && now < q.until ? { a: q.a, t: now - q.t0 } : null; }
+  // La pantalla del punto (X, alto, Z) del mundo con su k.
+  _pto(X, Y, Z) { const p = proy(X, Y, Z); return { x: p.x, y: p.y, k: p.k }; }
+
+  _impresora(now, { lado = null, atasco = null } = {}) {
+    if (this.activo('impresora')) return null;
+    const imps = OBJETOS.filter(o => o.nombre === 'impresora'), o = lado != null ? imps[lado] : this._pick(imps);
+    const c = this.cfg.impresora, dir = o.X < 0 ? 1 : -1, dest = { X: o.X + dir * 15, Z: o.Z + 2 };
+    dest.carril = CARRILES.reduce((a, b) => (Math.abs(b - dest.X) < Math.abs(a - dest.X) ? b : a));
+    const id = this._pick(this._cerca(o.X, o.Z, 3, now)); if (id == null) return null;
+    const traba = atasco ?? this.rnd() < c.pAtasco, texto = this._ultimas(c.letras);
+    const inst = this._start('impresora', [id], now, Infinity);
+    const hoja = { inst, kind: 'imprime', o, dir, t0: now, t1: now + c.imprimirMs, traba: traba ? now + c.imprimirMs * 0.45 : Infinity, until: Infinity };
+    this.props.push(hoja);
+    this.cue('impresora', id);
+    this._log(now, `La impresora imprime lo último que tecleó la sala: «${texto.trim() || '...'}»`, `Impresora: ${texto.trim().slice(0, 14)}`);
+    const sale = now + c.salirMs;
+    if (traba) {
+      const quieto = c.mirarMs + c.pegarMs + 1400, w = this._irYVolver(inst, id, dest, sale, quieto, c.vel);
+      this._at(hoja.traba, inst, t => { this.cue('atasco', id); hoja.trabada = t; });
+      this._at(w.fallAt, inst, t => this._bubble(inst, { walker: w }, '¿UH?', t, t + c.mirarMs));
+      this._at(w.fallAt + c.mirarMs, inst, t => {
+        this._bubble(inst, { walker: w }, '¡PLAF!', t, t + c.pegarMs, 'golpe'); this.cue('golpeImpresora', id);
+        const n = Math.round(this._u(c.escupe)), de = this._pto(o.X + dir * 5, MESA.h + 2, o.Z);
+        hoja.t1 = t; hoja.until = t; // la hoja trabada sale con las demás
+        for (let i = 0; i < n; i++) {
+          const pf = piso(o.X + dir * (12 + this.rnd() * 26), o.Z + (this.rnd() - 0.5) * 50), fin = { x: pf.x, y: pf.y, k: kAt(pf.y) };
+          this._vuela(inst, 'hoja', de, fin, t + 120 + i * 140, fin);
+          this._at(t + 120 + i * 140, inst, () => this.cue('doblez', id));
+        }
+        this._at(t + c.pegarMs, inst, t2 => this._bubble(inst, { walker: w }, '¡UUUH!', t2, t2 + 1200, 'grito'));
+        this._log(t, `La impresora se trabó: el ${mono(id)} le pegó y escupió ${n} hojas al piso`, `Impresora trabada: ${n} hojas`);
+      });
+      this._at(w.end, inst, t => this._end(inst, t));
+    } else {
+      const w = this._irYVolver(inst, id, dest, Math.max(sale, now + c.imprimirMs - 2500), 900, c.vel);
+      this._at(Math.max(w.fallAt, hoja.t1), inst, t => { hoja.until = t; this.props = this.props.filter(p => p !== hoja); w.lleva = 'hoja'; w.llevaDesde = t; this.cue('doblez', id); });
+      this._at(w.fallAt + 300, inst, t => this._bubble(inst, { walker: w }, '¿UH?', t, t + 1000));
+      this._at(w.end, inst, t => this._conLaHoja(inst, id, t));
+    }
+    return inst;
+  }
+  // De vuelta con la hoja impresa: un avión (si no hay guerra), los 7 dobleces, o un bollo al piso.
+  _conLaHoja(inst, id, t) {
+    this._end(inst, t);
+    const r = this.rnd();
+    if (r < 0.4 && !this.activo('avion') && this._avion(t, { id })) return;
+    if (r < 0.75 && this._papel(t, { id })) return;
+    const i2 = this._start('impresora', [id], t, 1600); i2.poses = new Map();
+    this._mod(i2, id, { type: 'juego', rateMul: 0, from: t, until: i2.end });
+    this._pone(i2, id, 'tirar#bollo', t + 300);
+    this._bubble(i2, id, '¡BUUU!', t, t + 900);
+    this._at(t + 300 + this.cfg.avion.soltarMs, i2, () => this.cue('tirar', id));
+    this._vuela(i2, 'bollo', id, this._pisoCerca(id, 1), t + 300 + this.cfg.avion.soltarMs, this._pisoCerca(id, 1));
+    this._at(i2.end, i2, tt => this._end(i2, tt));
+  }
+
+  _casillero(now, { id = null, cosa = null, cual = null } = {}) {
+    const c = this.cfg.casillero, libres = CASILLEROS.filter(L => L.zc > 440 && L.zc < 610 && !this.activos.some(i => i.o === L));
+    const o = cual != null ? CASILLEROS[cual] : this._pick(libres); if (!o) return null;
+    id ??= this._pick(this._cerca(o.X, o.zc, 4, now)); if (id == null || this.ocupado(id, now)) return null;
+    const lado = -o.lado, dest = { X: o.X + lado * 10, Z: o.zc };
+    dest.carril = CARRILES.reduce((a, b) => (Math.abs(b - dest.X) < Math.abs(a - dest.X) ? b : a));
+    if (!cosa) { const w = c.cosas, tot = Object.values(w).reduce((a, b) => a + b, 0); let x = this.rnd() * tot; cosa = Object.keys(w).find(k => (x -= w[k]) < 0) || 'pollo'; }
+    let bromista = null;
+    if (cosa === 'pedorro') { bromista = this.libres(now).filter(i => i !== id && distLugares(this.slots[i], this.slots[id]) < 1.7)[0] ?? null; if (bromista == null) cosa = 'pollo'; }
+    const inst = this._start('casillero', bromista != null ? [id, bromista] : [id], now, Infinity);
+    Object.assign(inst, { o, cosa, poses: new Map() });
+    const quieto = c.abrirMs + (cosa === 'bananas' ? 600 + c.caidoMs + 600 : 1000);
+    const w = this._irYVolver(inst, id, dest, now + 300, quieto, c.vel);
+    inst.abre = w.fallAt + 200; inst.cierra = w.fallEnd - 200;
+    this._at(inst.abre, inst, () => this.cue('casillero', id));
+    this._at(inst.cierra, inst, () => this.cue('casillero', id));
+    this._log(now, `${mono(id)} va a su casillero`, `#${id + 1} va al casillero`);
+    const de = this._pto(o.X + lado * 3, 18, o.zc);
+    if (cosa === 'bananas') {
+      const tA = w.fallAt + c.abrirMs; w.cae = [tA + 350, tA + 350 + c.caidoMs];
+      this._at(tA, inst, t => {
+        const n = Math.round(this._u(c.avalancha));
+        for (let i = 0; i < n; i++) {
+          const pf = piso(dest.X + lado * (this.rnd() * 18 - 4), dest.Z + (this.rnd() - 0.5) * 26), fin = { x: pf.x, y: pf.y, k: kAt(pf.y) };
+          this._vuela(inst, 'banana', de, fin, t + i * 60, fin);
+        }
+        this.cue('avalancha', id);
+        this._bubble(inst, { walker: w }, '¡UAAAH!', t + 300, t + 1500, 'grito');
+        this._log(t, `Al ${mono(id)} se le vino encima una avalancha de ${n} bananas del casillero`, `#${id + 1}: avalancha de bananas`);
+      });
+      this._at(w.cae[1], inst, t => { w.lleva = 'banana'; w.llevaDesde = t; this._bubble(inst, { walker: w }, '¡UH AH!', t, t + 1000); });
+      this._at(w.end, inst, t => this._comeBanana(inst, id, t));
+      return inst;
+    }
+    this._at(w.fallAt + c.abrirMs, inst, t => { w.lleva = cosa === 'pollo' ? 'pollo' : 'banana'; w.llevaDesde = t; });
+    if (cosa === 'pollo') {
+      this._at(w.fallAt + c.abrirMs + 200, inst, t => this._bubble(inst, { walker: w }, '¡UH UH!', t, t + 1000));
+      this._at(w.end, inst, t => this._pollo(inst, id, t));
+      return inst;
+    }
+    // pedorro: el bromista le pone el almohadón en la silla vacía y espera
+    this._at(now + 1800, inst, t => {
+      inst.cojin = { id, t0: t };
+      this._bubble(inst, bromista, '¡JI JI!', t, t + 1100);
+      this._pone(inst, bromista, 'aplaudir#1', t, t + 1100);
+      this._log(t, `${mono(bromista)} le puso un almohadón pedorro en la silla al #${id + 1}`, `#${bromista + 1} pone un almohadon`);
+    });
+    this._mod(inst, bromista, { type: 'juego', rateMul: 0, from: now + 1800, until: now + 3000 });
+    this._at(w.end, inst, t => {
+      this.cue('pedo', id); inst.cojin = null;
+      this._bubble(inst, id, '¡PRRRT!', t, t + 1300, 'golpe');
+      this._mod(inst, id, { type: 'juego', rateMul: 0, from: t, until: t + 2600 });
+      this._pone(inst, id, 'gritar#1', t + 150, t + 1300); this._pone(inst, id, 'enojado', t + 1300, t + 2600); // (gritar cuadros al reloj)
+      const rien = [bromista, ...this._cerca(this.slots[id].wx, this.slots[id].wz, Math.round(this._u(c.rien)), t, [id, bromista])];
+      rien.forEach((v, i) => {
+        const t1 = t + 500 + i * 220;
+        this._mod(inst, v, { type: 'juego', rateMul: 0, from: t1, until: t1 + c.reirMs });
+        if (!inst.ids.includes(v)) { inst.ids.push(v); this.taken.add(v); }
+        this._pone(inst, v, 'aplaudir#1', t1, t1 + c.reirMs);
+        this._bubble(inst, v, '¡JI JI JI!', t1, t1 + c.reirMs - 400);
+      });
+      this._log(t, `¡PRRRT! El #${id + 1} se sentó en el almohadón pedorro; ${rien.length} se ríen`, `#${id + 1}: almohadon pedorro`);
+      this._vuela(inst, 'pedorro', id, this._pisoCerca(id, -1), t + 1400, this._pisoCerca(id, -1));
+      this._at(t + 2700, inst, t2 => this._comeBanana(inst, id, t2));
+    });
+    return inst;
+  }
+  // Un pollo de goma en el escritorio: lo aprieta (chilla), los vecinos se ríen; al final lo revolea o lo guarda.
+  _pollo(inst, id, t) {
+    const c = this.cfg.casillero, dur = this._u(c.polloMs); inst.o = null; // el casillero ya se cerró
+    this._mod(inst, id, { type: 'juego', rateMul: 0, from: t, until: t + dur + 1000 });
+    this._pone(inst, id, 'pollo', t, t + dur);
+    for (let k = 0; t + 150 + k * c.chillidoMs < t + dur; k++) {
+      const tk = t + 150 + k * c.chillidoMs;
+      this._at(tk, inst, () => this.cue('pollo', id));
+      if (k % 3 === 0) this._bubble(inst, id, '¡CUIC!', tk, tk + 450, 'golpe');
+    }
+    this._log(t, `${mono(id)} saca un pollo de goma del casillero y lo aprieta`, `#${id + 1}: pollo de goma`);
+    const rien = this._cerca(this.slots[id].wx, this.slots[id].wz, Math.round(this._u(c.rien)), t, [id]);
+    rien.forEach((v, i) => {
+      const t1 = t + 1300 + i * 400;
+      inst.ids.push(v); this.taken.add(v);
+      this._mod(inst, v, { type: 'juego', rateMul: 0, from: t1, until: t1 + c.reirMs });
+      this._pone(inst, v, 'aplaudir#1', t1, t1 + c.reirMs);
+      this._bubble(inst, v, '¡JI JI JI!', t1, t1 + c.reirMs - 400);
+    });
+    const fin = t + dur, tira = this.rnd() < c.pTiraPollo;
+    if (tira) {
+      this._pone(inst, id, 'tirar#pollo', fin, fin + 800);
+      this._at(fin + this.cfg.avion.soltarMs, inst, () => this.cue('tirar', id));
+      const pf = this._pisoCerca(id, 1);
+      this._vuela(inst, 'pollo', id, pf, fin + this.cfg.avion.soltarMs, pf);
+      this._at(fin + this.cfg.avion.soltarMs + 500, inst, () => this.cue('pollo', id));
+    } else this._bubble(inst, id, '¡UH AH!', fin, fin + 900);
+    this._at(fin + 1000, inst, tt => this._end(inst, tt));
+    return inst;
+  }
+  // Se come la banana que trajo (como la herramienta Banana: come y después teclea ×2 un rato); ahí termina el evento.
+  _comeBanana(inst, id, t) {
+    inst.o = null;
+    this._mod(inst, id, { type: 'comer', rateMul: 0, from: t, until: t + BANANA.eatMs });
+    this._mod(inst, id, { type: 'banana', rateMul: BANANA.rateMul, from: t + BANANA.eatMs, until: t + BANANA.eatMs + BANANA.boostMs });
+    this._at(t + BANANA.eatMs, inst, () => this.tiraCascara(id));
+    this._at(t + BANANA.eatMs + BANANA.boostMs, inst, tt => this._end(inst, tt));
+  }
+  // Los casilleros abiertos ahora (para la escena): { L, u } con u de 0 (cerrado) a 1 (abierto del todo).
+  casillerosAbiertos(now = this.last) {
+    const out = [];
+    for (const i of this.activos) if (i.name === 'casillero' && i.o && now >= i.abre && now < i.cierra) {
+      const u = Math.min(1, (now - i.abre) / 250, (i.cierra - now) / 250); out.push({ L: i.o, u });
+    }
+    return out;
+  }
+  cojines() { return this.activos.filter(i => i.cojin).map(i => i.cojin); }
+
   // Años que tardaría en promedio en armarlo girando al azar (~una posición nueva por giro).
   static aniosRubik(c = CFG.rubik) { return Number(c.posiciones) / c.girosPorS / (365.25 * 86400); }
 

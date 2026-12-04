@@ -16,6 +16,8 @@ const EVENTOS = [
   ['avion', 'Aviones', 'Guerra de aviones de papel: uno tira, el otro contesta, se suman vecinos y el jefe la corta'],
   ['papel', 'Papel x7', 'Un mono dobla una hoja 7 veces (2^7 = 128 capas); el octavo doblez no sale y la tira'],
   ['rubik', 'Rubik', 'Un mono gira un cubo de Rubik al azar; casi siempre lo revolea (muy rara vez lo arma)'],
+  ['impresora', 'Impresora', 'La impresora imprime lo último que tecleó la sala; a veces se traba y un mono le pega'],
+  ['casillero', 'Casillero', 'Un mono va a su casillero: avalancha de bananas, pollo de goma o almohadón pedorro'],
 ];
 const GRITADERA = [['grupito', 'Grupito', '5 a 15 monos'], ['media', 'Media sala', '40 a 60 monos'], ['sala', 'Sala', 'Sala entera: 90 a 100 monos']];
 

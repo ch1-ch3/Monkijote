@@ -11,10 +11,13 @@ import { PAL } from './paleta.js';
 const SPACE = KEY_INDEX.get(' ');
 const QUIJOTE_COLOR = '#d59bff'; // F11: el mismo violeta que TINTA_QUIJOTE (eventos.js)
 const CORTE_COLOR = '#ff6b5e';   // F11: cuando lo cortan
+// Monitor de fósforo verde (la pantalla es un objeto de la sala) y cartel LED ámbar para los hallazgos.
+export const FOSF = { texto: '#7cf29a', viejo: '#3f8f5a', golpe: '#eaffee', titulo: '#5fd682', tituloTexto: '#08150d', tenue: '#4f9c68' };
+export const AMBAR = { texto: '#ffb347', tenue: '#a8702c', etiqueta: '#ffb347', etiquetaTexto: '#1a0f04', borde: '#5a3a14' };
 
 // Zonas en píxeles lógicos de la escena (640×360). La grilla de letras depende de la escala real (setScale).
-export const SCR = { x: 33, y: 3, w: 434, h: 89, cols: 0, rows: 0 };
-export const STRIP = { x: 32, y: 94, w: 436, h: 10 };
+export const SCR = { x: 100, y: 3, w: 434, h: 89, cols: 0, rows: 0 };
+export const STRIP = { x: 99, y: 94, w: 436, h: 10 };
 export const TITULO = 'RANDOM MONKEYS - FLUJO DE TECLAS';
 export const GOLPE_MS = 60;     // la letra recién tecleada se ve más brillante ~1–4 cuadros
 export const CURSOR_MS = 530;   // parpadeo del cursor (el del CMD)
@@ -91,12 +94,12 @@ export class Screen {
     const c = this.c; c.clearRect(0, 0, g.w, g.h);
     // etiqueta blanca con texto oscuro (como los carteles de la imagen de referencia) y estado en verde LED
     const lw = (TITULO.length + 2) * cw;
-    c.fillStyle = PAL.etiquetaSombra; c.fillRect(g.tx + f, f + f, lw, ch + 2 * f);
-    c.fillStyle = PAL.etiqueta; c.fillRect(g.tx, f, lw, ch + 2 * f);
-    drawText(c, TITULO, g.tx + cw, 2 * f, PAL.etiquetaTexto, f);
+    c.fillStyle = FOSF.titulo; c.fillRect(g.tx, f, lw, ch + 2 * f);
+    drawText(c, TITULO, g.tx + cw, 2 * f, FOSF.tituloTexto, f);
+    c.fillStyle = FOSF.viejo; c.fillRect(g.tx + lw + cw, f + ch / 2 + f, g.w - 2 * g.tx - lw - cw, f);
     if (this.status) {
       const st = this.status.length * cw, sx = g.w - g.tx - st;
-      if (sx > g.tx + lw + cw) drawText(c, this.status, sx, 2 * f, PAL.led, f);
+      if (sx > g.tx + lw + cw) { c.fillStyle = '#0b1a12'; c.fillRect(sx - cw, f, st + 2 * cw, ch + 2 * f); drawText(c, this.status, sx, 2 * f, FOSF.texto, f); }
     }
     // letras
     const cells = new Uint8Array(g.rows * g.cols), oy = g.ty, ox = g.tx;
@@ -107,7 +110,7 @@ export class Screen {
       const k = eng.keyAt(i); if (k === SPACE && !mk) continue; // espacio: nada que dibujar
       const x = ox + col * cw, y = oy + r * ch;
       if (mk) { c.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; c.fillRect(x, y, cw, ch); }
-      let color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? PAL.blanco : age < 2 * g.cols ? PAL.texto : PAL.textoViejo;
+      let color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
       if (tint && tint.size && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
       if (k !== SPACE) drawGlyph(c, KEYS[k], color, f, x, y);
     }
@@ -175,15 +178,18 @@ export class Hallazgos {
     this.shown = key;
     const c = this.c, f = this.f, y = Math.max(0, Math.floor((this.h - GH * f) / 2));
     c.clearRect(0, 0, this.w, this.h);
-    c.fillStyle = PAL.etiqueta; c.fillRect(0, 0, 11 * cw, this.h);
-    drawText(c, 'HALLAZGOS', cw, y, PAL.etiquetaTexto, f);
+    c.fillStyle = AMBAR.etiqueta; c.fillRect(0, 0, 11 * cw, this.h);
+    drawText(c, 'HALLAZGOS', cw, y, AMBAR.etiquetaTexto, f);
     let x = 12 * cw;
-    if (!this.items.length) drawText(c, 'esperando la primera palabra...', x, y, PAL.textoTenue, f);
+    if (!this.items.length) drawText(c, 'esperando la primera palabra...', x, y, AMBAR.tenue, f);
     for (const it of this.items) {
       x += drawText(c, it.palabra, x, y, it.rare ? PAL.rara : PAL.banana, f) + cw;
-      x += drawText(c, it.autores, x, y, PAL.textoTenue, f) + cw;
-      drawText(c, '│', x, y, PAL.borde, f); x += 2 * cw;
+      x += drawText(c, it.autores, x, y, AMBAR.tenue, f) + cw;
+      drawText(c, '│', x, y, AMBAR.borde, f); x += 2 * cw;
     }
+    // puntos del cartel LED: una grilla oscura encima, como los diodos
+    c.fillStyle = 'rgba(23,14,5,.45)';
+    for (let yy = 0; yy < this.h; yy += Math.max(2, f * 2)) c.fillRect(0, yy, this.w, Math.max(1, f >> 1 || 1));
     if (paused) drawText(c, '■ PAUSA', this.w - 7 * cw, y, PAL.banana, f);
     return this.cv;
   }

@@ -43,7 +43,22 @@ export const OBJETOS = [
   ['resma', 121, zFila(5) + 3], ['avion', 120, zFila(6) + 4], ['resma', 122, zFila(7) + 1], ['caja', 121, zFila(1) - 24],
   ['fotocopiadora', -262, 590], ['cajas', -252, 505], ['tacho', -246, 430], ['bollos', -238, 402],
   ['fotocopiadora', 262, 575], ['cajas', 250, 470], ['tacho', 245, 395], ['caja', 255, 610],
+  ['matafuego', -438.6, 523.7], // colgado en la pared izquierda, en el hueco entre los casilleros
 ].map(([nombre, X, Z]) => ({ nombre, X, Z, h: enInsumos(X, Z) && nombre !== 'caja' ? MESA.h : 0 })); // h: apoyado en la mesa o en el piso
+// Paredes laterales (X = ±PARED) con una hilera de casilleros de chapa pegados a ellas, en la misma perspectiva: cada
+// una se junta con la pared del fondo justo en un borde de la pantalla grande (centrada), como los gabinetes de racks
+// del arte. Cada casillero: { i, lado, z0, z1, zc, X } (z0: el lado de adelante; X: su frente); de a 4 son un gabinete.
+export const PARED = 441, Z_FONDO = 629.5, HUECO_MATAFUEGO = 12;
+export const CASILLERO = { fondo: 9, alto: 44, ancho: 8, porGabinete: 4, junta: 1.4 };
+export const CASILLEROS = [-1, 1].flatMap(lado => {
+  const out = []; let z = Z_FONDO - 0.3;
+  for (let i = 0; z > 400; i++) {
+    const z1 = z, z0 = z - CASILLERO.ancho; out.push({ i, lado, z0, z1, zc: (z0 + z1) / 2, X: lado * (PARED - CASILLERO.fondo) });
+    z = z0 - ((i + 1) % CASILLERO.porGabinete === 0 ? CASILLERO.junta : 0);
+    if (lado < 0 && i === 11) z -= HUECO_MATAFUEGO; // a la izquierda, un hueco para el matafuego colgado en la pared
+  }
+  return out;
+});
 function enInsumos(X, Z) { return INSUMOS.some(m => X >= m.xa && X <= m.xb && Z >= zFila(m.f0) - PUNTA.insumos && Z <= zFila(m.f1) + PUNTA.insumos); }
 // Los 100 lugares, del fondo hacia adelante y de izquierda a derecha (id en ese orden). Cada uno: pie del mono (ax, ay),
 // k, mira (+1 / −1), cara (mira hacia el medio de la sala: se le ve la cara), carril, parada del jefe, y la caja de

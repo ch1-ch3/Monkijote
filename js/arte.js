@@ -7,7 +7,6 @@ export async function cargarArte() {
   // cáscaras de banana recortadas del arte de Gemini (tools/cascaras_gemini.py): en el piso y volando
   img('assets/arte/cascara_piso.png').then(i => (ARTE.cascara = i)).catch(() => {});
   img('assets/arte/cascara_vuela.png').then(i => (ARTE.cascaraVuela = i)).catch(() => {});
-  try { ARTE.fondo = await img('assets/arte/fondo.webp'); ARTE.listo = true; }
-  catch (e) { console.info('Pared nueva no disponible, sigue la de prueba:', e.message); }
+  ARTE.listo = true; // la pared ya no es el dibujo de Gemini (tenía racks desproporcionados): la pinta scene.js
   return ARTE.listo;
 }
