@@ -11,6 +11,7 @@ import * as INTER from './interacciones.js';
 import { Eventos, NOMBRES } from './eventos.js';
 import { MAX_PEELS } from './scene.js';
 import { cargarArte } from './arte.js';
+import { cargarTitere } from './titere_arte.js';
 import { aplicarCSS, PAL } from './paleta.js';
 import { cargarFuente, vga, faltantes } from './font.js';
 import { Paneles, BitacoraPanel, creditos, loadUI, saveUI } from './paneles.js';
@@ -20,6 +21,8 @@ import { PanelPrueba, modoPrueba } from './prueba.js';
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;
 
+// F10 (D46): monos y jefe títere 3D (horneados en assets/titere): arranca a bajar ya, en paralelo con la fuente.
+cargarTitere();
 // F5: paleta como variables CSS y fuente VGA lista antes de armar el atlas de glifos.
 aplicarCSS();
 const fuenteOk = await cargarFuente().catch(() => false);
@@ -42,7 +45,7 @@ const eventos = new Eventos(engine, { slots: scene.slots, now: performance.now()
   addPeel: (x, y, k) => { const p = { x, y, k }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
   removePeel: p => { const i = scene.peels.indexOf(p); if (i >= 0) scene.peels.splice(i, 1); } });
 scene.eventos = eventos;
-cargarArte().then(ok => { if (ok) scene.arteListo(); }); // F10: arte de Gemini (si no carga, queda el de prueba)
+cargarArte().then(ok => { if (ok) scene.arteListo(); }); // F10: pared de Gemini (si no carga, queda la de prueba)
 // F11: el lugar del mono echado por el Quijote queda con el pelaje del nuevo (se guarda por lugar)
 for (const [id, v] of Object.entries(ui.pelajes || {})) if (scene.slots[id]) scene.slots[id].variant = v;
 eventos.onPelaje = (id, v) => { ui.pelajes = { ...(ui.pelajes || {}), [id]: v }; saveUI(ui); };

@@ -1,0 +1,141 @@
+// Hornea el mono títere 3D (js/titere3d.js) en atlas para la sala: rasterizar en vivo cuesta 7–14 ms por cuadro,
+// así que se hace una vez acá y la página carga imágenes (como antes con assets/arte/).
+//   node tools/hornear_titere.mjs            → assets/titere/*.webp + titere.json
+//   node tools/hornear_titere.mjs --png      → deja también los PNG (para mirar)
+// Cada animación se muestrea a paso fijo; los cuadros iguales se guardan una sola vez (la animación es una lista de
+// índices). Páginas: «base» (teclear, parado, vacío: lo que se ve al entrar, carga primero), «jefe» y «resto».
+// Los del lado derecho del pasillo son el espejo de los del izquierdo (se da vuelta al dibujar).
+import { writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { deflateSync, crc32 } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+const { puesto, jefe, rasterizar, encuadre, aPantalla, CAM, ESPECIES } = await import('../js/titere3d.js');
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(root, 'assets', 'titere');
+const PNG = process.argv.includes('--png');
+
+// ---- qué se hornea ----
+export const Q = { mono: 3, jefe: 4 };           // píxeles por unidad del títere (la escena escala desde acá)
+export const YAW = { mesa: 22, pasillo: 0 };      // cámara: los de las mesas, un poco desde el pasillo; los que caminan, de frente
+const ESP = Object.keys(ESPECIES);                // el orden es el de las variantes de la sala (0–5)
+const rango = (t0, paso, n) => Array.from({ length: n }, (_, i) => t0 + i * paso);
+// [nombre, pose, tiempos, opciones]; paso: ms entre muestras (la escena elige el cuadro con el reloj)
+const MESA = [
+  ['teclear', 'teclear', rango(0, 140, 2)],
+  ['parado', 'parado', rango(0, 100, 52)],
+  ['comer', 'comer', rango(0, 300, 16)],
+  ...[0, 1, 2, 3].map(e => ['gritar#' + e, 'gritar#' + e, rango(0, 110, 2)]),
+  ['enojado', 'enojado', rango(0, 76, 10)],
+  ['dormir', 'dormir', rango(0, 225, 8)],
+  ['estirarse', 'estirarse', rango(0, 200, 14)],
+  ['aplaudir#0', 'aplaudir#0', rango(0, 170, 2)],
+  ['aplaudir#1', 'aplaudir#1', rango(0, 150, 2)],
+  ['aplaudir#2', 'aplaudir#2', rango(0, 20, 260)],
+  ['aplaudir#3', 'aplaudir#3', rango(0, 65, 8)],
+  ['pantalla#0', 'pantalla#0', rango(0, 100, 30)],
+  ['pantalla#1', 'pantalla#1', rango(0, 130, 23)],
+  ['pantalla#2', 'pantalla#2', rango(0, 250, 12)],
+  ['romper', 'romper', rango(0, 70, 42)],
+  ['roto', 'roto', rango(0, 175, 8)],
+];
+const BASE = new Set(['teclear', 'parado']);
+// los que caminan (resbalón, Quijote): por el pasillo, de frente, de espaldas o de costado
+const DIRS = { frente: 90, espalda: -90, der: 0 };
+const PIE = [['caminar', 'caminar', rango(0, 70, 8)], ['caido', 'caido', rango(0, 100, 24)]];
+const JEFE = [
+  ...Object.keys(DIRS).map(d => ['jcaminar/' + d, 'jcaminar', rango(0, 77.5, 8), { dir: d }]),
+  ...Object.keys(DIRS).map(d => ['llevar/' + d, 'llevar', rango(0, 60, 8), { dir: d }]),
+  ['jparado', 'jparado', rango(0, 100, 26), { dir: 55 }],
+  ['reta', 'reta', rango(0, 450, 2), { dir: 'der' }],
+  ['jcomer', 'jcomer#1', rango(0, 360, 14), { dir: 40 }],
+];
+
+// ---- rasterizado de un cuadro: recorta lo transparente y guarda dónde cae el ancla y la cabeza ----
+function cuadro(L, q, ancla) {
+  const v = encuadre(L, 1.5), img = rasterizar(L, v, q, []), { width: W, height: H, data: d } = img;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = y0 = 0; x1 = y1 = 0; }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, px = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) px.set(d.subarray(((y + y0) * W + x0) * 4, ((y + y0) * W + x1 + 1) * 4), y * w * 4);
+  const [ax, ay] = aPantalla(ancla), org = [(v.x0 - ax) * q + x0, (v.y0 - ay) * q + y0];
+  const cab = L.cabeza ? aPantalla(L.cabeza).map((c, i) => Math.round((c - [ax, ay][i]) * q * 10) / 10) : null;
+  return { w, h, px, ox: Math.round(org[0]), oy: Math.round(org[1]), cab };
+}
+
+const cuadros = [], porHash = new Map(), anims = {};
+function agregar(grupo, c) {
+  const k = createHash('sha1').update(c.px).update(`${c.w},${c.h},${c.ox},${c.oy}`).digest('hex');
+  if (porHash.has(k)) return porHash.get(k);
+  cuadros.push({ ...c, grupo }); porHash.set(k, cuadros.length - 1); return cuadros.length - 1;
+}
+function anim(nombre, grupo, tiempos, hacer, q, ancla) {
+  const seq = tiempos.map(t => agregar(grupo, cuadro(hacer(t), q, ancla)));
+  anims[nombre] = { paso: tiempos.length > 1 ? tiempos[1] - tiempos[0] : 0, seq };
+}
+
+const t0 = Date.now();
+// en la mesa: el ancla es el centro del puesto en el piso (entre el respaldo y el borde lejano de la mesa)
+const ANCLA_MESA = [7, 0, 0];
+CAM.yaw = YAW.mesa;
+anim('vacio', 'base', [0], t => puesto('chimpance', 'vacio', t, { mira: 1 }), Q.mono, ANCLA_MESA);
+for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira: 1 }), Q.mono, ANCLA_MESA);
+console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
+CAM.yaw = YAW.pasillo;
+for (const e of ESP) for (const [n, p, ts] of PIE) for (const [d, ang] of Object.entries(DIRS))
+  anim(`${e}/${n}/${d}`, 'resto', ts, t => puesto(e, p, t, { ang, cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
+for (const [n, p, ts, o] of JEFE) anim('jefe/' + n, 'jefe', ts, t => jefe(p, t, o), Q.jefe, [0, 0, 0]);
+console.log('total:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
+
+// ---- empaquetado en estantes (por grupo; páginas de hasta 2048 × 4096) ----
+const PAD = 3, PW = 2048, PHMAX = 4096, paginas = [], ubic = new Array(cuadros.length);
+for (const grupo of ['base', 'jefe', 'resto']) {
+  const ids = cuadros.map((c, i) => i).filter(i => cuadros[i].grupo === grupo).sort((a, b) => cuadros[b].h - cuadros[a].h || cuadros[b].w - cuadros[a].w);
+  let pg = null, x = 0, y = 0, fila = 0;
+  const nueva = () => { pg = { grupo, w: PW, h: 0, items: [] }; paginas.push(pg); x = PAD; y = PAD; fila = 0; };
+  nueva();
+  for (const i of ids) {
+    const c = cuadros[i];
+    if (x + c.w + PAD > PW) { x = PAD; y += fila + PAD; fila = 0; }
+    if (y + c.h + PAD > PHMAX) { nueva(); }
+    pg.items.push(i); ubic[i] = [paginas.length - 1, x, y]; c.x = x; c.y = y;
+    x += c.w + PAD; fila = Math.max(fila, c.h); pg.h = Math.max(pg.h, y + c.h + PAD);
+  }
+}
+// ---- PNG mínimo (RGBA, filtro 0) y WebP sin pérdida con Pillow ----
+function png(w, h, rgba) {
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
+  const chunk = (tipo, datos) => { const b = Buffer.alloc(12 + datos.length); b.writeUInt32BE(datos.length, 0); b.write(tipo, 4, 'ascii'); datos.copy(b, 8); b.writeUInt32BE(crc32(Buffer.concat([Buffer.from(tipo, 'ascii'), datos])) >>> 0, 8 + datos.length); return b; };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
+rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
+const pngs = [];
+paginas.forEach((pg, n) => {
+  pg.h = Math.ceil(pg.h / 4) * 4;
+  const buf = Buffer.alloc(pg.w * pg.h * 4);
+  for (const i of pg.items) { const c = cuadros[i]; for (let y = 0; y < c.h; y++) c.px.copy(buf, ((c.y + y) * pg.w + c.x) * 4, y * c.w * 4, (y + 1) * c.w * 4); }
+  const f = path.join(OUT, `titere_${n}.png`); writeFileSync(f, png(pg.w, pg.h, buf)); pngs.push(f);
+  pg.src = `titere_${n}.webp`;
+});
+execFileSync('python', ['-c', `import sys
+from PIL import Image
+for f in sys.argv[1:]: Image.open(f).save(f[:-4] + '.webp', lossless=True, quality=100, method=6)`, ...pngs]);
+if (!PNG) for (const f of pngs) rmSync(f);
+
+const meta = {
+  version: Date.now().toString(36), q: Q, yaw: YAW, especies: ESP,
+  paginas: paginas.map(p => ({ src: p.src, grupo: p.grupo, w: p.w, h: p.h })),
+  // cada cuadro: [página, x, y, ancho, alto, x del ancla, y del ancla, cabeza x, cabeza y] (px horneados; ancla = 0,0)
+  cuadros: cuadros.map((c, i) => [ubic[i][0], c.x, c.y, c.w, c.h, c.ox, c.oy, ...(c.cab || [0, 0])]),
+  anims,
+};
+writeFileSync(path.join(OUT, 'titere.json'), JSON.stringify(meta));
+let tot = 0; for (const f of readdirSync(OUT)) { const s = (await import('node:fs')).statSync(path.join(OUT, f)).size; tot += s; console.log(f.padEnd(18), (s / 1024).toFixed(0).padStart(6), 'KB'); }
+console.log(`${cuadros.length} cuadros en ${paginas.length} páginas (${paginas.map(p => p.grupo + ' ' + p.w + '×' + p.h).join(', ')}); ${(tot / 1024).toFixed(0)} KB; ${((Date.now() - t0) / 1000).toFixed(1)} s`);

@@ -2,9 +2,10 @@
 import { drawSprite, VARIANTS, CELL, BOSS, drawProp, drawBubble, bubbleSize } from './sprites.js';
 import { drawText, GW, GH } from './font.js';
 import { PAL } from './paleta.js';
-import { MOLESTAR } from './interacciones.js';
+import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
-import { ARTE, tieneMono, dibujarMono, puntoMono, dibujarJefe } from './arte.js';
+import { ARTE } from './arte.js';
+import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza } from './titere_arte.js';
 
 export const W = 640, H = 360;
 export const ROWS = [ // escala del sprite, y (arriba del cuadro), monos en la fila, mitad del pasillo
@@ -12,6 +13,18 @@ export const ROWS = [ // escala del sprite, y (arriba del cuadro), monos en la f
   { k: 2, y: 152, n: 12, aisle: 44 }, { k: 2, y: 192, n: 12, aisle: 52 },
   { k: 3, y: 240, n: 8, aisle: 64 }, { k: 3, y: 296, n: 8, aisle: 76 },
 ];
+// F10 (D46): especie de cada lugar, al azar pero fija (misma semilla siempre): las 6 repartidas parejo por la sala,
+// sin dos iguales seguidas en la misma fila. Si el lugar cambió de mono (Quijote), main.js pisa la guardada.
+function especiesSala(slots) {
+  let a = 20260407; const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const v = slots.map((_, i) => i % VARIANTS);
+  for (let i = v.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [v[i], v[j]] = [v[j], v[i]]; }
+  for (let pasada = 0; pasada < 4; pasada++) for (let i = 1; i < v.length; i++) {
+    if (v[i] !== v[i - 1] || slots[i].row !== slots[i - 1].row) continue;
+    const j = (i + 7 + Math.floor(rnd() * 40)) % v.length; [v[i], v[j]] = [v[j], v[i]];
+  }
+  slots.forEach((s, i) => (s.variant = v[i]));
+}
 // Ubicación de los 100 monos (puro, sin DOM: lo usan los eventos y las pruebas de Node).
 export function buildSlots() {
   const out = []; let id = 0;
@@ -28,12 +41,13 @@ export function buildSlots() {
     }
   }
   out.sort((a, b) => a.row - b.row || a.x - b.x); out.forEach((s, i) => (s.id = i));
+  especiesSala(out);
   return out;
 }
 
 const ANIM_MS = 110;
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
+export const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
 const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 const BUB_COL = { normal: '#1b2230', grito: '#c0262d', zzz: '#3a5bc7', golpe: '#a0430a' };
@@ -44,6 +58,14 @@ export const escalaTexto = D => (D >= 4 ? Math.floor(D / 2) : 1);
 // (k = 1 en y ≈ 130, k = 2 en y ≈ 230, k = 3 en y ≈ 330), pero sin saltos entre filas.
 export const kSuave = y => Math.max(0.85, Math.min(3.5, (y - 30) / 100));
 const FONDO_ALTO = 118; // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
+// F10 (D46): títere 3D horneado. U: px lógicos por unidad del títere por cada k (silla + mesa ≈ 31 u ≈ 18 px por k).
+// El ancla de un mono sentado es el centro del puesto en el piso (y = Y_MESA·k desde el borde de arriba del lugar).
+export const U = 0.58; const Y_MESA = 14.6;
+const ROMPER_PRE = 950;  // el tercer golpe de 'romper' (1400 ms) cae con el ¡PLAF! (golpe + 450 ms)
+const COMER_JEFE = 14 * 360; // largo de 'jcomer'
+const desfase = id => (id * 2654435761 >>> 0) % 9973;   // cada mono va a su ritmo
+const estiloDe = (id, n) => (id * 7 + (id >> 2) + 1) % n; // estilos de las poses grupales, repartidos por mono
+const TECLEA_MS = 2600;  // sin teclear hace menos que esto sigue con las manos en el teclado (si no, se echa atrás)
 
 export class Scene {
   constructor(canvas, engine, screen) {
@@ -52,6 +74,7 @@ export class Scene {
     this.slots = this._buildSlots();
     this.SD = 1; this.bg = this._buildBackground(1); // F10: la escena se dibuja en píxeles de dispositivo (SD por píxel lógico)
     this._jv = { x: 0, y: 0, px: null, py: null, dir: 'frente', flip: false }; // F10: hacia dónde camina el jefe
+    this._wv = new WeakMap(); // F10 (D46): hacia dónde camina cada mono que se levantó
     this.mon = this.slots.map(() => ({ last: -1e9, phase: 0 }));
     this.hoverMonkey = -1; this.hoverCell = null;
     this.strip = null;      // franja de hallazgos (Hallazgos), la pone main.js
@@ -60,6 +83,7 @@ export class Scene {
     this.toolHover = false; // hay una herramienta elegida: resaltar el mono bajo el cursor
     this.eventos = null;    // F4: eventos (globos, caminantes, oscuridad, bitácora); lo pone main.js
     this.drawn = new Array(this.slots.length).fill('teclear'); // estado dibujado en el último cuadro
+    this.cab = [];          // F10 (D46): cuadro del títere de cada mono en el último dibujo (para la cabeza)
     this.hud = null; this.hc = null; this.D = 2; this.f = 1; // F5: capa de texto en píxeles reales (la pone main.js)
   }
   // F5: la capa de texto (canvas del tamaño real en píxeles del dispositivo) y su escala.
@@ -200,12 +224,16 @@ export class Scene {
   }
 
   // Estado de dibujo de un mono según sus modificadores reales en el motor (F4: también los de los eventos).
-  _state(id, now) {
+  _activo(id, now) {
     const mods = this.engine.monkeys[id].mods; let st = null, from = 0, until = 0, best = 0;
     for (const x of mods) {
       if (x.from > now || now >= x.until) continue;
       const p = PRI[x.type] || 0; if (p > best) { best = p; st = x.type; from = x.from; until = x.until; }
     }
+    return { st, from, until };
+  }
+  _state(id, now) {
+    const { st, from, until } = this._activo(id, now);
     const m = this.mon[id], typing = now - m.last < ANIM_MS;
     switch (st) {
       case 'comer': return ['comer', Math.floor(now / 260) & 1];
@@ -234,6 +262,53 @@ export class Scene {
     return typing ? ['teclear', m.phase] : ['parado', 0];
   }
 
+  // F10 (D46): pose del títere para el mono id: { a: animación (sin la especie), t: ms dentro de ella | i: cuadro }.
+  // Mismos modificadores y prioridades que _state; las poses grupales usan un estilo por mono.
+  _pose(id, now) {
+    const { st, from, until } = this._activo(id, now), m = this.mon[id], t = now + desfase(id);
+    switch (st) {
+      case 'comer': return { a: 'comer', t: Math.min(4799, (now - from) * 4800 / BANANA.eatMs) }; // mira, pela y come
+      case 'merienda': return { a: 'comer', i: 0 };                                                // con la banana entera
+      case 'caminar': return { a: 'vacio', i: 0 };
+      case 'roto': { const d = now - from + ROMPER_PRE; return d < 2900 ? { a: 'romper', t: d } : { a: 'roto', t }; }
+      case 'paignton': return until - now < ROMPER_PRE ? { a: 'romper', t: ROMPER_PRE - (until - now) } : { a: 'enojado', t };
+      case 'dormido': return { a: 'dormir', t };
+      case 'grito': return { a: 'gritar#' + estiloDe(id, 4), t };
+      case 'shh': return { a: 'parado', t };
+      case 'susto': return { a: 'gritar#0', i: 1 };
+      case 'bostezo': return { a: 'estirarse', t: Math.min(2799, (now - from) / (until - from) * 2800) };
+      case 'tos': return Math.floor((now - from) / 180) & 1 ? { a: 'enojado', i: 0 } : { a: 'gritar#3', i: 1 };
+      case 'quijote': return this.engine.monkeys[id].forced ? { a: 'teclear', i: Math.floor(now / 80) & 1 } : { a: 'parado', t };
+      case 'mirar': return { a: 'pantalla#1', t };                     // F11: de pie, señalan al del Quijote
+      case 'critico': return now - from < EV.critico.mirarMs ? { a: 'pantalla#0', t } : { a: 'aplaudir#' + estiloDe(id, 4), t };
+      case 'pantalla': return { a: 'pantalla#0', t };
+      case 'pantallaPie': return { a: 'pantalla#' + (1 + (id & 1)), t };
+      case 'robado': return { a: 'enojado', t };
+      case 'bollo': return { a: 'gritar#3', i: 1 };
+      case 'molestar': return now - from < MOLESTAR.shoutMs ? { a: 'gritar#' + estiloDe(id, 4), t } : { a: 'enojado', t };
+    }
+    return now - m.last < TECLEA_MS ? { a: 'teclear', i: m.phase } : { a: 'parado', t };
+  }
+  // Cuadro del atlas para el mono del lugar s (si la página de esa pose no llegó todavía, teclea).
+  _cuadroMono(s, now) {
+    const p = this._pose(s.id, now), esp = especie(s.variant);
+    let f = cuadro(p.a === 'vacio' ? 'vacio' : esp + '/' + p.a, p.t, p.i);
+    if (!hayCuadro(f)) f = cuadro(esp + '/teclear', 0, this.mon[s.id].phase);
+    return f;
+  }
+  _dibujarMono(c, s, now) {
+    const D = this.SD, flip = this._flip(s), f = this._cuadroMono(s, now);
+    const ax = (s.x + 8 * s.k) * D, ay = (s.y + Y_MESA * s.k) * D, sc = U * s.k * D / TIT.meta.q.mono;
+    dibujar(c, f, ax, ay, sc, flip);
+    this.cab[s.id] = { f, ax, ay, sc, flip, q: TIT.meta.q.mono };
+  }
+  // Punto de la cabeza del mono id en coordenadas lógicas (globos y ojos en el apagón); null si no hay títere.
+  _cabeza(id) {
+    const q = this.cab[id]; if (!q) return null;
+    const h = cabeza(q.f, q.flip), D = this.SD;
+    return { x: (q.ax + h.x * q.sc) / D, y: (q.ay + h.y * q.sc) / D, r: 5.5 * q.q * q.sc / D, flip: q.flip };
+  }
+
   // ¿Está oscuro? Durante el corte de luz y, al volver, un parpadeo.
   _isDark(now) {
     const d = this.eventos && this.eventos.dark;
@@ -244,14 +319,14 @@ export class Scene {
   }
 
   render(now) {
-    const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo;
+    const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo, tit = TIT.listo;
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0);
     c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
     for (const p of this.peels) this._peel(c, p.x, p.y, p.k);
     // actores que caminan (jefe y monos del resbalón), ordenados por la altura de los pies
     const actors = [];
-    if (this.boss) actors.push({ y: this.boss.y, draw: () => this._drawBoss(c) });
-    if (ev) for (const w of ev.walkers) { const p = walkerPos(w, now); actors.push({ y: p.y, draw: () => this._drawWalker(c, w, p) }); }
+    if (this.boss) actors.push({ y: this.boss.y, draw: () => this._drawBoss(c, now) });
+    if (ev) for (const w of ev.walkers) { const p = walkerPos(w, now); p.now = now; actors.push({ y: p.y, draw: () => this._drawWalker(c, w, p) }); }
     actors.sort((a, b) => a.y - b.y);
     let ai = 0, last = -1;
     const labels = this.labels = [], rocks = [];
@@ -267,9 +342,9 @@ export class Scene {
       }
       const [st, fr] = this._state(s.id, now);
       this.drawn[s.id] = st;
-      if (tieneMono(st)) { // F10: arte nuevo, en píxeles reales
-        c.setTransform(1, 0, 0, 1, 0, 0); dibujarMono(c, s.variant, st, fr, s, D, this._flip(s)); c.setTransform(D, 0, 0, D, 0, 0);
-      } else drawSprite(c, s.variant, st, fr, s.x, s.y, s.k);
+      if (tit) { // F10 (D46): el títere horneado, en píxeles reales
+        c.setTransform(1, 0, 0, 1, 0, 0); this._dibujarMono(c, s, now); c.setTransform(D, 0, 0, D, 0, 0);
+      } else { this.cab[s.id] = null; if (!TIT.cargando) drawSprite(c, s.variant, st, fr, s.x, s.y, s.k); } // mientras baja el títere, sin el arte de prueba
       const m = eng.monkeys[s.id];
       if (m.mods.length) {
         if (m.rate !== m.baseRate * (eng.speed || 1) && m.mods.some(x => x.from <= now && now < x.until && !NO_LABEL.has(x.type))) labels.push(s);
@@ -278,7 +353,7 @@ export class Scene {
       }
     }
     while (ai < actors.length) actors[ai++].draw();
-    for (const r of rocks) this._rock(c, r.s, r.x, now);
+    if (!tit) for (const r of rocks) this._rock(c, r.s, r.x, now); // con el títere, rompe el teclado a golpes ('romper')
     if (ev) for (const p of ev.props) if (p.kind === 'bollo') { const b = bolloPos(p, now); drawProp(c, 'bollo', b.frame, Math.round(b.x - 8 * b.k), Math.round(b.y - 8 * b.k), b.k); }
     const dark = this.dark = this._isDark(now);
     if (dark) {
@@ -287,10 +362,11 @@ export class Scene {
       for (const s of this.slots) {
         const st = this.drawn[s.id]; if (st === 'vacio' || st === 'dormir') continue;
         const parpadea = ((s.id * 7919 + Math.floor(now / 160)) % 19) === 0;
-        if (arte) { // F10: el ojo que se ve de perfil (y un poco del otro)
+        const h = this._cabeza(s.id);
+        if (h) { // F10: los dos ojos, del lado de la cara (el de adelante más brillante)
           if (parpadea) continue;
-          const o = puntoMono(s, 127, 80, this._flip(s)), r = Math.max(0.7, 0.55 * s.k), dx = (this._flip(s) ? -1 : 1) * 1.6 * s.k;
-          c.fillStyle = '#fff7c2'; c.fillRect(o.x - r / 2, o.y - r / 2, r, r); c.globalAlpha = 0.5; c.fillRect(o.x - dx - r / 2, o.y - r / 2, r, r); c.globalAlpha = 1;
+          const r = Math.max(0.7, 0.5 * s.k), dir = h.flip ? -1 : 1, ex = h.x + dir * h.r * 0.55, ey = h.y - h.r * 0.12;
+          c.fillStyle = '#fff7c2'; c.fillRect(ex - r / 2, ey - r / 2, r, r); c.globalAlpha = 0.5; c.fillRect(ex - dir * 1.1 * s.k - r / 2, ey - r / 2, r, r); c.globalAlpha = 1;
         } else drawProp(c, 'ojos', parpadea ? 1 : 0, s.x, s.y, s.k);
       }
     }
@@ -320,7 +396,8 @@ export class Scene {
         const txt = mul === 0 ? '0' : 'x' + (Math.round(mul * 100) / 100).toString().replace('.', ',');
         const types = new Set(m.mods.filter(x => x.from <= now && now < x.until).map(x => x.type));
         const col = types.has('molestar') ? '#ff6b5b' : types.has('banana') || types.has('comer') ? PAL.banana : types.has('roto') || types.has('paignton') ? PAL.naranja : PAL.azul;
-        const w = txt.length * cw, x = Math.round((s.x + sz / 2) * D - w / 2), y = Math.max(0, Math.round(s.y * D) - (s.k === 1 ? GH * f - 2 * f : GH * f + f));
+        const h = this._cabeza(s.id), w = txt.length * cw; // F10 (D46): con el títere, arriba de la cabeza
+        const x = Math.round((h ? h.x : s.x + sz / 2) * D - w / 2), y = Math.max(0, h ? Math.round((h.y - h.r * 1.15) * D) - GH * f : Math.round(s.y * D) - (s.k === 1 ? GH * f - 2 * f : GH * f + f));
         c.fillStyle = 'rgba(15,20,27,.8)'; c.fillRect(x - f, y, w + 2 * f, GH * f);
         drawText(c, txt, x, y, col, f);
       }
@@ -328,31 +405,41 @@ export class Scene {
     if (ev) this._drawBubbles(c, ev, now);
   }
 
-  _drawBoss(c) {
+  _drawBoss(c, now) {
     const b = this.boss, ks = kSuave(b.y);
-    if (ARTE.listo) {
-      // F10: tamaño continuo según la profundidad, de frente o de espaldas según hacia dónde camina, y sombra suave
-      const j = this._jv;
-      if (j.px != null) { j.x = j.x * 0.85 + (b.x - j.px) * 0.15; j.y = j.y * 0.85 + (b.y - j.py) * 0.15; }
-      j.px = b.x; j.py = b.y;
-      if (Math.abs(j.y) > 0.06 || Math.abs(j.x) > 0.06) {
-        j.dir = Math.abs(j.y) > Math.abs(j.x) * 0.6 ? (j.y > 0 ? 'frente' : 'espalda') : 'frente';
-        if (Math.abs(j.x) > 0.04) j.flip = j.x < 0;
-      }
-      this._sombra(c, b.x, b.y, 7 * ks, 1.9 * ks, 0.45);
-      this._sombra(c, b.x, b.y, 4 * ks, 1.0 * ks, 0.35);
-      const st = b.parado ? (b.visita != null && !b.comiendo ? 'reta' : 'parado') : j.dir, fr = b.parado ? Math.floor(performance.now() / 450) & 1 : b.frame;
-      const D = this.SD;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      const mira = b.parado && b.visita != null ? this.center(b.visita).x < b.x : j.flip; // al retar, mira al mono
-      dibujarJefe(c, st, fr, b.x * D, b.y * D, 17.5 * ks * D, mira);
-      c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
-    } else {
+    if (TIT.listo && this._drawBossTitere(c, b, ks, now)) { /* F10 (D46): el jefe títere */ }
+    else {
       const sz = CELL * b.k;
       c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(b.x - 5 * b.k), Math.round(b.y - b.k), 10 * b.k, 2 * b.k); // sombra
       drawSprite(c, BOSS, 'caminar', b.frame, Math.round(b.x - sz / 2), Math.round(b.y - sz), b.k);
     }
     if (b.radius) { c.strokeStyle = 'rgba(143,208,255,.35)'; c.lineWidth = 1; c.beginPath(); c.ellipse(b.x, b.y, b.radius.rx, b.radius.ry, 0, 0, Math.PI * 2); c.stroke(); }
+  }
+  // F10 (D46): el jefe títere. Camina de frente, de espaldas o de costado según hacia dónde va (suavizado); parado:
+  // reta al mono que fue a ver (mirándolo), come la banana robada o espera acomodándose el saco. false: falta la página.
+  _drawBossTitere(c, b, ks, now) {
+    const j = this._jv;
+    if (j.px != null) { j.x = j.x * 0.85 + (b.x - j.px) * 0.15; j.y = j.y * 0.85 + (b.y - j.py) * 0.15; }
+    j.px = b.x; j.py = b.y;
+    if (!b.parado && (Math.abs(j.y) > 0.06 || Math.abs(j.x) > 0.06)) {
+      j.dir = Math.abs(j.y) > Math.abs(j.x) * 0.8 ? (j.y > 0 ? 'frente' : 'espalda') : 'der';
+      if (Math.abs(j.x) > 0.04) j.flip = j.x < 0;
+    }
+    if (b.comiendo) { if (j.come == null) j.come = now; } else j.come = null;
+    let a, t = now, flip = j.flip;
+    if (b.parado && b.comiendo) { a = 'jcomer'; t = (now - j.come) * COMER_JEFE / (EV.robo?.comerMs ?? 4000); }
+    else if (b.parado && b.visita != null) { a = 'reta'; flip = this.center(b.visita).x < b.x; } // lo señala
+    else if (b.parado) a = 'jparado';
+    else a = (b.lleva ? 'llevar/' : 'jcaminar/') + j.dir;
+    const f = cuadro('jefe/' + a, t);
+    if (!hayCuadro(f)) return false;
+    this._sombra(c, b.x, b.y, 7 * ks, 1.9 * ks, 0.45);
+    this._sombra(c, b.x, b.y, 4 * ks, 1.0 * ks, 0.35);
+    const D = this.SD, sc = U * ks * D / TIT.meta.q.jefe;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    dibujar(c, f, b.x * D, b.y * D, sc, flip, false);
+    c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+    return true;
   }
   _drawWalker(c, w, p) {
     const s = this.slots[w.id];
@@ -363,6 +450,19 @@ export class Scene {
       else { c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(p.x - 5 * p.k), Math.round(p.y - p.k), 10 * p.k, 2 * p.k); }
     }
     const v = w.variant ?? s.variant; // F11: el que se va y el nuevo tienen su pelaje
+    if (TIT.listo) { // F10 (D46): el títere, de frente, de espaldas o de costado según hacia dónde camina
+      const prev = this._wv.get(w) || { dir: 'frente', flip: false, x: p.x, y: p.y };
+      const dx = p.x - prev.x, dy = p.y - prev.y;
+      if (Math.hypot(dx, dy) > 0.05) { prev.dir = Math.abs(dy) > Math.abs(dx) * 0.8 ? (dy > 0 ? 'frente' : 'espalda') : 'der'; if (Math.abs(dx) > 0.03) prev.flip = dx < 0; }
+      prev.x = p.x; prev.y = p.y; this._wv.set(w, prev);
+      const f = cuadro(`${especie(v)}/${p.estado}/${p.estado === 'caido' ? 'frente' : prev.dir}`, p.estado === 'caido' ? p.now - w.fallAt : p.now + desfase(w.id));
+      if (hayCuadro(f)) {
+        const D = this.SD; c.setTransform(1, 0, 0, 1, 0, 0);
+        dibujar(c, f, p.x * D, p.y * D, U * ks * D / TIT.meta.q.mono, prev.flip, false);
+        c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+        return;
+      }
+    }
     if (ARTE.listo) {
       c.save(); c.translate(p.x - sz / 2, p.y - sz); c.scale(ks / Math.ceil(ks), ks / Math.ceil(ks));
       drawSprite(c, v, p.estado, p.frame, 0, 0, Math.ceil(ks)); c.restore();
@@ -381,10 +481,11 @@ export class Scene {
     drawProp(c, 'piedra', 0, Math.round(cx - 8 * k), Math.round(cy - 8 * k), k);
   }
   _anchor(ev, who, now) {
-    if (who === 'jefe') { const b = this.boss; if (!b) return null; const ks = ARTE.listo ? kSuave(b.y) : b.k; return { x: b.x - 2 * ks, y: b.y - (ARTE.listo ? 18 : 15) * ks, k: ks }; }
-    if (typeof who === 'object') { const p = walkerPos(who.walker, now), ks = ARTE.listo ? kSuave(p.y) : p.k; return { x: p.x - 3 * ks, y: p.y - 15 * ks, k: ks }; }
-    const s = this.slots[who];
-    if (ARTE.listo && tieneMono(this.drawn[who])) { const p = puntoMono(s, 112, 58, this._flip(s)); return { x: p.x - 3 * s.k, y: p.y, k: s.k }; }
+    const suave = TIT.listo || ARTE.listo;
+    if (who === 'jefe') { const b = this.boss; if (!b) return null; const ks = suave ? kSuave(b.y) : b.k; return { x: b.x - 2 * ks, y: b.y - (TIT.listo ? 26 : ARTE.listo ? 18 : 15) * ks, k: ks }; }
+    if (typeof who === 'object') { const p = walkerPos(who.walker, now), ks = suave ? kSuave(p.y) : p.k; return { x: p.x - 3 * ks, y: p.y - (TIT.listo ? 22 : 15) * ks, k: ks }; }
+    const s = this.slots[who], h = this._cabeza(who);
+    if (h) return { x: h.x - 3 * s.k, y: h.y - h.r * 0.9, k: s.k }; // F10 (D46): arriba de la cabeza del títere
     return { x: s.x + 3 * s.k, y: s.y + (this.drawn[who] === 'dormir' ? 4 : 1) * s.k, k: s.k };
   }
   _drawBubbles(c, ev, now) {

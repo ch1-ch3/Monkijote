@@ -436,6 +436,7 @@ export function puesto(esp, nombre, t, o = {}) {
     const Fh = nz(ad(mu(F, Math.cos(gg)), mu(S, Math.sin(gg)))), Sh = nz(cr(Fh, Y)[2] < 0 ? mu(cr(Fh, Y), -1) : cr(Fh, Y));
     const aF = sb(mu(Fh, ci), mu(Y, si)), aD = mu(ad(mu(Fh, si), mu(Y, ci)), -1);   // derivadas de hp en dx y dy
     const C = D2([P.cuello[0] + P.cabezaD[0], P.cuello[1] + P.cabezaD[1]]), R = E.R * 0.92;
+    L.cabeza = C; // centro de la cabeza (lo usa el horneado: globos y ojos en el apagón)
     const hp = (dx, dy, dz = 0) => ad(ad(ad(C, mu(aF, dx)), mu(aD, dy)), mu(Sh, dz));
     const he = [aF, mu(aD, -1), Sh];
     parte('cuello', pelo, cap(cue, C, 2.6), { pelo: true });
