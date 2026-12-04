@@ -5,16 +5,17 @@
 import { ESPECIES as ESP2 } from './titere.js';
 // Detalles propios de cada especie que solo usa el títere 3D (se suman a los de titere.js):
 // mechones: pelos sueltos en la cabeza [desde (adelante, abajo, costado), hasta (...), radio] en ejes de la cabeza
-// barbita: mechón claro en el mentón · melena: aro de pelo que enmarca la cara · copete: dos cuernitos sobre el gorro
+// barbita: mechón claro en el mentón · melena: aro de pelo que enmarca la cara · copete: cresta baja en el medio del gorro
 // trasero: callosidad de color · garganta: buche que se infla al abrir la boca
-// flecos: pelo largo que cuelga de los brazos
+// flecos: pelo largo que cuelga de los brazos · caraF: cuánto sale la cara del cráneo (cara chata y grande del orangután)
+// cara/hocico acá pisan los colores de titere.js solo en 3D (más claros, para que se lea la cara a este tamaño)
 const EXTRA = {
   chimpance: { barbita: '#ece6da', mechones: [[-1.2, -4.6, 0.8, -2.6, -6.2, 1.4, 0.6], [-2.4, -4, -0.6, -4, -5.2, -1.2, 0.55], [-3.6, -2.6, 1.4, -5.4, -3.4, 2.2, 0.5]] },
   capuchino: { copete: true, mechones: [[-3.8, -1.6, 2.6, -5.4, -1.6, 3.6, 0.5]] },
   macaco: { melena: '#c6bda8', mechones: [[-0.4, -4.9, 0, -3, -5.3, 0, 0.95], [-3.4, -3.4, 1.4, -5, -3.6, 2, 0.6]] },
   mandril: { trasero: '#7d5fd0', mechones: [[0, -5, 0, -1.8, -6.8, 0, 0.75], [-2, -4.4, 0, -3.8, -5.8, 0, 0.7], [-3.8, -3, 0, -5.4, -3.8, 0, 0.6]] },
-  aullador: { garganta: true, mechones: [[-1.6, -4.6, 1.2, -3, -5.8, 2, 0.5], [-3.4, -3.2, -1, -5, -3.6, -1.8, 0.5]] },
-  orangutan: { flecos: true, mechones: [[-1.5, -5, -2.4, -2.5, -6.6, -3.2, 0.7], [-1.2, -5, -1.2, -2.2, -6.6, -1.6, 0.7], [-0.8, -5, 0, -1.8, -6.6, 0.0, 0.7], [-1.2, -5, 1.2, -2.2, -6.6, 1.6, 0.7], [-1.5, -5, 2.4, -2.5, -6.6, 3.2, 0.7]] }
+  aullador: { garganta: true, cara: '#6a5651', hocico: '#7a6560', mechones: [[-1.6, -4.6, 1.2, -3, -5.8, 2, 0.5], [-3.4, -3.2, -1, -5, -3.6, -1.8, 0.5]] },
+  orangutan: { flecos: true, caraF: 1, cara: '#8a6450', hocico: '#a07b65', mejillas: '#6e5040', mechones: [[-1.4, -5, -1.4, -2.4, -6.2, -1.9, 0.65], [-0.8, -5, 0, -1.8, -6.7, 0.0, 0.7], [-1.4, -5, 1.4, -2.4, -6.2, 1.9, 0.65]] }
 };
 export const ESPECIES = Object.fromEntries(Object.entries(ESP2).map(([k, e]) => [k, { ...e, ...EXTRA[k] }]));
 
@@ -91,11 +92,11 @@ function cajaPantalla(f, cam) {
 }
 
 // ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
-export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'romper', 'roto', 'caminar', 'caido', 'vacio'];
+export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio'];
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
-export const ESTILOS = { aplaudir: 4, gritar: 4 };
+export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3 };
 function pose(nombre, t, estilo) {
   const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0);
   const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
@@ -103,9 +104,13 @@ function pose(nombre, t, estilo) {
   const f2 = ms => Math.floor(t / ms) % 2;
   switch (nombre) {
     case 'teclear': { const s = f2(140); p.manoA = [34.6, 22.7 - s * 1.6]; p.manoF = [36.2, 22.7 - (1 - s) * 1.6]; p.tecla = [[0, s ? 3.4 : -3.6]]; break; }
-    case 'parado': { // sin hacer nada: manos apoyadas a los costados del teclado, mira hacia un lado y al otro y parpadea
-      const m = t % 5200; p.gira = m < 2000 ? 0 : m < 2600 ? 0.7 : m < 3600 ? -0.25 : 0;
-      p.manoA = [33.4, 24.6]; p.manoF = [33.8, 24.6]; p.lat = [-6.6, 6.6]; p.ojos = (t % 2700) < 150 ? 'cerrados' : 'abiertos'; break; }
+    case 'parado': { // sin hacer nada: echado atrás en la silla con las manos en la panza, mira hacia un lado y al otro,
+      // parpadea y de vez en cuando se rasca la cabeza (así no se confunde con teclear, ni quieto ni de lejos)
+      const m = t % 5200; p.gira = m < 2000 ? 0 : m < 2600 ? 0.7 : m < 3600 ? -0.25 : 0.3;
+      p.cuello = [20.6, 16.8]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.12;
+      p.manoA = [25.6, 24.6]; p.manoF = [26.2, 24.2]; p.lat = [-3.6, 3.6]; p.ojos = (t % 2700) < 150 ? 'cerrados' : 'abiertos';
+      if (m >= 3800 && m < 4900) { const s = f2(120); p.manoF = [21.6 + s * 0.6, 6.6 + s * 0.6]; p.lat = [-3.6, 5.2]; p.abreF = 1; p.ojos = 'apretados'; }
+      break; }
     case 'comer': { // 16 pasos de 300 ms: mirar la banana, pelarla (3 tiras) y comerla en 4 mordiscos
       const k = Math.floor(t / 300) % 16; p.inclina = 0.14; p.lat = [-3.2, 1];
       p.manoA = [33.5, 23.4]; p.manoF = [31.4, 21.4];
@@ -146,9 +151,10 @@ function pose(nombre, t, estilo) {
       p.boca = 'bostezo'; p.abre = 0.7 + u * 0.9; p.ojos = 'apretados'; break; }
     case 'aplaudir': {
       p.cola = 'arriba'; p.boca = 'abierta';
-      if (estilo % 4 === 1) { // sentado, con los brazos arriba: aplaude por encima de la cabeza
+      if (estilo % 4 === 1) { // sentado, festejando con los dos brazos bien arriba que se sacuden de un lado al otro
+        // (aplaudir por encima de la cabeza no se leía con esta cámara: las manos tapaban la cara o se perdían atrás)
         const s = f2(150); p.cuello = [21.6, 16]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.2; p.gira = 0.2;
-        p.manoA = s ? [27.6, 5.6] : [27, 6.6]; p.manoF = p.manoA; p.lat = s ? [-0.8, 0.8] : [-4.8, 4.8]; p.abreA = -1; p.abreF = 1; p.ojos = 'apretados';
+        p.manoA = s ? [21.4, 2] : [23, 2.6]; p.manoF = s ? [25.2, 2.6] : [26.8, 2]; p.lat = [-6.2, 6.2]; p.abreA = -1; p.abreF = 1; p.ojos = 'apretados';
       } else if (estilo % 4 === 2) { // sentado y echado atrás, muerto de risa, pataleando y aplaudiendo delante del pecho
         const s = f2(200), k = f2(260); p.cuello = [20.6, 16.8]; p.cabezaD = [0.8, -5.3]; p.inclina = -0.32; p.gira = 0.3;
         p.pieA = [30 + k * 1.6, 33 - k * 2]; p.pieF = [31.6 - k * 1.6, 31 + k * 2]; p.manoA = s ? [27.4, 18.6] : [27, 17.4]; p.manoF = p.manoA;
@@ -161,6 +167,23 @@ function pose(nombre, t, estilo) {
         const s = f2(170); p.cadera = [20, 23.8]; p.pieA = [19.4, 40]; p.pieF = [21, 40]; p.cuello = [20.6, 12.4 - s * 0.3]; p.cabezaD = [1.4, -5.3];
         p.cuerpo = 0.75; p.gira = -0.3; p.inclina = -0.1; p.manoA = s ? [25.8, 16.4] : [25, 15.2]; p.manoF = p.manoA; p.lat = s ? [-0.8, 0.8] : [-6, 6];
         p.abreA = s ? 0 : -1; p.abreF = s ? 0 : 1; p.silla = -6;
+      }
+      break; }
+    case 'pantalla': { // salió una palabra buena: se da vuelta a mirar la pantalla del fondo de la sala (-z, lejos de la cámara)
+      const m = t % 3000; p.boca = 'abierta'; p.ojos = (t % 2300) < 140 ? 'cerrados' : 'abiertos';
+      if (estilo % 3 === 1) { // de pie, girado hacia la pantalla, señalándola con el brazo estirado (lo sacude un poco)
+        const s = f2(260); p.silla = -6; p.cuerpo = -0.9; p.cadera = [20, 23.8]; p.pieA = [19.2, 40]; p.pieF = [21.4, 40];
+        p.cuello = [21, 12.4]; p.cabezaD = [1.6, -5.3]; p.inclina = -0.3; p.gira = -0.9;
+        p.manoF = [32.4, 5.6 + s * 0.8]; p.manoA = [20.6, 26.6]; p.lat = [-4.2, 3.4]; p.abreF = 1; p.cola = 'arriba';
+      } else if (estilo % 3 === 2) { // de pie, de espaldas a la cámara, con las manos en la cintura, ladeando la cabeza
+        // como diciendo "a ver, a ver" (la visera con la mano no se leía de espaldas: parecía rascarse la nuca)
+        const u = Math.sin(t / 1500 * Math.PI);
+        p.silla = -6; p.cuerpo = -1.3; p.cadera = [20, 23.8]; p.pieA = [19, 40]; p.pieF = [21.4, 40];
+        p.cuello = [21, 12.4]; p.cabezaD = [1.6, -5.3]; p.inclina = -0.25; p.gira = -0.7 + u * 0.3;
+        p.manoA = [19.4, 24.2]; p.manoF = [20.6, 24.2]; p.lat = [-5.2, 5.2]; p.abreA = -1; p.abreF = 1; p.boca = 'cerrada';
+      } else { // sentado: deja de teclear con una mano en el aire y gira la cabeza hacia la pantalla
+        p.cuello = [21.8, 16.4]; p.cabezaD = [1.6, -5.3]; p.inclina = -0.28; p.gira = -1.55 + (m < 1500 ? 0 : 0.12);
+        p.manoA = [34, 23.6]; p.manoF = [31.6, 19.6]; p.lat = [-6.2, 5.4];
       }
       break; }
     case 'romper': { // agarra el teclado, lo levanta sobre la cabeza y lo estrella contra la mesa tres veces seguidas;
@@ -332,9 +355,9 @@ export function puesto(esp, nombre, t, o = {}) {
     // torso (un poco girado hacia la cámara cuando la pose lo pide)
     const cad = D2(P.cadera), cue = D2(P.cuello);
     parte('torso', pelo, cap(cad, cue, 3.5), { pelo: true }); parte('torso', pelo, esf(ad(cad, mu(F, 0.6)), 3.9), { pelo: true });
-    if (E.largo) { parte('torso', pelo, cap(ad(cue, mu(F, -3)), ad(cad, mu(F, -3.4)), 2.2), { pelo: true }); }
+    if (E.largo) { parte('torso', pelo, cap(ad(cue, mu(F, -2.4)), ad(cad, mu(F, -2.6)), 1.8), { pelo: true }); }
     if (E.pecho) parte('torso', rampa(E.pecho), cap(ad(cue, ad(mu(F, 2.6), mu(Y, -1))), ad(cue, ad(mu(F, 2.9), mu(Y, -5))), 2));
-    if (E.lomo) parte('torso', rampa(E.lomo), cap(ad(cad, ad(mu(F, -2.9), mu(Y, 2.4))), ad(cue, ad(mu(F, -2.6), mu(Y, -1.4))), 1.8), { pelo: true });
+    if (E.lomo) parte('torso', rampa(E.lomo), cap(ad(cad, ad(mu(F, -2.3), mu(Y, 2))), ad(cue, ad(mu(F, -2.1), mu(Y, -1))), 1.5), { pelo: true });
     if (E.trasero) parte('torso', rampa(E.trasero), eli(ad(cad, ad(mu(F, -3.1), mu(Y, 0.6))), ejes, [1.4, 2, 2.6]));
     // brazos
     const manos = {};
@@ -346,7 +369,7 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('brazo' + lado, c, cap(hombro, r.codo, 1.8), { pelo: true }); parte('brazo' + lado, c, cap(r.codo, r.fin, 1.55), { pelo: true });
       parte('mano' + lado, mano, esf(r.fin, 1.55)); manos[lado] = r.fin;
       if (E.flecos) for (const [a, b] of [[hombro, r.codo], [r.codo, r.fin]]) for (const k of [0.45, 0.8]) {
-        const q = ad(a, mu(sb(b, a), k)); parte('brazo' + lado, c, cap(q, ad(q, ad(mu(Y, -3), ad(mu(S, lado * 0.5), mu(F, -0.6)))), 0.75), { pelo: true });
+        const q = ad(a, mu(sb(b, a), k)); parte('brazo' + lado, c, cap(q, ad(q, ad(mu(Y, -1.8), ad(mu(S, lado * 0.4), mu(F, -0.4)))), 0.7), { pelo: true });
       }
     }
     // cabeza: ejes propios (adelante, abajo, costado), con la inclinación y el giro hacia la cámara
@@ -358,49 +381,50 @@ export function puesto(esp, nombre, t, o = {}) {
     const he = [aF, mu(aD, -1), Sh];
     parte('cuello', pelo, cap(cue, C, 2.6), { pelo: true });
     parte('cabeza', pelo, esf(C, R), { pelo: true });
-    if (E.largo) parte('cabeza', pelo, eli(hp(-1.8, 1.4), he, [4.2, 5.2, 5.2]), { pelo: true });
+    if (E.largo) parte('cabeza', pelo, eli(hp(-2.2, 2.2), he, [3.4, 4, 4.6]), { pelo: true });
     if (E.gorro) parte('cabeza', rampa(E.gorro), eli(hp(-0.3, -3.1), he, [4.6, 2.6, 4.8]));
-    if (E.copete) for (const l of [-1, 1]) parte('cabeza', rampa(E.gorro), cap(hp(0.2, -4.6, l * 1.5), hp(-0.2, -6.6, l * 2.1), 0.75));
+    if (E.copete) parte('cabeza', rampa(E.gorro), cap(hp(0.6, -5.2), hp(-2.2, -5.3), 1));
     if (E.melena) parte('cabeza', rampa(E.melena), eli(hp(0.8, 0.9), he, [1.6, R * 1.12, R * 1.2]), { pelo: true });
     for (const [a, b, c, d, e, f, r] of E.mechones || []) parte('cabeza', pelo, cap(hp(a, b, c), hp(d, e, f), r), { pelo: true });
     if (E.orejaR) for (const l of [-1, 1]) parte('oreja', oreja, eli(hp(-1, -0.2, l * R * 0.92), he, [E.orejaR, E.orejaR, 0.7]));
     if (E.mejillas) for (const l of [-1, 1]) parte('cara', rampa(E.mejillas), eli(hp(1.4, 0.9, l * 3), he, [1.4, 4.3, 1.6]));
-    parte('cara', cara, eli(hp(2.6, 0.5), he, [3.2, 3.9, 3.7]));
-    if (E.mejilla) for (const l of [-1, 1]) parte('cara', rampa(E.mejilla), eli(hp(1.2, 2.4, l * 2.6), he, [1.8, 1.4, 1.2]));
+    const hf = (dx, dy, dz = 0) => hp(dx + (E.caraF || 0), dy, dz);
+    parte('cara', cara, eli(hf(2.6, 0.5), he, [3.2, 3.9, 3.7]));
+    if (E.mejilla) for (const l of [-1, 1]) parte('cara', rampa(E.mejilla), eli(hf(1.2, 2.4, l * 2.6), he, [1.8, 1.4, 1.2]));
     const hl = E.hocicoL, abre = P.abre ?? ({ grito: 1.6, bostezo: 1.5, abierta: 0.7, dientes: 0.4 }[P.boca] || 0);
-    parte('cara', hoc, eli(hp(3.4 + hl * 0.55, 2.3), he, [hl, 1.9, 2.4]));
-    parte('cara', hoc, eli(hp(3.2 + hl * 0.5, 3.5 + abre), he, [hl * 0.82, 1.2, 2]));
-    if (E.hocicoClaro) for (const l of [-1, 1]) parte('cara', rampa(E.hocicoClaro), eli(hp(3.4 + hl * 0.5, 1.9, l * 1.6), he, [hl * 0.8, 0.6, 0.7]));
-    if (E.nariz) parte('cara', rampa(E.nariz), cap(hp(3, 0.5), hp(3.3 + hl * 1.42, 1.6), 0.8));
-    if (E.barba) parte('barba', rampa(E.barba), eli(hp(1.4, 4.7 + abre * 0.6), he, [2.6, 1.6, 2.6]));
-    if (E.garganta) parte('barba', rampa(E.barba), eli(hp(1.2, 5.6 + abre * 0.7), he, [3.2, 2.6 + abre * 0.8, 3.4]), { pelo: true }); // el buche del aullador
-    if (E.barbita) parte('barba', rampa(E.barbita), eli(hp(2.4 + hl * 0.5, 4.5 + abre * 0.8), he, [1.5, 1.1, 1.5]));
+    parte('cara', hoc, eli(hf(3.4 + hl * 0.55, 2.3), he, [hl, 1.9, 2.4]));
+    parte('cara', hoc, eli(hf(3.2 + hl * 0.5, 3.5 + abre), he, [hl * 0.82, 1.2, 2]));
+    if (E.hocicoClaro) for (const l of [-1, 1]) parte('cara', rampa(E.hocicoClaro), eli(hf(3.4 + hl * 0.5, 1.9, l * 1.6), he, [hl * 0.8, 0.6, 0.7]));
+    if (E.nariz) parte('cara', rampa(E.nariz), cap(hf(3, 0.5), hf(3.3 + hl * 1.42, 1.6), 0.8));
+    if (E.barba) parte('barba', rampa(E.barba), eli(hf(1.4, 4.7 + abre * 0.6), he, [2.6, 1.6, 2.6]));
+    if (E.garganta) parte('barba', rampa(E.barba), eli(hf(1.2, 5.6 + abre * 0.7), he, [3.2, 2.6 + abre * 0.8, 3.4]), { pelo: true }); // el buche del aullador
+    if (E.barbita) parte('barba', rampa(E.barbita), eli(hf(2.4 + hl * 0.5, 4.5 + abre * 0.8), he, [1.5, 1.1, 1.5]));
     // ojos, cejas, nariz y boca
     const negro = [22, 14, 14], ceja = mix(cara.base, [30, 18, 18], 0.6);
     for (const l of [-1, 1]) {
-      const o = hp(4.55, -0.75, l * 1.65);
-      if (P.ojos === 'cerrados') parte('cara', rampa(negro), cap(hp(4.6, -0.6, l * 1.1), hp(4.4, -0.6, l * 2.3), 0.3), { plano: true });
-      else if (P.ojos === 'apretados') { parte('cara', rampa(negro), cap(hp(4.6, -0.4, l * 1.0), hp(4.65, -1.0, l * 1.65), 0.3), { plano: true }); parte('cara', rampa(negro), cap(hp(4.65, -1.0, l * 1.65), hp(4.45, -0.4, l * 2.3), 0.3), { plano: true });
-        parte('cara', rampa(ceja), cap(hp(4.3, -2.3, l * 0.7), hp(4.1, -2.1, l * 2.6), 0.4), { plano: true }); }
-      else if (P.ojos === 'mareados') { parte('cara', rampa(negro), cap(hp(4.7, -1.3, l * 1.1), hp(4.5, 0, l * 2.2), 0.28), { plano: true }); parte('cara', rampa(negro), cap(hp(4.7, 0, l * 1.1), hp(4.5, -1.3, l * 2.2), 0.28), { plano: true }); }
+      const o = hf(4.55, -0.75, l * 1.65);
+      if (P.ojos === 'cerrados') parte('cara', rampa(negro), cap(hf(4.6, -0.6, l * 1.1), hf(4.4, -0.6, l * 2.3), 0.3), { plano: true });
+      else if (P.ojos === 'apretados') { parte('cara', rampa(negro), cap(hf(4.6, -0.4, l * 1.0), hf(4.65, -1.0, l * 1.65), 0.3), { plano: true }); parte('cara', rampa(negro), cap(hf(4.65, -1.0, l * 1.65), hf(4.45, -0.4, l * 2.3), 0.3), { plano: true });
+        parte('cara', rampa(ceja), cap(hf(4.3, -2.3, l * 0.7), hf(4.1, -2.1, l * 2.6), 0.4), { plano: true }); }
+      else if (P.ojos === 'mareados') { parte('cara', rampa(negro), cap(hf(4.7, -1.3, l * 1.1), hf(4.5, 0, l * 2.2), 0.28), { plano: true }); parte('cara', rampa(negro), cap(hf(4.7, 0, l * 1.1), hf(4.5, -1.3, l * 2.2), 0.28), { plano: true }); }
       else {
         parte('cara', rampa([244, 240, 230]), eli(o, he, [0.75, 0.75, 0.85]), { plano: true });
         parte('cara', rampa(negro), esf(ad(o, ad(mu(aF, 0.42), mu(Sh, l * 0.1))), 0.52), { plano: true });
         const cj = P.ojos === 'enojados' ? [-1.6, -2.4] : P.ojos === 'tristes' ? [-2.3, -1.6] : [-1.95, -1.95];
-        parte('cara', rampa(ceja), cap(hp(4.3, cj[0], l * 0.7), hp(4.1, cj[1], l * 2.6), 0.42), { plano: true });
+        parte('cara', rampa(ceja), cap(hf(4.3, cj[0], l * 0.7), hf(4.1, cj[1], l * 2.6), 0.42), { plano: true });
       }
-      if (P.ojos === 'cerrados') parte('cara', rampa(ceja), cap(hp(4.3, -1.9, l * 0.7), hp(4.1, -1.9, l * 2.6), 0.4), { plano: true });
-      parte('cara', rampa(mix(hoc.base, negro, 0.7)), esf(hp(3.4 + hl * 1.5, 1.6, l * 0.55), 0.3), { plano: true });
+      if (P.ojos === 'cerrados') parte('cara', rampa(ceja), cap(hf(4.3, -1.9, l * 0.7), hf(4.1, -1.9, l * 2.6), 0.4), { plano: true });
+      parte('cara', rampa(mix(hoc.base, negro, 0.7)), esf(hf(3.4 + hl * 1.5, 1.6, l * 0.55), 0.3), { plano: true });
     }
-    const bc = hp(3.4 + hl * 1.2, 3.2 + abre * 0.5);
-    if (P.boca === 'bostezo') { const bo = hp(3.4 + hl * 1.25, 3.1 + abre * 0.55);
+    const bc = hf(3.4 + hl * 1.2, 3.2 + abre * 0.5);
+    if (P.boca === 'bostezo') { const bo = hf(3.4 + hl * 1.25, 3.1 + abre * 0.55);
       parte('cara', rampa([70, 14, 22]), eli(bo, he, [hl * 0.4, 0.55 + abre * 0.5, 0.95]), { plano: true });
       parte('cara', rampa([212, 104, 116]), eli(ad(bo, mu(aD, 0.3 + abre * 0.3)), he, [hl * 0.36, 0.45, 0.75]), { plano: true });
-      for (const l of [-1, 1]) parte('cara', rampa([245, 240, 228]), esf(hp(3.5 + hl * 1.3, 3.2, l * 0.55), 0.3), { plano: true }); }
-    else if (P.boca === 'grito') { parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.5, abre * 0.62, 1.4]), { plano: true }); parte('cara', rampa([245, 240, 228]), cap(hp(3.4 + hl * 1.3, 3.2 - abre * 0.1, -1), hp(3.4 + hl * 1.3, 3.2 - abre * 0.1, 1), 0.3), { plano: true }); }
+      for (const l of [-1, 1]) parte('cara', rampa([245, 240, 228]), esf(hf(3.5 + hl * 1.3, 3.2, l * 0.55), 0.3), { plano: true }); }
+    else if (P.boca === 'grito') { parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.5, abre * 0.62, 1.4]), { plano: true }); parte('cara', rampa([245, 240, 228]), cap(hf(3.4 + hl * 1.3, 3.2 - abre * 0.1, -1), hf(3.4 + hl * 1.3, 3.2 - abre * 0.1, 1), 0.3), { plano: true }); }
     else if (P.boca === 'abierta' || P.boca === 'mastica') parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.35, P.boca === 'abierta' ? 0.55 : 0.3, 1]), { plano: true });
     else if (P.boca === 'dientes') parte('cara', rampa([245, 240, 228]), eli(bc, he, [hl * 0.35, 0.45, 1.3]), { plano: true });
-    else parte('cara', rampa(mix(hoc.base, negro, 0.6)), cap(hp(3.4 + hl * 1.3, 3.3 + (P.boca === 'triste' ? 0.2 : 0), -1.2), hp(3.4 + hl * 1.3, 3.2, 1.2), 0.24), { plano: true });
+    else parte('cara', rampa(mix(hoc.base, negro, 0.6)), cap(hf(3.4 + hl * 1.3, 3.3 + (P.boca === 'triste' ? 0.2 : 0), -1.2), hf(3.4 + hl * 1.3, 3.2, 1.2), 0.24), { plano: true });
     if (P.banana && manos[1]) {
       const B = P.banana, h = manos[1], amar = rampa('#f2cf3a', [90, 60, 10]), pulpa = rampa('#f3ead0', [70, 50, 20]), punta = rampa('#5a3a1c');
       const d = B.comiendo ? nz(sb(bc, h)) : nz(ad(Y, mu(F, 0.55))), lat = nz(cr(d, Y)[0] || cr(d, Y)[2] ? cr(d, Y) : F), lat2 = nz(cr(d, lat));

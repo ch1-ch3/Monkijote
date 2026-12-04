@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<nav><a href="?vista=mesa">Mesa</a><a href="?vista=especies">Especies</a><a href="?vista=poses">Poses</a><a href="?vista=mono&esp=chimpance">Un mono</a></nav>
+<nav><a href="?vista=mesa">Mesa</a><a href="?vista=reaccion">Reacción</a><a href="?vista=especies">Especies</a><a href="?vista=poses">Poses</a><a href="?vista=mono&esp=chimpance">Un mono</a></nav>
 <h1 id="tit"></h1><p id="sub"></p>
 <div id="out"></div>
 <script type="module">
@@ -36,10 +36,12 @@ function mesa(t, filas = 3, poses) {
 function dibujar() {
   out.innerHTML = '';
   const t = T();
-  if (vista === 'mesa') {
-    document.getElementById('tit').textContent = 'Mesa larga, monos enfrentados (vista desde arriba)';
-    document.getElementById('sub').textContent = 'Como en tu referencia: la mesa va hacia el fondo y los monos se sientan a los dos lados. 6 especies.';
-    const { L, sombras } = mesa(t, 3, ['teclear', 'teclear', 'comer', 'teclear', 'gritar', 'dormir']);
+  if (vista === 'mesa' || vista === 'reaccion') {
+    const reac = vista === 'reaccion';
+    document.getElementById('tit').textContent = reac ? 'Salió una palabra buena: reacción en la mesa' : 'Mesa larga, monos enfrentados (vista desde arriba)';
+    document.getElementById('sub').textContent = reac ? 'La pantalla está al fondo (arriba a la derecha). Unos siguen tecleando, otros la miran sentados o de pie, otros aplauden.'
+      : 'Como en tu referencia: la mesa va hacia el fondo y los monos se sientan a los dos lados. 6 especies.';
+    const { L, sombras } = mesa(t, +(prm.get('filas') || 3), (prm.get('poses') || (reac ? 'pantalla#1,teclear,pantalla#0,aplaudir#0,teclear,pantalla#2,aplaudir#3,pantalla#0' : 'teclear,teclear,comer,teclear,gritar,dormir')).split(','));
     out.appendChild(lienzo(rasterizar(L, encuadre(L, 2), q, sombras), 3));
   } else if (vista === 'detalle') {
     // una pose, varios momentos de la animación (columnas) y tres especies (filas), bien grande
