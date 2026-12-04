@@ -8,7 +8,7 @@ import path from 'node:path';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export async function abrirChrome({ port = 9340, w = 1280, h = 720, headless = true, mute = true } = {}) {
+export async function abrirChrome({ port = 9340, w = 1280, h = 720, headless = true, mute = true, dpr = 1 } = {}) {
   const prof = mkdtempSync(path.join(tmpdir(), 'rm-cdp-'));
   const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, `--window-size=${w},${h}`, '--hide-scrollbars', '--no-first-run',
     '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
@@ -34,7 +34,7 @@ export async function abrirChrome({ port = 9340, w = 1280, h = 720, headless = t
   });
   const send = (method, params = {}) => new Promise(r => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
   const evaluar = async expr => {
     const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 2000));

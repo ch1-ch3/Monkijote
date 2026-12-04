@@ -1,0 +1,52 @@
+{
+ "mono": {
+  "cw": 200,
+  "ch": 190,
+  "suelo": 186,
+  "der": 194,
+  "estados": [
+   "teclear",
+   "comer",
+   "gritar",
+   "dormir",
+   "enojado",
+   "parado",
+   "aplaudir",
+   "vacio",
+   "roto",
+   "estirarse"
+  ],
+  "cuadros": {
+   "teclear": 4,
+   "comer": 2,
+   "gritar": 2,
+   "dormir": 2,
+   "enojado": 2,
+   "parado": 1,
+   "aplaudir": 2,
+   "vacio": 1,
+   "roto": 2,
+   "estirarse": 2
+  }
+ },
+ "jefe": {
+  "cw": 140,
+  "ch": 200,
+  "estados": [
+   "frente",
+   "espalda",
+   "parado",
+   "reta"
+  ],
+  "cuadros": {
+   "frente": 4,
+   "espalda": 4,
+   "parado": 1,
+   "reta": 2
+  }
+ },
+ "fondo": {
+  "escala": 3,
+  "alto": 118
+ }
+}

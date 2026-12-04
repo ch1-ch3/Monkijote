@@ -185,7 +185,7 @@ export class Jefe {
     this.pos = p;
     const k = kDe(p.y - 1), x = p.parado ? p.x : p.x + Math.sin(now / 260) * k;
     const radius = { rx: 62 * k, ry: 16 * k };
-    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando };
+    this.scene.boss = { x, y: p.y, k, frame: p.parado ? 0 : Math.floor(now / 140) % 4, radius, visita: this.visitando, parado: !!p.parado };
     const now2 = new Set();
     for (const sl of this.scene.slots) {
       const c = this.scene.center(sl.id), dx = (c.x - x) / radius.rx, dy = (c.y - p.y) / radius.ry;

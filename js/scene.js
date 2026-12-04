@@ -4,6 +4,7 @@ import { drawText, GW, GH } from './font.js';
 import { PAL } from './paleta.js';
 import { MOLESTAR } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
+import { ARTE, tieneMono, dibujarMono, puntoMono, dibujarJefe } from './arte.js';
 
 export const W = 640, H = 360;
 export const ROWS = [ // escala del sprite, y (arriba del cuadro), monos en la fila, mitad del pasillo
@@ -39,13 +40,18 @@ const BUB_COL = { normal: '#1b2230', grito: '#c0262d', zzz: '#3a5bc7', golpe: '#
 export const MAX_PEELS = 40;
 // F5: escala de la capa de texto. D = píxeles de dispositivo por píxel lógico; f = escala entera de los glifos 8×16.
 export const escalaTexto = D => (D >= 4 ? Math.floor(D / 2) : 1);
+// F10: perspectiva continua para lo que camina (jefe y monos que se levantan): misma escala que las filas
+// (k = 1 en y ≈ 130, k = 2 en y ≈ 230, k = 3 en y ≈ 330), pero sin saltos entre filas.
+export const kSuave = y => Math.max(0.85, Math.min(3.5, (y - 30) / 100));
+const FONDO_ALTO = 118; // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
 
 export class Scene {
   constructor(canvas, engine, screen) {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false;
     this.engine = engine; this.screen = screen;
-    this.bg = this._buildBackground();
     this.slots = this._buildSlots();
+    this.SD = 1; this.bg = this._buildBackground(1); // F10: la escena se dibuja en píxeles de dispositivo (SD por píxel lógico)
+    this._jv = { x: 0, y: 0, px: null, py: null, dir: 'frente', flip: false }; // F10: hacia dónde camina el jefe
     this.mon = this.slots.map(() => ({ last: -1e9, phase: 0 }));
     this.hoverMonkey = -1; this.hoverCell = null;
     this.strip = null;      // franja de hallazgos (Hallazgos), la pone main.js
@@ -62,7 +68,18 @@ export class Scene {
     canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
     this.hc = canvas.getContext('2d'); this.hc.imageSmoothingEnabled = false;
     this.screen.setScale(D, this.f); if (this.strip) this.strip.setScale(D, this.f);
+    this.setEscala(D);
   }
+  // F10: la escena va en píxeles reales (nítida con el arte nuevo); las coordenadas siguen siendo lógicas (640×360).
+  setEscala(D) {
+    const w = Math.round(W * D), h = Math.round(H * D);
+    if (this.cv.width === w && this.cv.height === h && this.SD === D) return;
+    this.SD = D; this.cv.width = w; this.cv.height = h; this.ctx.imageSmoothingEnabled = false;
+    this.bg = this._buildBackground(D);
+  }
+  // F10: el arte cargó después de armar el fondo: se rearma
+  arteListo() { this.bg = this._buildBackground(this.SD); }
+  _flip(s) { return s.x + 8 * s.k > W / 2; } // F10: los de la derecha miran a la izquierda (al pasillo)
   // Centro aproximado del mono (para distancias y efectos).
   center(id) { const s = this.slots[id], sz = CELL * s.k; return { x: s.x + sz / 2, y: s.y + 10 * s.k, k: s.k }; }
   // Tira una cáscara al piso cerca del mono (tope: las más viejas se van).
@@ -74,28 +91,33 @@ export class Scene {
 
   _buildSlots() { return buildSlots(); }
 
-  _buildBackground() {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  _buildBackground(D = this.SD) {
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+    const c = cv.getContext('2d'); c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
     const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
-    R(0, 0, W, 104, '#c3ccd9');                                 // pared
-    R(0, 0, W, 8, '#e4eaf2');                                    // cielo raso
-    for (const x of [30, 150, 276, 402, 528]) { R(x, 1, 80, 4, '#ffffff'); R(x, 5, 80, 1, '#aab6c6'); }
-    for (let i = 0; i < 6; i++) { R(0, 8 + i * 2, 36, 1, '#5b6a82'); R(W - 36, 8 + i * 2, 36, 1, '#5b6a82'); }
-    R(0, 104, W, H - 104, '#a7b2c2');                            // piso
-    // baldosas en perspectiva
-    c.strokeStyle = '#97a3b5'; c.lineWidth = 1;
-    for (let i = -14; i <= 14; i++) { c.beginPath(); c.moveTo(320 + i * 14, 104); c.lineTo(320 + i * 90, H); c.stroke(); }
-    for (let j = 0, y = 108; y < H; j++) { R(0, Math.round(y), W, 1, '#97a3b5'); y += 6 + j * 3.4; }
-    // pasillo central
-    c.fillStyle = '#bcc6d3'; c.beginPath(); c.moveTo(320 - 28, 104); c.lineTo(320 + 28, 104); c.lineTo(320 + 78, H); c.lineTo(320 - 78, H); c.fill();
-    R(320 - 29, 104, 1, 8, '#7d8aa0');
-    // racks de servidores
-    for (const x0 of [0, W - 32]) {
-      R(x0, 24, 32, 80, '#3b4658');
-      for (let i = 0; i < 4; i++) {
-        const x = x0 + 1 + i * 8; R(x, 26, 7, 76, '#58657b'); R(x, 26, 7, 1, '#7d8aa0');
-        for (let y = 30; y < 100; y += 6) { R(x + 1, y, 5, 3, '#2a3345'); R(x + 1, y + 1, 1, 1, (i + y) % 3 ? '#4be07a' : '#e0b84b'); R(x + 3, y + 1, 1, 1, '#4be07a'); }
+    const arte = ARTE.listo, piso0 = arte ? FONDO_ALTO : 104;
+    if (!arte) {
+      R(0, 0, W, 104, '#c3ccd9');                                 // pared
+      R(0, 0, W, 8, '#e4eaf2');                                    // cielo raso
+      for (const x of [30, 150, 276, 402, 528]) { R(x, 1, 80, 4, '#ffffff'); R(x, 5, 80, 1, '#aab6c6'); }
+      for (let i = 0; i < 6; i++) { R(0, 8 + i * 2, 36, 1, '#5b6a82'); R(W - 36, 8 + i * 2, 36, 1, '#5b6a82'); }
+    }
+    this._piso(c, D, piso0);
+    if (arte) { // F10: pared del dibujo de Gemini (la pantalla del dibujo queda debajo de la del juego)
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(ARTE.fondo, 0, 0, W, FONDO_ALTO);
+      const g = c.createLinearGradient(0, FONDO_ALTO - 3, 0, FONDO_ALTO + 4); // zócalo: la pared se apoya en el piso
+      g.addColorStop(0, 'rgba(40,50,70,0)'); g.addColorStop(0.45, 'rgba(40,50,70,.35)'); g.addColorStop(1, 'rgba(40,50,70,0)');
+      c.fillStyle = g; c.fillRect(0, FONDO_ALTO - 3, W, 7);
+      c.imageSmoothingEnabled = false;
+    } else {
+      // racks de servidores
+      for (const x0 of [0, W - 32]) {
+        R(x0, 24, 32, 80, '#3b4658');
+        for (let i = 0; i < 4; i++) {
+          const x = x0 + 1 + i * 8; R(x, 26, 7, 76, '#58657b'); R(x, 26, 7, 1, '#7d8aa0');
+          for (let y = 30; y < 100; y += 6) { R(x + 1, y, 5, 3, '#2a3345'); R(x + 1, y + 1, 1, 1, (i + y) % 3 ? '#4be07a' : '#e0b84b'); R(x + 3, y + 1, 1, 1, '#4be07a'); }
+        }
       }
     }
     // pantalla grande (F3: varias líneas) y franja de hallazgos debajo
@@ -108,7 +130,56 @@ export class Scene {
     c.strokeStyle = '#2a3345'; c.lineWidth = 1;
     for (const [x1, x2] of [[300, 250], [345, 410], [296, 190]]) { c.beginPath(); c.moveTo(x1, 330); c.quadraticCurveTo((x1 + x2) / 2, 350, x2, H); c.stroke(); }
     for (const [x, y] of [[308, 152], [336, 178], [300, 214], [344, 258], [312, 322], [352, 340], [330, 128]]) this._banana(c, x, y);
+    // F10: sombra de cada escritorio con su silla (los monos no se mueven del lugar: va en el fondo)
+    if (arte) for (const sl of this.slots) {
+      const cx = sl.x + 8 * sl.k, cy = sl.y + 16.4 * sl.k;
+      this._sombra(c, cx + (this._flip(sl) ? 0.6 : -0.6) * sl.k, cy, 10.5 * sl.k, 1.9 * sl.k, 0.30);
+    }
     return cv;
+  }
+  // Sombra suave (elipse con degradé) en coordenadas lógicas.
+  _sombra(c, x, y, rx, ry, a) {
+    c.save(); c.translate(x, y); c.scale(1, ry / rx);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, `rgba(28,36,52,${a})`); g.addColorStop(0.55, `rgba(28,36,52,${a * 0.6})`); g.addColorStop(1, 'rgba(28,36,52,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  // F10: piso con baldosas en perspectiva, brillo de la pantalla y textura (se dibuja una vez, en píxeles reales).
+  _piso(c, D, y0) {
+    const VX = 320, VY = 40;
+    const g = c.createLinearGradient(0, y0, 0, H);
+    g.addColorStop(0, '#97a3b5'); g.addColorStop(0.35, '#adb8c7'); g.addColorStop(1, '#c6cfdb');
+    c.fillStyle = g; c.fillRect(0, y0, W, H - y0);
+    // filas de baldosas: más juntas al fondo
+    const ys = []; for (let j = 0; ; j++) { const y = VY + 80 * Math.pow(1.15, j); if (y > H + 40) break; if (y >= y0) ys.push(y); }
+    ys.unshift(y0);
+    const xs = []; for (let i = -16; i <= 16; i++) xs.push(i * 44);   // separación en el borde de abajo, desde el centro
+    const at = (bx, y) => VX + bx * (y - VY) / (H - VY);
+    let rnd = 7; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+      const ya = ys[j], yb = Math.min(H, ys[j + 1]);
+      const v = ((i + j) & 1 ? 0.035 : -0.01) + (r() - 0.5) * 0.04;            // tablero apenas marcado + variación
+      c.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(30,40,60,${-v})`;
+      c.beginPath(); c.moveTo(at(xs[i], ya), ya); c.lineTo(at(xs[i + 1], ya), ya); c.lineTo(at(xs[i + 1], yb), yb); c.lineTo(at(xs[i], yb), yb); c.fill();
+    }
+    const lw = 1 / D;
+    c.fillStyle = 'rgba(70,84,108,.45)'; for (const y of ys) c.fillRect(0, y, W, lw);          // juntas
+    c.fillStyle = 'rgba(255,255,255,.35)'; for (const y of ys) c.fillRect(0, y + lw, W, lw);   // borde con luz
+    c.strokeStyle = 'rgba(70,84,108,.4)'; c.lineWidth = lw;
+    for (const bx of xs) { c.beginPath(); c.moveTo(at(bx, y0), y0); c.lineTo(at(bx, H), H); c.stroke(); }
+    // pasillo central con canaleta de cables
+    c.fillStyle = 'rgba(214,222,233,.55)';
+    c.beginPath(); c.moveTo(at(-30, y0), y0); c.lineTo(at(30, y0), y0); c.lineTo(at(70, H), H); c.lineTo(at(-70, H), H); c.fill();
+    for (const bx of [-6, 6]) { c.strokeStyle = 'rgba(60,72,96,.55)'; c.lineWidth = 1.2 * lw * D / 2; c.beginPath(); c.moveTo(at(bx, y0), y0); c.lineTo(at(bx * 2.2, H), H); c.stroke(); }
+    // reflejo de la pantalla y de los tubos de luz
+    const rg = c.createLinearGradient(0, y0, 0, y0 + 70);
+    rg.addColorStop(0, 'rgba(150,190,255,.16)'); rg.addColorStop(1, 'rgba(150,190,255,0)');
+    c.fillStyle = rg; c.fillRect(30, y0, 440, 70);
+    // textura: grano fino (en píxeles reales)
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    const Y0 = Math.round(y0 * D), w = c.canvas.width, h = c.canvas.height - Y0, im = c.getImageData(0, Y0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 7; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    c.putImageData(im, 0, Y0); c.restore();
   }
   _banana(c, x, y) {
     const px = (dx, dy, col) => { c.fillStyle = col; c.fillRect(x + dx, y + dy, 1, 1); };
@@ -167,8 +238,9 @@ export class Scene {
   }
 
   render(now) {
-    const c = this.ctx, eng = this.engine, ev = this.eventos;
-    c.drawImage(this.bg, 0, 0);
+    const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0);
+    c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
     for (const p of this.peels) this._peel(c, p.x, p.y, p.k);
     // actores que caminan (jefe y monos del resbalón), ordenados por la altura de los pies
     const actors = [];
@@ -180,7 +252,7 @@ export class Scene {
     for (const s of this.slots) {
       if (s.row !== last) { last = s.row; const R = ROWS[s.row], sz = CELL * R.k;
         while (ai < actors.length && actors[ai].y < R.y + sz) actors[ai++].draw();
-        for (const side of [-1, 1]) {
+        if (!arte) for (const side of [-1, 1]) {
           const a = side < 0 ? 4 : 320 + R.aisle, b = side < 0 ? 320 - R.aisle : W - 4;
           c.fillStyle = '#c9d3e0'; c.fillRect(a, R.y + 10 * R.k, b - a, 2 * R.k);
           c.fillStyle = '#8d9db3'; c.fillRect(a, R.y + 12 * R.k, b - a, 3 * R.k);
@@ -189,7 +261,9 @@ export class Scene {
       }
       const [st, fr] = this._state(s.id, now);
       this.drawn[s.id] = st;
-      drawSprite(c, s.variant, st, fr, s.x, s.y, s.k);
+      if (tieneMono(st)) { // F10: arte nuevo, en píxeles reales
+        c.setTransform(1, 0, 0, 1, 0, 0); dibujarMono(c, s.variant, st, fr, s, D, this._flip(s)); c.setTransform(D, 0, 0, D, 0, 0);
+      } else drawSprite(c, s.variant, st, fr, s.x, s.y, s.k);
       const m = eng.monkeys[s.id];
       if (m.mods.length) {
         if (m.rate !== m.baseRate * (eng.speed || 1) && m.mods.some(x => x.from <= now && now < x.until && !NO_LABEL.has(x.type))) labels.push(s);
@@ -206,7 +280,12 @@ export class Scene {
       c.fillStyle = 'rgba(2,4,9,.94)'; c.fillRect(0, 0, W, H);
       for (const s of this.slots) {
         const st = this.drawn[s.id]; if (st === 'vacio' || st === 'dormir') continue;
-        drawProp(c, 'ojos', ((s.id * 7919 + Math.floor(now / 160)) % 19) === 0 ? 1 : 0, s.x, s.y, s.k);
+        const parpadea = ((s.id * 7919 + Math.floor(now / 160)) % 19) === 0;
+        if (arte) { // F10: el ojo que se ve de perfil (y un poco del otro)
+          if (parpadea) continue;
+          const o = puntoMono(s, 127, 80, this._flip(s)), r = Math.max(0.7, 0.55 * s.k), dx = (this._flip(s) ? -1 : 1) * 1.6 * s.k;
+          c.fillStyle = '#fff7c2'; c.fillRect(o.x - r / 2, o.y - r / 2, r, r); c.globalAlpha = 0.5; c.fillRect(o.x - dx - r / 2, o.y - r / 2, r, r); c.globalAlpha = 1;
+        } else drawProp(c, 'ojos', parpadea ? 1 : 0, s.x, s.y, s.k);
       }
     }
     const hm = this.hoverMonkey;
@@ -244,28 +323,62 @@ export class Scene {
   }
 
   _drawBoss(c) {
-    const b = this.boss, sz = CELL * b.k;
-    c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(b.x - 5 * b.k), Math.round(b.y - b.k), 10 * b.k, 2 * b.k); // sombra
-    drawSprite(c, BOSS, 'caminar', b.frame, Math.round(b.x - sz / 2), Math.round(b.y - sz), b.k);
-    if (b.radius) { c.strokeStyle = 'rgba(143,208,255,.35)'; c.beginPath(); c.ellipse(b.x, b.y, b.radius.rx, b.radius.ry, 0, 0, Math.PI * 2); c.stroke(); }
+    const b = this.boss, ks = kSuave(b.y);
+    if (ARTE.listo) {
+      // F10: tamaño continuo según la profundidad, de frente o de espaldas según hacia dónde camina, y sombra suave
+      const j = this._jv;
+      if (j.px != null) { j.x = j.x * 0.85 + (b.x - j.px) * 0.15; j.y = j.y * 0.85 + (b.y - j.py) * 0.15; }
+      j.px = b.x; j.py = b.y;
+      if (Math.abs(j.y) > 0.06 || Math.abs(j.x) > 0.06) {
+        j.dir = Math.abs(j.y) > Math.abs(j.x) * 0.6 ? (j.y > 0 ? 'frente' : 'espalda') : 'frente';
+        if (Math.abs(j.x) > 0.04) j.flip = j.x < 0;
+      }
+      this._sombra(c, b.x, b.y, 7 * ks, 1.9 * ks, 0.45);
+      this._sombra(c, b.x, b.y, 4 * ks, 1.0 * ks, 0.35);
+      const st = b.parado ? (b.visita != null ? 'reta' : 'parado') : j.dir, fr = b.parado ? Math.floor(performance.now() / 450) & 1 : b.frame;
+      const D = this.SD;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      const mira = b.parado && b.visita != null ? this.center(b.visita).x < b.x : j.flip; // al retar, mira al mono
+      dibujarJefe(c, st, fr, b.x * D, b.y * D, 17.5 * ks * D, mira);
+      c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+    } else {
+      const sz = CELL * b.k;
+      c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(b.x - 5 * b.k), Math.round(b.y - b.k), 10 * b.k, 2 * b.k); // sombra
+      drawSprite(c, BOSS, 'caminar', b.frame, Math.round(b.x - sz / 2), Math.round(b.y - sz), b.k);
+    }
+    if (b.radius) { c.strokeStyle = 'rgba(143,208,255,.35)'; c.lineWidth = 1; c.beginPath(); c.ellipse(b.x, b.y, b.radius.rx, b.radius.ry, 0, 0, Math.PI * 2); c.stroke(); }
   }
   _drawWalker(c, w, p) {
-    const s = this.slots[w.id], sz = CELL * p.k;
-    if (p.estado === 'caminar') { c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(p.x - 5 * p.k), Math.round(p.y - p.k), 10 * p.k, 2 * p.k); }
-    drawSprite(c, w.variant ?? s.variant, p.estado, p.frame, Math.round(p.x - sz / 2), Math.round(p.y - sz), p.k); // F11: el que se va y el nuevo tienen su pelaje
+    const s = this.slots[w.id];
+    // F10: tamaño continuo (sin saltos entre filas); el dibujo de 16 px se escala sin suavizar
+    const ks = ARTE.listo ? kSuave(p.y) : p.k, sz = CELL * ks;
+    if (p.estado === 'caminar') {
+      if (ARTE.listo) this._sombra(c, p.x, p.y, 6 * ks, 1.6 * ks, 0.4);
+      else { c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(p.x - 5 * p.k), Math.round(p.y - p.k), 10 * p.k, 2 * p.k); }
+    }
+    const v = w.variant ?? s.variant; // F11: el que se va y el nuevo tienen su pelaje
+    if (ARTE.listo) {
+      c.save(); c.translate(p.x - sz / 2, p.y - sz); c.scale(ks / Math.ceil(ks), ks / Math.ceil(ks));
+      drawSprite(c, v, p.estado, p.frame, 0, 0, Math.ceil(ks)); c.restore();
+    } else drawSprite(c, v, p.estado, p.frame, Math.round(p.x - sz / 2), Math.round(p.y - sz), p.k);
   }
   // Piedra de Paignton: la saca (último segundo de SSSS), la levanta y la baja sobre el teclado.
   _rock(c, s, mod, now) {
     const k = s.k; let cx, cy;
+    if (ARTE.listo) { // F10: en el dibujo de perfil: junto a la mano, arriba de la cabeza, sobre el teclado
+      const f = this._flip(s), p = mod.type === 'paignton' ? puntoMono(s, 108, 128, f) : now - mod.from < EV.paignton.golpeMs / 2 ? puntoMono(s, 120, 40, f) : puntoMono(s, 150, 112, f);
+      return drawProp(c, 'piedra', 0, Math.round(p.x - 8 * k), Math.round(p.y - 8 * k), k);
+    }
     if (mod.type === 'paignton') { cx = s.x + 1 * k; cy = s.y + 8 * k; }
     else if (now - mod.from < EV.paignton.golpeMs / 2) { cx = s.x + 7 * k; cy = s.y + 1 * k; }
     else { cx = s.x + 5 * k; cy = s.y + 8 * k; }
     drawProp(c, 'piedra', 0, Math.round(cx - 8 * k), Math.round(cy - 8 * k), k);
   }
   _anchor(ev, who, now) {
-    if (who === 'jefe') { const b = this.boss; return b ? { x: b.x - 2 * b.k, y: b.y - 15 * b.k, k: b.k } : null; }
-    if (typeof who === 'object') { const p = walkerPos(who.walker, now); return { x: p.x - 3 * p.k, y: p.y - 15 * p.k, k: p.k }; }
+    if (who === 'jefe') { const b = this.boss; if (!b) return null; const ks = ARTE.listo ? kSuave(b.y) : b.k; return { x: b.x - 2 * ks, y: b.y - (ARTE.listo ? 18 : 15) * ks, k: ks }; }
+    if (typeof who === 'object') { const p = walkerPos(who.walker, now), ks = ARTE.listo ? kSuave(p.y) : p.k; return { x: p.x - 3 * ks, y: p.y - 15 * ks, k: ks }; }
     const s = this.slots[who];
+    if (ARTE.listo && tieneMono(this.drawn[who])) { const p = puntoMono(s, 112, 58, this._flip(s)); return { x: p.x - 3 * s.k, y: p.y, k: s.k }; }
     return { x: s.x + 3 * s.k, y: s.y + (this.drawn[who] === 'dormir' ? 4 : 1) * s.k, k: s.k };
   }
   _drawBubbles(c, ev, now) {

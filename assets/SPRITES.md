@@ -42,3 +42,7 @@ Mismo formato (cuadros de C×C, 4 columnas, una fila por objeto), generada en `j
 | 1 | bollo  | 2 | mono crítico: bollo de papel que gira mientras vuela a la pantalla |
 | 2 | ojos   | 2 | corte de luz: ojos en la oscuridad, en la misma posición que en el cuadro del mono; el cuadro 1 parpadea |
 | 3 | globo  | 1 | plantilla del globo de diálogo en 3 partes: izquierda (cols 0–4, con la colita), centro (col 8, se estira según el texto) y derecha (cols 11–15). El texto va con la fuente 3×5 de `js/font.js`; cada globo armado queda en caché |
+
+## F10: arte de Gemini (`assets/arte/`)
+
+Lo arma `python tools/arte_gemini.py` desde `Arte/*.jpg` (que no va al repo): `mono.webp` (estados del escritorio, cuadros de 200×190, silla + escritorio de 150 px de ancho, piso en la fila 186), `mono_pelo.png` (rojo = pelo, verde = piel: los 6 pelajes salen por color en `js/arte.js`), `jefe.webp` (frente, espalda, parado, reta; cuadros de 140×200), `fondo.webp` (la pared, 3 px por píxel lógico) y `arte.json`. La escena se dibuja en píxeles reales del dispositivo. `caminar` y `caido` siguen con el dibujo de 16 px hasta que haya arte; `dormir`, `aplaudir`, `vacio`, `roto` y `estirarse` usan la pose más parecida (ver `STATES` en el script).
