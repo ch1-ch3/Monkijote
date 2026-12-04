@@ -1,0 +1,492 @@
+// Mono "títere" en 3D simple, visto desde arriba (como la imagen de referencia: escritorios largos que van hacia el
+// fondo, monos sentados a los dos lados). Cada parte es una cápsula, un elipsoide o una caja; se proyecta con una
+// cámara inclinada y se rasteriza píxel por píxel con profundidad (lo de adelante tapa a lo de atrás solo), luz de
+// arriba a la izquierda en 3 tonos y contorno de 1 píxel. Las poses son las mismas de titere.js (mismos números).
+import { ESPECIES as ESP2 } from './titere.js';
+// Detalles propios de cada especie que solo usa el títere 3D (se suman a los de titere.js):
+// mechones: pelos sueltos en la cabeza [desde (adelante, abajo, costado), hasta (...), radio] en ejes de la cabeza
+// barbita: mechón claro en el mentón · melena: aro de pelo que enmarca la cara · copete: dos cuernitos sobre el gorro
+// trasero: callosidad de color · garganta: buche que se infla al abrir la boca
+// flecos: pelo largo que cuelga de los brazos
+const EXTRA = {
+  chimpance: { barbita: '#ece6da', mechones: [[-1.2, -4.6, 0.8, -2.6, -6.2, 1.4, 0.6], [-2.4, -4, -0.6, -4, -5.2, -1.2, 0.55], [-3.6, -2.6, 1.4, -5.4, -3.4, 2.2, 0.5]] },
+  capuchino: { copete: true, mechones: [[-3.8, -1.6, 2.6, -5.4, -1.6, 3.6, 0.5]] },
+  macaco: { melena: '#c6bda8', mechones: [[-0.4, -4.9, 0, -3, -5.3, 0, 0.95], [-3.4, -3.4, 1.4, -5, -3.6, 2, 0.6]] },
+  mandril: { trasero: '#7d5fd0', mechones: [[0, -5, 0, -1.8, -6.8, 0, 0.75], [-2, -4.4, 0, -3.8, -5.8, 0, 0.7], [-3.8, -3, 0, -5.4, -3.8, 0, 0.6]] },
+  aullador: { garganta: true, mechones: [[-1.6, -4.6, 1.2, -3, -5.8, 2, 0.5], [-3.4, -3.2, -1, -5, -3.6, -1.8, 0.5]] },
+  orangutan: { flecos: true, mechones: [[-1.5, -5, -2.4, -2.5, -6.6, -3.2, 0.7], [-1.2, -5, -1.2, -2.2, -6.6, -1.6, 0.7], [-0.8, -5, 0, -1.8, -6.6, 0.0, 0.7], [-1.2, -5, 1.2, -2.2, -6.6, 1.6, 0.7], [-1.5, -5, 2.4, -2.5, -6.6, 3.2, 0.7]] }
+};
+export const ESPECIES = Object.fromEntries(Object.entries(ESP2).map(([k, e]) => [k, { ...e, ...EXTRA[k] }]));
+
+// ---- vectores ----
+const v = (x, y, z) => [x, y, z];
+const ad = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sb = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mu = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const nz = a => mu(a, 1 / (Math.hypot(...a) || 1));
+const Y = [0, 1, 0];
+
+// ---- cámara: inclinada PITCH grados hacia abajo, mirando hacia el fondo (-z) ----
+// yaw: giro de la cámara (grados); con la mesa a la izquierda del pasillo se mira un poco desde la derecha y al revés,
+// como haría la perspectiva real desde el centro de la sala.
+export const CAM = { pitch: 30, yaw: 0 };
+function camara() {
+  const p = CAM.pitch * Math.PI / 180, y = CAM.yaw * Math.PI / 180;
+  const R = [Math.cos(y), 0, -Math.sin(y)], B = [Math.sin(y), 0, Math.cos(y)]; // B: hacia la cámara en el piso
+  return { R, U: ad(mu(Y, Math.cos(p)), mu(B, -Math.sin(p))), D: ad(mu(Y, -Math.sin(p)), mu(B, -Math.cos(p))) };
+}
+const LUZ = nz([-0.5, 0.85, 0.55]);
+
+// ---- colores ----
+const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+function rampa(c, sombra = [24, 16, 40]) {
+  c = typeof c === 'string' ? hx(c) : c;
+  return { borde: mix(c, sombra, 0.75), osc: mix(c, sombra, 0.32), base: c, luz: mix(c, [255, 246, 226], 0.22) };
+}
+
+// ---- formas ----
+// cápsula (a, b, r) · elipsoide (c, ejes [e1,e2,e3], radios [r1,r2,r3]) · caja (c, ejes, medios [h1,h2,h3])
+const cap = (a, b, r) => ({ t: 'cap', a, b, r });
+const esf = (c, r) => ({ t: 'eli', c, e: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], r: [r, r, r] });
+const eli = (c, e, r) => ({ t: 'eli', c, e, r });
+const caja = (c, e, h) => ({ t: 'caja', c, e, h });
+
+function choque(f, O, D) { // devuelve { t, n } o null
+  if (f.t === 'cap') {
+    const u = sb(f.b, f.a), w = sb(O, f.a), c = dt(u, u) || 1e-9, b = dt(D, u), d = dt(D, w), e = dt(u, w);
+    const den = c - b * b; let tc = den > 1e-9 ? (e - b * d) / den : 0; tc = Math.max(0, Math.min(1, tc));
+    const Q = ad(f.a, mu(u, tc)), tq = dt(sb(Q, O), D), P = ad(O, mu(D, tq)), d2 = dt(sb(P, Q), sb(P, Q));
+    if (d2 > f.r * f.r) return null;
+    const t = tq - Math.sqrt(f.r * f.r - d2), H = ad(O, mu(D, t));
+    return { t, n: nz(sb(H, Q)) };
+  }
+  if (f.t === 'eli') {
+    const w = sb(O, f.c), o = f.e.map((e, i) => dt(w, e) / f.r[i]), dl = f.e.map((e, i) => dt(D, e) / f.r[i]);
+    const A = dt(dl, dl), B = 2 * dt(o, dl), C = dt(o, o) - 1, disc = B * B - 4 * A * C;
+    if (disc < 0) return null;
+    const t = (-B - Math.sqrt(disc)) / (2 * A), nl = ad(o, mu(dl, t));
+    return { t, n: nz(f.e.reduce((s, e, i) => ad(s, mu(e, nl[i] / f.r[i])), [0, 0, 0])) };
+  }
+  // caja orientada
+  const w = sb(O, f.c); let t0 = -1e9, t1 = 1e9, n = null;
+  for (let i = 0; i < 3; i++) {
+    const o = dt(w, f.e[i]), dd = dt(D, f.e[i]), h = f.h[i];
+    if (Math.abs(dd) < 1e-9) { if (o < -h || o > h) return null; continue; }
+    let a = (-h - o) / dd, b = (h - o) / dd, s = -1; if (a > b) { [a, b] = [b, a]; s = 1; }
+    if (a > t0) { t0 = a; n = mu(f.e[i], s); } if (b < t1) t1 = b; if (t0 > t1) return null;
+  }
+  return { t: t0, n };
+}
+// caja que entra en la pantalla: proyección de sus puntos (para no recorrer toda la celda con cada parte)
+function cajaPantalla(f, cam) {
+  let pts;
+  if (f.t === 'cap') { const r = f.r; pts = [f.a, f.b].flatMap(p => [ad(p, [r, r, r]), ad(p, [-r, -r, -r]), ad(p, [r, -r, r]), ad(p, [-r, r, -r]), ad(p, [r, r, -r]), ad(p, [-r, -r, r])]); }
+  else if (f.t === 'eli') { const m = Math.max(...f.r); pts = [-1, 1].flatMap(a => [-1, 1].flatMap(b => [-1, 1].map(c => ad(f.c, [a * m, b * m, c * m])))); }
+  else pts = [-1, 1].flatMap(a => [-1, 1].flatMap(b => [-1, 1].map(c => ad(ad(ad(f.c, mu(f.e[0], a * f.h[0])), mu(f.e[1], b * f.h[1])), mu(f.e[2], c * f.h[2])))));
+  const xs = pts.map(p => dt(p, cam.R)), ys = pts.map(p => -dt(p, cam.U));
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+// ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
+export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'romper', 'roto', 'caminar', 'caido', 'vacio'];
+const BRAZO = [7.5, 7.3];
+// Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
+// Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
+export const ESTILOS = { aplaudir: 4, gritar: 4 };
+function pose(nombre, t, estilo) {
+  const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0);
+  const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
+    manoA: [35, 24], manoF: [38.8, 24], abreA: 0, abreF: 0, silla: 0, escritorio: true, teclado: 'sano', cola: null, gira: 0 };
+  const f2 = ms => Math.floor(t / ms) % 2;
+  switch (nombre) {
+    case 'teclear': { const s = f2(140); p.manoA = [34.6, 22.7 - s * 1.6]; p.manoF = [36.2, 22.7 - (1 - s) * 1.6]; p.tecla = [[0, s ? 3.4 : -3.6]]; break; }
+    case 'parado': { // sin hacer nada: manos apoyadas a los costados del teclado, mira hacia un lado y al otro y parpadea
+      const m = t % 5200; p.gira = m < 2000 ? 0 : m < 2600 ? 0.7 : m < 3600 ? -0.25 : 0;
+      p.manoA = [33.4, 24.6]; p.manoF = [33.8, 24.6]; p.lat = [-6.6, 6.6]; p.ojos = (t % 2700) < 150 ? 'cerrados' : 'abiertos'; break; }
+    case 'comer': { // 16 pasos de 300 ms: mirar la banana, pelarla (3 tiras) y comerla en 4 mordiscos
+      const k = Math.floor(t / 300) % 16; p.inclina = 0.14; p.lat = [-3.2, 1];
+      p.manoA = [33.5, 23.4]; p.manoF = [31.4, 21.4];
+      if (k < 2) p.banana = { pelada: 0 };
+      else if (k < 8) { const j = k - 2, tira = j >> 1, tira0 = j & 1; p.banana = { pelada: tira + tira0, tirando: !tira0 };
+        p.lat = [0.4, 1.2]; p.manoA = tira0 ? [32.2, 21] : [33.6, 16.6]; }
+      else { const j = k - 8, muerde = !(j & 1); p.inclina = -0.05; p.banana = { pelada: 3, comiendo: true, largo: 5 - (j >> 1) * 0.9 };
+        p.manoF = muerde ? [31.6, 18.4] : [32.4, 20.4]; p.boca = muerde ? 'abierta' : 'mastica'; }
+      break; }
+    case 'gritar': {
+      const s = f2(110); p.boca = 'grito'; p.ojos = 'enojados'; p.cola = 'arriba';
+      if (estilo % 4 === 1) { // de pie al lado de la silla, sacudiendo los dos puños arriba de la cabeza
+        p.cadera = [20, 23.8]; p.pieA = [18.6, 40]; p.pieF = [21.8, 40]; p.cuello = [21.4 + s * 0.3, 12.4]; p.cabezaD = [1.8, -5.2]; p.inclina = -0.25;
+        p.cuerpo = 0.5; p.manoA = [22 + s * 0.8, 1.6 + s * 1.2]; p.manoF = [23.4 - s * 0.8, 2.2 - s * 1.2]; p.lat = [-5.4, 5.4]; p.abreA = -1; p.abreF = 1; p.silla = -6;
+      } else if (estilo % 4 === 2) { // subido arriba de la mesa, piernas abiertas, golpeándose el pecho como un gorila
+        const u = 16.1; p.cadera = [39.2, 41 - u - 16.6]; p.pieA = [38, 41 - u - 0.4]; p.pieF = [40.4, 41 - u - 0.4]; p.cuello = [39.8, p.cadera[1] - 11.2 + s * 0.2];
+        p.cabezaD = [1.6, -5.2]; p.inclina = -0.35; p.cuerpo = 0.6; p.lat = [-3.4, 3.4]; p.abreA = -1; p.abreF = 1;
+        p.manoA = s ? [42.8, p.cadera[1] - 6.4] : [45.2, p.cadera[1] - 8.4]; p.manoF = s ? [45.2, p.cadera[1] - 8.4] : [42.8, p.cadera[1] - 6.4]; p.lat = s ? [-1.6, 5.6] : [-5.6, 1.6];
+      } else if (estilo % 4 === 3) { // sentado, con las manos alrededor de la boca como un megáfono, tirado hacia adelante
+        p.cuello = [24.4 + s * 0.2, 16.6]; p.cabezaD = [2.6, -4.8]; p.inclina = -0.1; p.gira = 0.15;
+        p.manoA = [30.8 + s * 0.3, 15.4]; p.manoF = [31.2 + s * 0.3, 15.2]; p.lat = [-2.6, 2.6]; p.abreA = -1; p.abreF = 1; p.ojos = 'apretados';
+      } else { // sentado: el cuerpo se tira hacia adelante, mentón afuera, brazos tensos abajo con los puños apretados que tiemblan
+        p.cuello = [24.6 + s * 0.3, 16.4]; p.cabezaD = [2.8, -4.6]; p.inclina = -0.2; p.gira = 0.25;
+        p.manoA = [22.4 + s * 0.5, 25.4 - s * 0.6]; p.manoF = [23 - s * 0.5, 25 + s * 0.6]; p.lat = [-6.4, 6.4]; p.abreA = -1; p.abreF = 1;
+      }
+      break; }
+    case 'enojado': { // golpea la mesa con el puño (sube despacio, baja de golpe) y el teclado salta; encorvado y con los dientes
+      const m = t % 760, sube = m < 560, e = sube ? m / 560 : 1 - (m - 560) / 200; p.cuello = [24.2, 18.2]; p.cabezaD = [2.6, -4.6]; p.inclina = 0.2;
+      p.manoA = [33.2, 24.4]; p.manoF = [33.6 - e * 2.6, 24.6 - e * 9]; p.lat = [-6.4, 7]; p.salta = m < 120 ? 0.7 : 0;
+      p.ojos = 'enojados'; p.boca = 'dientes'; break; }
+    case 'dormir': { // dormido sobre el teclado, con la burbuja de la nariz que se infla y desinfla al respirar
+      const r = Math.sin(t / 900 * Math.PI) * 0.35; p.burbuja = 0.4 + (r / 0.35 + 1) * 1.1; p.cuello = [26, 19.8 + r * 0.3]; p.cabezaD = [5.4, 0.4 + r]; p.inclina = 0.38;
+      p.manoA = [35.5, 24.6]; p.manoF = [32.5, 24.6]; p.ojos = 'cerrados'; break; }
+    case 'estirarse': { // bostezo: se echa hacia atrás en la silla, sube los brazos bien abiertos en V, tira la cabeza
+      // atrás, cierra los ojos y abre la boca despacio, y vuelve
+      const u = Math.sin(((t % 2800) / 2800) * Math.PI) ** 2; p.cuello = [21.8 - u * 1.6, 16.4 - u * 0.4]; p.cabezaD = [1.2 - u * 0.4, -5.3]; p.inclina = -0.1 - u * 0.3; p.gira = 0.2;
+      p.manoA = [16.5 - u * 3, 9.5 - u * 5]; p.manoF = [16.5 - u * 3, 9.5 - u * 5]; p.lat = [-(4.6 + u * 1.6), 4.6 + u * 1.6]; p.abreA = -1; p.abreF = 1;
+      p.boca = 'bostezo'; p.abre = 0.7 + u * 0.9; p.ojos = 'apretados'; break; }
+    case 'aplaudir': {
+      p.cola = 'arriba'; p.boca = 'abierta';
+      if (estilo % 4 === 1) { // sentado, con los brazos arriba: aplaude por encima de la cabeza
+        const s = f2(150); p.cuello = [21.6, 16]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.2; p.gira = 0.2;
+        p.manoA = s ? [27.6, 5.6] : [27, 6.6]; p.manoF = p.manoA; p.lat = s ? [-0.8, 0.8] : [-4.8, 4.8]; p.abreA = -1; p.abreF = 1; p.ojos = 'apretados';
+      } else if (estilo % 4 === 2) { // sentado y echado atrás, muerto de risa, pataleando y aplaudiendo delante del pecho
+        const s = f2(200), k = f2(260); p.cuello = [20.6, 16.8]; p.cabezaD = [0.8, -5.3]; p.inclina = -0.32; p.gira = 0.3;
+        p.pieA = [30 + k * 1.6, 33 - k * 2]; p.pieF = [31.6 - k * 1.6, 31 + k * 2]; p.manoA = s ? [27.4, 18.6] : [27, 17.4]; p.manoF = p.manoA;
+        p.lat = s ? [-0.8, 0.8] : [-4.8, 4.8]; p.abreA = s ? 0 : -1; p.abreF = s ? 0 : 1; p.ojos = 'apretados'; p.boca = 'bostezo'; p.abre = 1;
+      } else if (estilo % 4 === 3) { // de pie, saltando en el lugar y aplaudiendo arriba en cada salto
+        const c = (t % 520) / 520, salto = Math.sin(c * Math.PI) * 2.6, s = c < 0.5 ? 1 : 0; p.silla = -6; p.cuerpo = 0.6; p.gira = -0.1;
+        p.cadera = [20, 23.8 - salto]; p.pieA = [19.2, 40 - salto]; p.pieF = [21, 40 - salto]; p.cuello = [20.8, 12.4 - salto]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.15;
+        p.manoA = s ? [24, 4 - salto] : [23.6, 6.4 - salto]; p.manoF = p.manoA; p.lat = s ? [-0.8, 0.8] : [-5, 5]; p.abreA = -1; p.abreF = 1;
+      } else { // de pie, derecho y girado hacia la cámara: abre bien las manos y las junta con un golpe delante del pecho
+        const s = f2(170); p.cadera = [20, 23.8]; p.pieA = [19.4, 40]; p.pieF = [21, 40]; p.cuello = [20.6, 12.4 - s * 0.3]; p.cabezaD = [1.4, -5.3];
+        p.cuerpo = 0.75; p.gira = -0.3; p.inclina = -0.1; p.manoA = s ? [25.8, 16.4] : [25, 15.2]; p.manoF = p.manoA; p.lat = s ? [-0.8, 0.8] : [-6, 6];
+        p.abreA = s ? 0 : -1; p.abreF = s ? 0 : 1; p.silla = -6;
+      }
+      break; }
+    case 'romper': { // agarra el teclado, lo levanta sobre la cabeza y lo estrella contra la mesa tres veces seguidas;
+      // en el tercer golpe se parte y los pedazos vuelan. Cada golpe: baja de golpe (80 ms), rebota y vuelve a subir.
+      const N = 2900, m = t % N, ez = x => x * x * (3 - 2 * x), A = [34.8, 24.4], B = [28.4, 6.2], B2 = [30.4, 10.4];
+      const lleva = (pt, inc) => { p.teclado = 'mano'; p.tecladoEn = pt; p.tecladoInc = inc; p.manoA = pt; p.manoF = pt; p.lat = [-5.6, 5.6]; };
+      const entre = (P0, P1, e) => [P0[0] + (P1[0] - P0[0]) * e, P0[1] + (P1[1] - P0[1]) * e];
+      const arriba = e => { p.cuello = [22.4 - e * 1.4, 16.6 - e * 0.6]; p.inclina = -0.3 * e; };          // se echa atrás para tomar envión
+      const golpe = e => { p.cuello = [21 + e * 4.4, 16 + e * 2.4]; p.inclina = 0.3 * e; p.boca = 'grito'; }; // se tira con todo el cuerpo
+      p.ojos = 'enojados'; p.boca = 'dientes'; p.abreA = -1; p.abreF = 1;
+      const G = [640, 1020, 1400];                                     // instantes de los tres golpes
+      if (m < 200) { p.manoA = [34.6, 23.8]; p.manoF = [34.6, 23.8]; p.lat = [-5.6, 5.6]; p.cuello = [23.2, 17.2]; }
+      else if (m < G[0] - 80) { const e = ez((m - 200) / (G[0] - 280)); lleva(entre(A, B, e), -0.8 * e); arriba(e); p.boca = e > 0.6 ? 'grito' : 'dientes'; }
+      else if (m < G[2]) {
+        const i = m < G[0] ? 0 : m < G[1] ? 1 : 2, g = G[i];               // i: el próximo golpe
+        if (m >= g - 80) { const e = 1 - (g - m) / 80; lleva(entre(i ? B2 : B, A, e * e), -0.8 * (1 - e)); golpe(e); }  // baja acelerando
+        else { const d = m - G[i - 1], e = d < 60 ? 0 : ez(Math.min(1, (d - 60) / 240));                                   // rebota y sube
+          lleva(entre(A, B2, e), -0.6 * e); golpe(1 - e); }
+      }
+      else { const r = m - G[2]; p.teclado = 'roto'; p.rotoT = r; p.variante = Math.floor(t / N); p.cuello = [25.4, 18.4 - Math.min(1, r / 350) * 1.8]; p.inclina = 0.3 - Math.min(1, r / 350) * 0.4;
+        if (r < 220) { p.manoA = [34.4, 23.8]; p.manoF = [34.4, 23.8]; p.lat = [-5.4, 5.4]; p.boca = 'grito'; }
+        else { p.manoA = [30.6, 18.6]; p.manoF = [31.2, 18]; p.lat = [-6.4, 6.4]; p.ojos = 'abiertos'; p.boca = 'abierta'; } }
+      break; }
+    case 'roto': { // el teclado quedó partido en dos con teclas por todos lados: las manos sobre la cabeza y se hamaca, triste
+      const r = Math.sin(t / 700 * Math.PI); p.teclado = 'roto'; p.rotoT = Infinity; p.cuello = [23 + r * 0.4, 17.6]; p.cabezaD = [1.8, -4.8]; p.inclina = 0.18 + r * 0.08;
+      p.manoA = [24 + r * 0.4, 6.8]; p.manoF = [25.6 + r * 0.4, 7.2]; p.lat = [-2.2, 2.6]; p.abreA = -1; p.abreF = 1; p.boca = 'triste'; p.ojos = 'tristes'; break; }
+    case 'caminar': { const c = (t / 560) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.6;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.2 - b]; p.cuello = [21.6, 12.6 - b]; p.gira = 0.2;
+      p.pieA = [20 - s * 4, 40 - Math.max(0, -Math.cos(c)) * 1.4]; p.pieF = [20 + s * 4, 40 - Math.max(0, Math.cos(c)) * 1.4];
+      p.manoA = [20 + s * 6, 27.6 - Math.abs(s) * 1.6]; p.manoF = [20 - s * 6, 27.6 - Math.abs(s) * 1.6]; p.cola = 'arriba'; break; }
+    case 'caido': { // boca arriba y mareado: la pierna de atrás doblada con el pie apoyado, la de adelante estirada en el piso
+      // (con los dedos hacia arriba) que se sacude un poco, y estrellas girando sobre la cabeza
+      const s = f2(300); p.escritorio = false; p.silla = null; p.cadera = [26, 37.2]; p.cuello = [15.6, 36.2]; p.cabezaD = [-5, -0.6]; p.inclina = -1.45; p.gira = 0.7;
+      p.pieA = [35.6, 40]; p.pieF = [42.2 - s * 0.4, 38.2 - s * 0.9]; p.pieDir = [[2.6, 0.2], [0.7, -2.5]];
+      p.manoA = [14 - s * 0.6, 33.5 - s * 0.8]; p.manoF = [21 + s * 0.6, 37.6]; p.lat = [-5.5, 7.5]; p.abreA = -1; p.abreF = 1;
+      p.ojos = 'mareados'; p.boca = 'abierta'; p.cola = 'suelo'; p.estrellas = true; break; }
+    case 'vacio': p.mono = false; break;
+  }
+  return p;
+}
+
+// Dos huesos en 3D: el codo se dobla en el plano (adelante, arriba) del mono, hacia abajo o hacia el costado pedido.
+function ik3(S, T, L1, L2, pista) {
+  let d = sb(T, S), L = Math.hypot(...d) || 0.01; const max = L1 + L2 - 0.05;
+  if (L > max) { T = ad(S, mu(d, max / L)); d = sb(T, S); L = max; }
+  const a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L * L - L2 * L2) / (2 * L1 * L)))), dn = nz(d);
+  let perp = sb(pista, mu(dn, dt(pista, dn))); perp = nz(perp);
+  return { codo: ad(S, ad(mu(dn, L1 * Math.cos(a)), mu(perp, L1 * Math.sin(a)))), fin: T };
+}
+
+// ---- teclado ----
+// O: centro de la carcasa; A: hacia el lado lejano del mono, U: arriba, Wd: a lo ancho. mitad: 0 entero, ±1 una mitad.
+function teclado(parte, O, A, U, Wd, mitad = 0, tecla = null) {
+  const caso = rampa(TECLAS), tc = rampa(TECLA), ej = [A, U, Wd], pt = (a, u, w) => ad(O, ad(ad(mu(A, a), mu(U, u)), mu(Wd, w)));
+  parte('teclado', caso, caja(pt(0, 0, mitad * 3.2), ej, [2.9, 0.38, mitad ? 3.05 : 6.3]));
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) {
+    const w = -5.1 + c * 2.04 + r * 0.5; if (w > 5.6 || (mitad && Math.sign(w) !== mitad) || (mitad && Math.abs(w) < 0.6)) continue;
+    const hunde = tecla && tecla.some(([tr, ts]) => tr === r && Math.abs(ts - w) < 1) ? 0.22 : 0;
+    parte('teclas', tc, caja(pt(-0.3 + r * 1.95, 0.55 - hunde, w), ej, [0.62, 0.2, 0.78]));
+  }
+  parte('teclas', tc, caja(pt(-2.1, 0.55, mitad * 1.6), ej, [0.42, 0.2, mitad ? 1.2 : 2.9]));
+}
+// Pedazos del teclado roto, r ms después del golpe (Infinity: ya quietos). Cada rotura es distinta: la variante elige
+// cómo quedan las dos mitades y dónde caen las teclas sueltas (que vuelan y caen sobre la mesa o al piso).
+// Cada pedazo: { f, u, s, giro, tumba, mitad | tecla }.
+const MITADES = [
+  // partido al medio y doblado como techito: los bordes rotos quedan levantados
+  [{ f: 0.2, s: -0.5, u: 2.1, giro: -0.3, tumba: -0.34 }, { f: 0.2, s: 0.5, u: 2.1, giro: 0.3, tumba: 0.34 }],
+  // dos mitades sueltas: una se queda cerca del mono, la otra se va al fondo de la mesa, giradas
+  [{ f: 1.2, s: -1, u: 0, giro: 0.45, tumba: 0 }, { f: 4.6, s: 1.4, u: 0, giro: -0.7, tumba: 0 }],
+  // una mitad queda inclinada sobre la mesa y la otra sale volando y cae al piso
+  [{ f: 0.6, s: -0.6, u: 0.9, giro: 0.25, tumba: -0.18 }, { f: 4, s: 12.5, u: -15.6, giro: 1.6, tumba: 0.5, vuela: true }]
+];
+const azar = (n, i) => { const x = Math.sin(n * 127.1 + i * 311.7) * 43758.5453; return x - Math.floor(x); };
+function piezasRotas(r, hw, variante = 0) {
+  const KF = 14.8, KU = 16.1, G = 95, u0 = KU + 0.4, tt = Math.min(r, 2500) / 1000, L = [];
+  for (const [i, m] of MITADES[variante % MITADES.length].entries()) {
+    const k = Math.min(1, tt / (m.vuela ? 0.45 : 0.22)), salto = Math.sin(Math.PI * k) * (m.vuela ? 7 : 2.6);
+    L.push({ f: KF + m.f * k, u: u0 + m.u * k + salto, s: m.s * k, giro: m.giro * k, tumba: m.tumba * k, mitad: i ? 1 : -1 });
+  }
+  for (let i = 0; i < 7; i++) { // teclas sueltas: salen hacia arriba y a los costados y caen donde caigan
+    const a = azar(variante, i) * Math.PI * 2, vel = 7 + azar(variante, i + 9) * 11, v = [Math.cos(a) * vel, 17 + azar(variante, i + 20) * 11, Math.sin(a) * vel * 1.2];
+    const f0 = KF + (azar(variante, i + 30) - 0.5) * 4, s0 = (azar(variante, i + 40) - 0.5) * 10, ua = u0 + 0.6;
+    const tm = 2 * v[1] / G, fm = f0 + v[0] * tm, sm = s0 + v[2] * tm, piso = Math.abs(fm - 17) < 5.6 && Math.abs(sm) < hw - 0.4 ? KU + 0.3 : 0.3;
+    const tl = (v[1] + Math.sqrt(v[1] ** 2 + 2 * G * (ua - piso))) / G, ti = Math.min(tt, tl), gi = (azar(variante, i + 50) - 0.5) * 10;
+    L.push({ f: f0 + v[0] * ti, u: Math.max(piso, ua + v[1] * ti - G * ti * ti / 2), s: s0 + v[2] * ti, giro: gi * ti, tumba: ti < tl ? gi * ti * 0.7 : Math.round(gi * tl * 0.7 / Math.PI) * Math.PI, tecla: true });
+  }
+  return L;
+}
+
+// ---- el puesto: silla, escritorio largo (tramo), monitor, teclado y el mono ----
+// o: { mira: ±1 (mira hacia +x o -x), giro: grados hacia la cámara, x, z: posición del puesto, ancho del tramo de mesa }
+const MADERA = '#d9dde3', MADERA2 = '#aab3bf', PATA = '#8c96a3', SILLA = '#8f9bad', SILLA2 = '#646f80', TECLA = '#363e4c', TECLAS = '#8f9cb2', MONITOR = '#b9c1cc', PANTALLA = '#6fae8a';
+export function puesto(esp, nombre, t, o = {}) {
+  const { mira = 1, giro = 0, x = 0, z = 0, mesa = true, conMono = true } = o;
+  const E = ESPECIES[esp], P = pose(nombre, t, o.estilo), hay = conMono && P.mono !== false;
+  const g = (mira > 0 ? 0 : Math.PI) + (giro * Math.PI / 180) * mira;
+  let F = [Math.cos(g), 0, Math.sin(g)];                         // hacia donde mira
+  let S = nz(cr(F, Y)); if (S[2] < 0) S = mu(S, -1);              // costado que da a la cámara (ahí van los brazos y piernas "de adelante")
+  let base = [x, 0, z];
+  const W = (f, u, s = 0) => ad(base, ad(ad(mu(F, f), mu(Y, u)), mu(S, s)));
+  const D2 = (pt, s = 0) => W(pt[0] - 20, 41 - pt[1], s);         // de los números 2D al mundo
+  let ejes = [F, Y, S];
+  const L = [];
+  const parte = (g, c, f, extra = {}) => L.push({ g, c, f, ...extra });
+  const pelo = rampa(E.pelo), atras = rampa(mix(hx(E.pelo), [16, 10, 26], 0.18)), cara = rampa(E.cara), hoc = rampa(E.hocico), oreja = rampa(E.oreja), mano = rampa(E.mano);
+  // silla
+  if (P.silla != null) {
+    const sx = P.silla, s1 = rampa(SILLA), s2 = rampa(SILLA2), m = rampa(PATA);
+    parte('silla', s1, caja(W(-1.5 + sx, 12.7, 0), ejes, [4.6, 0.75, 4.6]));
+    parte('respaldo', s1, caja(W(-7.6 + sx, 22.2, 0), ejes, [0.8, 5, 4.2]));
+    parte('respaldo', s2, cap(W(-5.6 + sx, 13.4, 0), W(-7.4 + sx, 17.6, 0), 0.7));
+    parte('columna', s2, cap(W(-1.5 + sx, 3.4, 0), W(-1.5 + sx, 12, 0), 0.75));
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, e = W(-1.5 + sx + Math.cos(a) * 5.2, 2.4, Math.sin(a) * 5.2);
+      parte('base', s2, cap(W(-1.5 + sx, 3.2, 0), e, 0.6)); parte('ruedas', m, esf(ad(e, [0, -1.2, 0]), 1.05)); }
+  }
+  // escritorio: tramo de mesa larga (tapa gruesa, faldón y patas con travesaño), monitor y teclado
+  if (P.escritorio && mesa) {
+    const mad = rampa(MADERA), m2 = rampa(MADERA2), pt = rampa(PATA), hw = o.ancho ?? 7.6;
+    parte('mesa', mad, caja(W(17, 15, 0), ejes, [6, 1.1, hw]));
+    parte('faldon', m2, caja(W(17, 12.6, 0), ejes, [5.2, 1.4, hw - 0.3]));
+    for (const s of [-hw + 0.8, hw - 0.8]) { parte('patas', pt, caja(W(11.8, 6.6, s), ejes, [0.55, 6.6, 0.55])); parte('patas', pt, caja(W(22.2, 6.6, s), ejes, [0.55, 6.6, 0.55])); }
+    parte('patas', pt, caja(W(17, 2.6, hw - 0.8), ejes, [5.2, 0.4, 0.4]));
+    // sin monitor ni mouse: solo teclean (pedido del usuario)
+    // teclado: carcasa clara y baja, dos filas de teclas oscuras grandes y la barra espaciadora del lado del mono
+    // (las teclas que tocan las manos se hunden al teclear). Roto: dos mitades separadas y teclas sueltas.
+    const KF = 14.8, KU = 16.1;
+    if (P.teclado === 'sano') teclado(parte, W(KF, KU + 0.4 + (P.salta || 0), 0), F, Y, S, 0, P.tecla);
+    else if (P.teclado === 'roto') for (const z of piezasRotas(P.rotoT ?? Infinity, hw, P.variante ?? o.variante ?? 0)) {
+      const cg = Math.cos(z.giro), sg = Math.sin(z.giro), ct = Math.cos(z.tumba), st = Math.sin(z.tumba);
+      const A = ad(mu(F, cg), mu(S, sg)), Wd = sb(mu(S, cg), mu(F, sg)), U = ad(mu(Y, ct), mu(Wd, st)), Wt = sb(mu(Wd, ct), mu(Y, st));
+      if (z.tecla) parte('migas', rampa(TECLA), caja(W(z.f, z.u, z.s), [A, U, Wt], [0.55, 0.3, 0.75]));
+      else teclado(parte, W(z.f, z.u, z.s), A, U, Wt, z.mitad);
+    }
+  }
+  if (hay && P.cuerpo) { // el mono (no los muebles) girado hacia la cámara, sobre su propio lugar: el punto entre los pies no se mueve
+    const pie = [(P.pieA[0] + P.pieF[0]) / 2, Math.max(P.pieA[1], P.pieF[1])], antes = D2(pie);
+    F = nz(ad(mu(F, Math.cos(P.cuerpo)), mu(S, Math.sin(P.cuerpo)))); S = nz(cr(F, Y)); if (S[2] < 0) S = mu(S, -1); ejes = [F, Y, S];
+    base = ad(base, sb(antes, D2(pie)));
+  }
+  if (hay && P.teclado === 'mano') { // el teclado en las manos, inclinado hacia el mono
+    const c = Math.cos(P.tecladoInc || 0), si = Math.sin(P.tecladoInc || 0);
+    teclado(parte, D2(P.tecladoEn), sb(mu(F, c), mu(Y, si)), ad(mu(Y, c), mu(F, si)), S);
+  }
+  if (hay) {
+    // cola
+    if (!E.sinCola) {
+      const tipo = P.cola || E.cola || 'cuelga';
+      const pts2 = tipo === 'arriba' ? [[-4.2, 2.6], [-7.6, 4.2], [-10.4, 1.8], [-11, -2], [-9.4, -4]] : tipo === 'suelo' ? [[3, 0.4], [7, 1.6], [10.5, 1.8], [12.6, 0.2]]
+        : [[-4.2, 2.6], [-6.8, 6.6], [-8.8, 11.4], [-11.6, 12.2], [-12.4, 10]];
+      let pts = pts2.map(([dx, dy]) => D2([P.cadera[0] + dx, P.cadera[1] + dy], -0.6));
+      if (P.silla === 0 && tipo !== 'suelo' && P.cadera[1] > 26) { // solo si está sentado en la silla
+        // sentado: la cola sale por detrás, pasa por encima del asiento y por el hueco bajo el respaldo (al costado del
+        // caño) y cae detrás de la silla hacia el piso, sin tocarlo; la prensil sube por detrás del respaldo
+        const c = D2([P.cadera[0] - 1.6, P.cadera[1] + 0.6], 1.2), w = (f, u) => W(f, u, 1.9);
+        pts = tipo === 'arriba' ? [c, w(-4, 14.9), w(-7.8, 15.4), w(-10.4, 17), w(-11.4, 20.6), w(-10.4, 23.4)]
+          : [c, w(-4, 14.9), w(-7.8, 15.4), w(-10.2, 12.6), w(-11, 8.6), w(-10.6, 5.2), w(-9.4, 4.2)];
+      }
+      const n = E.colaCorta ? 2 : pts.length - 1;
+      for (let i = 0; i < n; i++) parte('cola', atras, cap(pts[i], pts[i + 1], 0.95 - i * 0.05), { pelo: true });
+    }
+    // piernas (la rodilla va adelante)
+    for (const [lado, pie, c] of [[-1, P.pieA, atras], [1, P.pieF, pelo]]) {
+      const h = D2(P.cadera, lado * 1.9), pf = D2(pie, lado * 2.1), r = ik3(h, pf, 7.8, 9.4, ad(F, mu(Y, 0.3)));
+      parte('pierna' + lado, c, cap(h, r.codo, 2.35), { pelo: true }); parte('pierna' + lado, c, cap(r.codo, r.fin, 1.7), { pelo: true });
+      const pd = P.pieDir ? P.pieDir[lado > 0 ? 1 : 0] : [2.6, 0.6];
+      parte('pie' + lado, mano, cap(r.fin, ad(r.fin, ad(mu(F, pd[0]), mu(Y, -pd[1]))), 1.15));
+    }
+    // torso (un poco girado hacia la cámara cuando la pose lo pide)
+    const cad = D2(P.cadera), cue = D2(P.cuello);
+    parte('torso', pelo, cap(cad, cue, 3.5), { pelo: true }); parte('torso', pelo, esf(ad(cad, mu(F, 0.6)), 3.9), { pelo: true });
+    if (E.largo) { parte('torso', pelo, cap(ad(cue, mu(F, -3)), ad(cad, mu(F, -3.4)), 2.2), { pelo: true }); }
+    if (E.pecho) parte('torso', rampa(E.pecho), cap(ad(cue, ad(mu(F, 2.6), mu(Y, -1))), ad(cue, ad(mu(F, 2.9), mu(Y, -5))), 2));
+    if (E.lomo) parte('torso', rampa(E.lomo), cap(ad(cad, ad(mu(F, -2.9), mu(Y, 2.4))), ad(cue, ad(mu(F, -2.6), mu(Y, -1.4))), 1.8), { pelo: true });
+    if (E.trasero) parte('torso', rampa(E.trasero), eli(ad(cad, ad(mu(F, -3.1), mu(Y, 0.6))), ejes, [1.4, 2, 2.6]));
+    // brazos
+    const manos = {};
+    for (const [lado, m, abre, c] of [[-1, P.manoA, P.abreA, atras], [1, P.manoF, P.abreF, pelo]]) {
+      const hombro = ad(cue, ad(mu(S, lado * 3.1), mu(Y, -1.8)));
+      let fin = D2(m, P.lat ? P.lat[lado > 0 ? 1 : 0] : lado * (P.juntas != null ? 0.6 + P.juntas * 0.6 : 3.2));
+      const pista = abre ? ad(mu(S, lado * 1.2), mu(Y, -0.3)) : ad(mu(Y, -1), mu(S, lado * 0.5));
+      const r = ik3(hombro, fin, BRAZO[0], BRAZO[1], pista);
+      parte('brazo' + lado, c, cap(hombro, r.codo, 1.8), { pelo: true }); parte('brazo' + lado, c, cap(r.codo, r.fin, 1.55), { pelo: true });
+      parte('mano' + lado, mano, esf(r.fin, 1.55)); manos[lado] = r.fin;
+      if (E.flecos) for (const [a, b] of [[hombro, r.codo], [r.codo, r.fin]]) for (const k of [0.45, 0.8]) {
+        const q = ad(a, mu(sb(b, a), k)); parte('brazo' + lado, c, cap(q, ad(q, ad(mu(Y, -3), ad(mu(S, lado * 0.5), mu(F, -0.6)))), 0.75), { pelo: true });
+      }
+    }
+    // cabeza: ejes propios (adelante, abajo, costado), con la inclinación y el giro hacia la cámara
+    const ci = Math.cos(P.inclina), si = Math.sin(P.inclina), gg = (P.gira || 0) + 0.45; // la cabeza mira un poco hacia la cámara
+    const Fh = nz(ad(mu(F, Math.cos(gg)), mu(S, Math.sin(gg)))), Sh = nz(cr(Fh, Y)[2] < 0 ? mu(cr(Fh, Y), -1) : cr(Fh, Y));
+    const aF = sb(mu(Fh, ci), mu(Y, si)), aD = mu(ad(mu(Fh, si), mu(Y, ci)), -1);   // derivadas de hp en dx y dy
+    const C = D2([P.cuello[0] + P.cabezaD[0], P.cuello[1] + P.cabezaD[1]]), R = E.R * 0.92;
+    const hp = (dx, dy, dz = 0) => ad(ad(ad(C, mu(aF, dx)), mu(aD, dy)), mu(Sh, dz));
+    const he = [aF, mu(aD, -1), Sh];
+    parte('cuello', pelo, cap(cue, C, 2.6), { pelo: true });
+    parte('cabeza', pelo, esf(C, R), { pelo: true });
+    if (E.largo) parte('cabeza', pelo, eli(hp(-1.8, 1.4), he, [4.2, 5.2, 5.2]), { pelo: true });
+    if (E.gorro) parte('cabeza', rampa(E.gorro), eli(hp(-0.3, -3.1), he, [4.6, 2.6, 4.8]));
+    if (E.copete) for (const l of [-1, 1]) parte('cabeza', rampa(E.gorro), cap(hp(0.2, -4.6, l * 1.5), hp(-0.2, -6.6, l * 2.1), 0.75));
+    if (E.melena) parte('cabeza', rampa(E.melena), eli(hp(0.8, 0.9), he, [1.6, R * 1.12, R * 1.2]), { pelo: true });
+    for (const [a, b, c, d, e, f, r] of E.mechones || []) parte('cabeza', pelo, cap(hp(a, b, c), hp(d, e, f), r), { pelo: true });
+    if (E.orejaR) for (const l of [-1, 1]) parte('oreja', oreja, eli(hp(-1, -0.2, l * R * 0.92), he, [E.orejaR, E.orejaR, 0.7]));
+    if (E.mejillas) for (const l of [-1, 1]) parte('cara', rampa(E.mejillas), eli(hp(1.4, 0.9, l * 3), he, [1.4, 4.3, 1.6]));
+    parte('cara', cara, eli(hp(2.6, 0.5), he, [3.2, 3.9, 3.7]));
+    if (E.mejilla) for (const l of [-1, 1]) parte('cara', rampa(E.mejilla), eli(hp(1.2, 2.4, l * 2.6), he, [1.8, 1.4, 1.2]));
+    const hl = E.hocicoL, abre = P.abre ?? ({ grito: 1.6, bostezo: 1.5, abierta: 0.7, dientes: 0.4 }[P.boca] || 0);
+    parte('cara', hoc, eli(hp(3.4 + hl * 0.55, 2.3), he, [hl, 1.9, 2.4]));
+    parte('cara', hoc, eli(hp(3.2 + hl * 0.5, 3.5 + abre), he, [hl * 0.82, 1.2, 2]));
+    if (E.hocicoClaro) for (const l of [-1, 1]) parte('cara', rampa(E.hocicoClaro), eli(hp(3.4 + hl * 0.5, 1.9, l * 1.6), he, [hl * 0.8, 0.6, 0.7]));
+    if (E.nariz) parte('cara', rampa(E.nariz), cap(hp(3, 0.5), hp(3.3 + hl * 1.42, 1.6), 0.8));
+    if (E.barba) parte('barba', rampa(E.barba), eli(hp(1.4, 4.7 + abre * 0.6), he, [2.6, 1.6, 2.6]));
+    if (E.garganta) parte('barba', rampa(E.barba), eli(hp(1.2, 5.6 + abre * 0.7), he, [3.2, 2.6 + abre * 0.8, 3.4]), { pelo: true }); // el buche del aullador
+    if (E.barbita) parte('barba', rampa(E.barbita), eli(hp(2.4 + hl * 0.5, 4.5 + abre * 0.8), he, [1.5, 1.1, 1.5]));
+    // ojos, cejas, nariz y boca
+    const negro = [22, 14, 14], ceja = mix(cara.base, [30, 18, 18], 0.6);
+    for (const l of [-1, 1]) {
+      const o = hp(4.55, -0.75, l * 1.65);
+      if (P.ojos === 'cerrados') parte('cara', rampa(negro), cap(hp(4.6, -0.6, l * 1.1), hp(4.4, -0.6, l * 2.3), 0.3), { plano: true });
+      else if (P.ojos === 'apretados') { parte('cara', rampa(negro), cap(hp(4.6, -0.4, l * 1.0), hp(4.65, -1.0, l * 1.65), 0.3), { plano: true }); parte('cara', rampa(negro), cap(hp(4.65, -1.0, l * 1.65), hp(4.45, -0.4, l * 2.3), 0.3), { plano: true });
+        parte('cara', rampa(ceja), cap(hp(4.3, -2.3, l * 0.7), hp(4.1, -2.1, l * 2.6), 0.4), { plano: true }); }
+      else if (P.ojos === 'mareados') { parte('cara', rampa(negro), cap(hp(4.7, -1.3, l * 1.1), hp(4.5, 0, l * 2.2), 0.28), { plano: true }); parte('cara', rampa(negro), cap(hp(4.7, 0, l * 1.1), hp(4.5, -1.3, l * 2.2), 0.28), { plano: true }); }
+      else {
+        parte('cara', rampa([244, 240, 230]), eli(o, he, [0.75, 0.75, 0.85]), { plano: true });
+        parte('cara', rampa(negro), esf(ad(o, ad(mu(aF, 0.42), mu(Sh, l * 0.1))), 0.52), { plano: true });
+        const cj = P.ojos === 'enojados' ? [-1.6, -2.4] : P.ojos === 'tristes' ? [-2.3, -1.6] : [-1.95, -1.95];
+        parte('cara', rampa(ceja), cap(hp(4.3, cj[0], l * 0.7), hp(4.1, cj[1], l * 2.6), 0.42), { plano: true });
+      }
+      if (P.ojos === 'cerrados') parte('cara', rampa(ceja), cap(hp(4.3, -1.9, l * 0.7), hp(4.1, -1.9, l * 2.6), 0.4), { plano: true });
+      parte('cara', rampa(mix(hoc.base, negro, 0.7)), esf(hp(3.4 + hl * 1.5, 1.6, l * 0.55), 0.3), { plano: true });
+    }
+    const bc = hp(3.4 + hl * 1.2, 3.2 + abre * 0.5);
+    if (P.boca === 'bostezo') { const bo = hp(3.4 + hl * 1.25, 3.1 + abre * 0.55);
+      parte('cara', rampa([70, 14, 22]), eli(bo, he, [hl * 0.4, 0.55 + abre * 0.5, 0.95]), { plano: true });
+      parte('cara', rampa([212, 104, 116]), eli(ad(bo, mu(aD, 0.3 + abre * 0.3)), he, [hl * 0.36, 0.45, 0.75]), { plano: true });
+      for (const l of [-1, 1]) parte('cara', rampa([245, 240, 228]), esf(hp(3.5 + hl * 1.3, 3.2, l * 0.55), 0.3), { plano: true }); }
+    else if (P.boca === 'grito') { parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.5, abre * 0.62, 1.4]), { plano: true }); parte('cara', rampa([245, 240, 228]), cap(hp(3.4 + hl * 1.3, 3.2 - abre * 0.1, -1), hp(3.4 + hl * 1.3, 3.2 - abre * 0.1, 1), 0.3), { plano: true }); }
+    else if (P.boca === 'abierta' || P.boca === 'mastica') parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.35, P.boca === 'abierta' ? 0.55 : 0.3, 1]), { plano: true });
+    else if (P.boca === 'dientes') parte('cara', rampa([245, 240, 228]), eli(bc, he, [hl * 0.35, 0.45, 1.3]), { plano: true });
+    else parte('cara', rampa(mix(hoc.base, negro, 0.6)), cap(hp(3.4 + hl * 1.3, 3.3 + (P.boca === 'triste' ? 0.2 : 0), -1.2), hp(3.4 + hl * 1.3, 3.2, 1.2), 0.24), { plano: true });
+    if (P.banana && manos[1]) {
+      const B = P.banana, h = manos[1], amar = rampa('#f2cf3a', [90, 60, 10]), pulpa = rampa('#f3ead0', [70, 50, 20]), punta = rampa('#5a3a1c');
+      const d = B.comiendo ? nz(sb(bc, h)) : nz(ad(Y, mu(F, 0.55))), lat = nz(cr(d, Y)[0] || cr(d, Y)[2] ? cr(d, Y) : F), lat2 = nz(cr(d, lat));
+      const pt = x => ad(h, mu(d, x));
+      parte('banana', punta, cap(pt(-1.4), pt(-0.9), 0.3));
+      parte('banana', amar, cap(pt(-0.9), pt(1.4), 1.05));
+      if (!B.pelada) { parte('banana', amar, cap(pt(1.4), pt(5), 1.0)); parte('banana', punta, esf(pt(5.3), 0.4)); }
+      else {
+        const L = B.comiendo ? Math.min(B.largo, Math.hypot(...sb(bc, h)) - 0.3) : 5;
+        if (L > 1.2) parte('banana', pulpa, cap(pt(1.3), pt(L), 0.85));
+        const rad = [lat, mu(lat, -1), lat2];
+        for (let i = 0; i < 3; i++) {
+          const r = rad[i], base = ad(pt(1.3), mu(r, 0.7));
+          if (i < B.pelada && !(B.tirando && i === B.pelada - 1)) parte('cascara', amar, cap(base, ad(base, ad(mu(d, -2.2), mu(r, 1.2))), 0.5));
+          else if (i < B.pelada) parte('cascara', amar, cap(base, ad(base, ad(mu(d, 1), mu(r, 2))), 0.5));      // la tira que está arrancando
+          else parte('cascara', amar, cap(base, ad(pt(4.8), mu(r, 0.5)), 0.5));
+        }
+      }
+    }
+    if (P.burbuja) { // burbuja de dibujito: sale de la nariz y crece hacia adelante y abajo
+      // (con la cara contra la mesa, sale hacia el costado que da a la cámara y un poco hacia arriba)
+      const nar = hp(3.4 + hl * 1.4, 1.6, 0.6), b = P.burbuja;
+      parte('burbuja', rampa('#bfe4fb', [60, 110, 160]), esf(ad(nar, ad(mu(Sh, b * 0.95), mu(Y, b * 0.5))), b));
+    }
+    if (P.estrellas) { // estrellas de 5 puntas de frente a la cámara, girando en un anillo sobre la cabeza
+      const cam = camara(), oro = rampa('#ffe14d', [150, 70, 0]);
+      for (let i = 0; i < 3; i++) {
+        const a = t / 380 + i * 2.1, c0 = ad(C, [Math.cos(a) * 5, 8.6 + Math.sin(a * 2) * 0.3, Math.sin(a) * 2.6]), g0 = t / 250 + i;
+        parte('estrella' + i, oro, esf(c0, 0.75));
+        for (let k = 0; k < 5; k++) { const b = g0 + k * Math.PI * 2 / 5; parte('estrella' + i, oro, cap(c0, ad(c0, ad(mu(cam.R, Math.cos(b) * 1.5), mu(cam.U, Math.sin(b) * 1.5))), 0.42)); }
+      }
+    }
+  }
+  return L;
+}
+
+// ---- rasterizado ----
+const ruido = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// partes: lista de puesto(); vista: { x0, y0, w, h } en unidades de pantalla; q = píxeles por unidad
+export function rasterizar(partes, vista, q = 2, sombras = []) {
+  const cam = camara(), W = Math.round(vista.w * q), H = Math.round(vista.h * q);
+  const prof = new Float32Array(W * H).fill(Infinity), id = new Int32Array(W * H).fill(-1), nor = new Float32Array(W * H * 3);
+  const O0 = (sx, sy) => ad(ad(mu(cam.R, sx), mu(cam.U, -sy)), mu(cam.D, -500));
+  for (let i = 0; i < partes.length; i++) {
+    const f = partes[i].f, [a, b, c, d] = cajaPantalla(f, cam);
+    const x0 = Math.max(0, Math.floor((a - vista.x0) * q)), x1 = Math.min(W - 1, Math.ceil((c - vista.x0) * q));
+    const y0 = Math.max(0, Math.floor((b - vista.y0) * q)), y1 = Math.min(H - 1, Math.ceil((d - vista.y0) * q));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const h = choque(f, O0(vista.x0 + (x + 0.5) / q, vista.y0 + (y + 0.5) / q), cam.D);
+      if (h && h.t < prof[y * W + x]) { const k = y * W + x; prof[k] = h.t; id[k] = i; nor[k * 3] = h.n[0]; nor[k * 3 + 1] = h.n[1]; nor[k * 3 + 2] = h.n[2]; }
+    }
+  }
+  const d = new Uint8ClampedArray(W * H * 4);
+  // sombras en el piso (elipses suaves debajo de cada puesto)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (id[y * W + x] >= 0) continue;
+    const O = O0(vista.x0 + (x + 0.5) / q, vista.y0 + (y + 0.5) / q), t = -O[1] / cam.D[1], P = ad(O, mu(cam.D, t));
+    let a = 0; for (const s of sombras) { const u = ((P[0] - s.x) / s.rx) ** 2 + ((P[2] - s.z) / s.rz) ** 2; if (u < 1) a = Math.max(a, (1 - u) * s.a); }
+    if (a > 0.02) { const k = (y * W + x) * 4; d[k] = 28; d[k + 1] = 36; d[k + 2] = 54; d[k + 3] = Math.round(Math.min(1, a) * 255); }
+  }
+  const g = i => (i < 0 ? null : partes[i].g);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x, i = id[k]; if (i < 0) continue;
+    const P = partes[i], c = P.c;
+    let borde = 0;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const xx = x + dx, yy = y + dy, j = xx < 0 || yy < 0 || xx >= W || yy >= H ? -1 : id[yy * W + xx];
+      if (j < 0) borde = 2; else if (g(j) !== P.g && prof[yy * W + xx] > prof[k] + 0.9 && borde < 1) borde = 1;
+    }
+    let col;
+    if (P.plano) col = c.base;
+    else if (borde) col = borde === 2 ? c.borde : mix(c.borde, c.osc, 0.4);
+    else {
+      const I = 0.3 + 0.7 * Math.max(0, nor[k * 3] * LUZ[0] + nor[k * 3 + 1] * LUZ[1] + nor[k * 3 + 2] * LUZ[2]);
+      col = I < 0.5 ? c.osc : I < 0.82 ? c.base : c.luz;
+      if (P.pelo && col !== c.luz && (x + 2 * y) % 5 === 0 && ruido(x, y) < 0.5) col = mix(col, c.osc, 0.7);
+    }
+    const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  return new ImageData(d, W, H);
+}
+// Proyección de un punto del mundo a la pantalla (en unidades), para encuadrar.
+export function aPantalla(p) { const cam = camara(); return [dt(p, cam.R), -dt(p, cam.U)]; }
+// Rectángulo de pantalla que ocupa una lista de partes (para encuadrar), con margen.
+export function encuadre(partes, m = 1) {
+  const cam = camara(); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const P of partes) { const r = cajaPantalla(P.f, cam); a = Math.min(a, r[0]); b = Math.min(b, r[1]); c = Math.max(c, r[2]); d = Math.max(d, r[3]); }
+  return { x0: a - m, y0: b - m, w: c - a + 2 * m, h: d - b + 2 * m };
+}

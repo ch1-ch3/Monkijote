@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mono títere 3D: plantillas</title>
+<style>
+  body { margin: 0; background: #c3ccd8; font: 14px/1.3 system-ui, sans-serif; color: #1b2230; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p { margin: 0 0 10px; }
+  canvas { image-rendering: pixelated; } .fila { display: flex; gap: 6px; align-items: flex-end; margin-bottom: 6px; } .nom { width: 84px; font-weight: 600; flex: none; align-self: center; }
+  nav a { margin-right: 12px; } .cab { display: flex; gap: 6px; margin-left: 90px; font-size: 12px; }
+</style>
+</head>
+<body>
+<nav><a href="?vista=mesa">Mesa</a><a href="?vista=especies">Especies</a><a href="?vista=poses">Poses</a><a href="?vista=mono&esp=chimpance">Un mono</a></nav>
+<h1 id="tit"></h1><p id="sub"></p>
+<div id="out"></div>
+<script type="module">
+import { puesto, rasterizar, encuadre, ESPECIES, POSES, ESTILOS, CAM } from '../js/titere3d.js';
+const prm = new URLSearchParams(location.search); CAM.yaw = +(prm.get('yaw') ?? 22); CAM.pitch = +(prm.get('pitch') ?? 30);
+const vista = new URLSearchParams(location.search).get('vista') || 'mesa';
+const q = +(new URLSearchParams(location.search).get('q') || 2), zoom = +(new URLSearchParams(location.search).get('zoom') || 2);
+const out = document.getElementById('out'), T = () => window.T ?? performance.now();
+const especies = Object.keys(ESPECIES);
+function lienzo(img, z = zoom) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.style.width = img.width * z + 'px'; c.getContext('2d').putImageData(img, 0, 0); return c; }
+const SEP = 42, ANCHO = 34;
+function mesa(t, filas = 3, poses) {
+  const L = [], sombras = [];
+  for (let i = 0; i < filas; i++) for (const lado of [0, 1]) {
+    const k = i * 2 + lado, esp = especies[k % especies.length], pose = poses ? poses[k % poses.length] : 'teclear';
+    const x = lado ? SEP : 0, z = -i * ANCHO;
+    L.push(...puesto(esp, pose, t + k * 37, { mira: lado ? -1 : 1, x, z, ancho: ANCHO / 2 }));
+    sombras.push({ x: lado ? SEP - 2 : 2, z, rx: 9, rz: 6, a: 0.35 }, { x: SEP / 2, z, rx: 12, rz: 8.5, a: 0.3 });
+  }
+  return { L, sombras };
+}
+function dibujar() {
+  out.innerHTML = '';
+  const t = T();
+  if (vista === 'mesa') {
+    document.getElementById('tit').textContent = 'Mesa larga, monos enfrentados (vista desde arriba)';
+    document.getElementById('sub').textContent = 'Como en tu referencia: la mesa va hacia el fondo y los monos se sientan a los dos lados. 6 especies.';
+    const { L, sombras } = mesa(t, 3, ['teclear', 'teclear', 'comer', 'teclear', 'gritar', 'dormir']);
+    out.appendChild(lienzo(rasterizar(L, encuadre(L, 2), q, sombras), 3));
+  } else if (vista === 'detalle') {
+    // una pose, varios momentos de la animación (columnas) y tres especies (filas), bien grande
+    const pose = prm.get('pose') || 'comer', paso = +(prm.get('paso') || 300), n = +(prm.get('n') || 8);
+    document.getElementById('tit').textContent = 'Pose: ' + pose + ' (cuadro por cuadro)';
+    for (const esp of (prm.get('esp') || 'chimpance,mandril,orangutan').split(',')) {
+      const fila = document.createElement('div'); fila.className = 'fila'; fila.innerHTML = `<div class="nom">${ESPECIES[esp].nombre}</div>`;
+      for (let i = 0; i < n; i++) { const L = puesto(esp, pose, t + i * paso, { mira: 1 }); const v = { x0: -16, y0: -36, w: 44, h: 40 }; fila.appendChild(lienzo(rasterizar(L, v, q, [{ x: 2, z: 0, rx: 9, rz: 6, a: 0.35 }]), +(prm.get('z') || 3))); }
+      out.appendChild(fila);
+    }
+  } else if (vista === 'mono') {
+    // todas las poses de un solo mono, grandes y con su nombre (para corregir poses sobre una especie)
+    const esp = prm.get('esp') || 'chimpance', z = +(prm.get('z') || 3);
+    document.getElementById('tit').textContent = 'Todas las poses: ' + ESPECIES[esp].nombre;
+    document.getElementById('sub').innerHTML = 'Otra especie: ' + especies.map(e => `<a href="?vista=mono&esp=${e}">${ESPECIES[e].nombre}</a>`).join(' · ');
+    const grilla = document.createElement('div'); grilla.style.cssText = 'display:grid;grid-template-columns:repeat(4,max-content);gap:10px 18px';
+    // las poses con varios estilos (las que hacen todos a la vez) se muestran una vez por estilo: aplaudir#0, #1...
+    for (const p of POSES.flatMap(p => ESTILOS[p] ? Array.from({ length: ESTILOS[p] }, (_, k) => p + '#' + k) : [p])) {
+      const c = document.createElement('div'); c.innerHTML = `<div style="font-weight:600">${p}</div>`;
+      const L = puesto(esp, p, t, { mira: 1 }), v = { x0: -16, y0: -48, w: 54, h: 60 };
+      c.appendChild(lienzo(rasterizar(L, v, q, [{ x: 2, z: 0, rx: 9, rz: 6, a: 0.35 }]), z)); grilla.appendChild(c);
+    }
+    out.appendChild(grilla);
+  } else {
+    const poses = vista === 'especies' ? ['teclear', 'comer', 'gritar', 'dormir'] : POSES;
+    document.getElementById('tit').textContent = vista === 'especies' ? 'Las 6 especies' : 'Las ' + POSES.length + ' poses';
+    const z = vista === 'especies' ? zoom : 1;
+    const cab = document.createElement('div'); cab.className = 'cab'; out.appendChild(cab);
+    for (const esp of especies) {
+      const fila = document.createElement('div'); fila.className = 'fila'; fila.innerHTML = `<div class="nom">${ESPECIES[esp].nombre}</div>`;
+      for (const p of poses) { const L = puesto(esp, p, t, { mira: 1 }); const v = { x0: -16, y0: -38, w: 50, h: 50 }; fila.appendChild(lienzo(rasterizar(L, v, q, [{ x: 2, z: 0, rx: 9, rz: 6, a: 0.35 }]), z)); }
+      out.appendChild(fila);
+    }
+  }
+}
+dibujar();
+if (window.T == null) setInterval(dibujar, 150);
+window.listo = true;
+</script>
+</body>
+</html>
