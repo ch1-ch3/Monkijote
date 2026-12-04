@@ -34,8 +34,8 @@ const CABLE = { teclado: 16.8, une: 7, grosor: 0.6, precinto: 1.3, color: '#2b30
 const SEP = 42;
 const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-export const PRI = { merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
+export const PRI = { avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
+const NO_LABEL = new Set(['avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 const BUB_COL = { normal: '#1b2230', grito: '#c0262d', zzz: '#3a5bc7', golpe: '#a0430a' };
 export const MAX_PEELS = 40;
@@ -52,7 +52,8 @@ const ROMPER_PRE = 950;  // el tercer golpe de 'romper' (1400 ms) cae con el ¡P
 const COMER_JEFE = 14 * 360; // largo de 'jcomer'
 const desfase = id => (id * 2654435761 >>> 0) % 9973;   // cada mono va a su ritmo
 const estiloDe = (id, n) => (id * 7 + (id >> 2) + 1) % n; // estilos de las poses grupales, repartidos por mono
-const TECLEA_MS = 2600;  // sin teclear hace menos que esto sigue con las manos en el teclado (si no, se echa atrás)
+const TECLEA_MS = 2600;
+const TIRO_MS = 700;      // la pose 'tirarAtras' (la cáscara sale a los 180 ms)  // sin teclear hace menos que esto sigue con las manos en el teclado (si no, se echa atrás)
 
 export class Scene {
   constructor(canvas, engine, screen) {
@@ -67,6 +68,8 @@ export class Scene {
     this.hoverMonkey = -1; this.hoverCell = null;
     this.strip = null;      // franja de hallazgos (Hallazgos), la pone main.js
     this.peels = [];        // cáscaras en el piso: {x, y, k}
+    this.vuelan = [];       // cáscaras en el aire (de la mano al piso)
+    this.tiros = new Map(); // id → instante en que tiró la cáscara por encima del hombro (pose 'tirarAtras')
     this.boss = null;       // {x, y (pies), k, frame} mientras el jefe está en escena
     this.toolHover = false; // hay una herramienta elegida: resaltar el mono bajo el cursor
     this.eventos = null;    // F4: eventos (globos, caminantes, oscuridad, bitácora); lo pone main.js
@@ -96,9 +99,20 @@ export class Scene {
   // Centro aproximado del mono (para distancias y efectos).
   center(id) { const s = this.slots[id], sz = CELL * s.k; return { x: s.x + sz / 2, y: s.y + 10 * s.k, k: s.k }; }
   // Tira una cáscara al piso cerca del mono (tope: las más viejas se van).
-  addPeel(id, rnd = Math.random) { // F10 (D49): la tira para atrás, por encima de la silla, al pasillo
+  addPeel(id, rnd = Math.random, now = performance.now()) { // F10 (D49): la tira para atrás, por encima de la silla, al pasillo
     const s = this.slots[id], p = piso(s.wx - s.mira * (15 + rnd() * 7), s.wz + (rnd() - 0.5) * 22), k = kDeY(p.y);
-    this.peels.push({ x: p.x - 3.5 * k, y: p.y - 1.5 * k, k });
+    // la cáscara sale volando por detrás de la cabeza (como en el arte de Gemini) y cae al piso; el mono hace el gesto
+    const h = this._cabeza(id), c = this.center(id), de = h ? { x: h.x, y: h.y - h.r } : { x: c.x, y: c.y - 8 * s.k };
+    this.tiros.set(id, now);
+    this.vuelaCascara(de, { x: p.x, y: p.y, k }, now + 180, (s.mira > 0) === !this._flip(s) ? -1 : 1);
+  }
+  // Una cáscara en el aire: de (punto lógico) al piso (a: pies de la cáscara), girando; al llegar queda en el piso.
+  vuelaCascara(de, a, t0, giro = -1) {
+    const d = Math.hypot(a.x - de.x, a.y - de.y);
+    this.vuelan.push({ de, a, t0, t1: t0 + 520 + d * 4, alto: 14 + d * 0.35, giro, k0: a.k });
+  }
+  _pisarCascara(a) {
+    this.peels.push({ x: a.x - 3.5 * a.k, y: a.y - 1.5 * a.k, k: a.k });
     if (this.peels.length > MAX_PEELS) this.peels.shift();
   }
 
@@ -313,6 +327,7 @@ export class Scene {
     const m = this.mon[id], typing = now - m.last < ANIM_MS;
     switch (st) {
       case 'comer': return ['comer', Math.floor(now / 260) & 1];
+      case 'avion': case 'papel': case 'rubik': return ['parado', 0]; // con el títere: poseDe (arte de prueba: quieto)
       case 'caminar': return ['vacio', 0];
       case 'roto': return now - from < EV.paignton.golpeMs ? ['enojado', now - from < EV.paignton.golpeMs / 2 ? 0 : 1] : ['roto', Math.floor(now / 700) & 1];
       case 'paignton': return ['enojado', typing ? m.phase : 0];
@@ -342,6 +357,9 @@ export class Scene {
   // Mismos modificadores y prioridades que _state; las poses grupales usan un estilo por mono.
   _pose(id, now) {
     const { st, from, until } = this._activo(id, now), m = this.mon[id], t = now + desfase(id);
+    const tc = this.tiros?.get(id); // terminó la banana: tira la cáscara por encima del hombro
+    if (tc != null) { if (now - tc < TIRO_MS) return { a: 'tirarAtras', t: now - tc }; this.tiros.delete(id); }
+    if (st === 'avion' || st === 'papel' || st === 'rubik') { const q = this.eventos?.poseDe(id, now); if (q) return q; }
     switch (st) {
       case 'comer': return { a: 'comer', t: Math.min(4799, (now - from) * 4800 / BANANA.eatMs) }; // mira, pela y come
       case 'merienda': return { a: 'comer', i: 0 };                                                // con la banana entera
@@ -411,7 +429,13 @@ export class Scene {
     const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo, tit = TIT.listo;
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0); nuevoCuadro();
     c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+    if (this.vuelan.length) { // las que ya cayeron quedan en el piso
+      const quedan = [];
+      for (const v of this.vuelan) if (now >= v.t1) this._pisarCascara(v.a); else quedan.push(v);
+      this.vuelan = quedan;
+    }
     for (const p of this.peels) this._peel(c, p.x, p.y, p.k);
+    if (ev && tit) for (const o of ev.tirados) this._cosa(c, o.obj, o.x, o.y, o.k); // aviones, cubos y bollos en el piso
     // actores que caminan (jefe y monos del resbalón), ordenados por la altura de los pies
     const actors = [];
     if (this.boss) actors.push({ y: this.boss.y, draw: () => this._drawBoss(c, now) });
@@ -438,6 +462,8 @@ export class Scene {
     } }
     while (ai < actors.length) actors[ai++].draw();
     if (!tit) for (const r of rocks) this._rock(c, r.s, r.x, now); // con el títere, rompe el teclado a golpes ('romper')
+    for (const v of this.vuelan) if (now >= v.t0) this._cascaraVuela(c, v, now);
+    if (ev && tit) for (const p of ev.props) if (p.kind === 'vuela' && now >= p.t0) this._vuela(c, p, now);
     if (ev) for (const p of ev.props) if (p.kind === 'bollo') { const b = bolloPos(p, now); drawProp(c, 'bollo', b.frame, Math.round(b.x - 8 * b.k), Math.round(b.y - 8 * b.k), b.k); }
     const dark = this.dark = this._isDark(now);
     if (dark) {
@@ -498,7 +524,6 @@ export class Scene {
       c.fillStyle = 'rgba(40,50,70,.35)'; c.fillRect(Math.round(b.x - 5 * b.k), Math.round(b.y - b.k), 10 * b.k, 2 * b.k); // sombra
       drawSprite(c, BOSS, 'caminar', b.frame, Math.round(b.x - sz / 2), Math.round(b.y - sz), b.k);
     }
-    if (b.radius) { c.strokeStyle = 'rgba(143,208,255,.35)'; c.lineWidth = 1; c.beginPath(); c.ellipse(b.x, b.y, b.radius.rx, b.radius.ry, 0, 0, Math.PI * 2); c.stroke(); }
   }
   // F10 (D46): el jefe títere. Camina de frente, de espaldas o de costado según hacia dónde va (suavizado); parado:
   // reta al mono que fue a ver (mirándolo), come la banana robada o espera acomodándose el saco. false: falta la página.
@@ -585,7 +610,33 @@ export class Scene {
       drawBubble(c, b.text, x, y, f, BUB_COL[b.kind] || BUB_COL.normal);
     }
   }
+  // Una cosa tirada (horneada como 'obj/<obj>Piso') con su base en (x, y) del piso, al tamaño de la profundidad k.
+  _cosa(c, obj, x, y, k, flip = false) {
+    const f = cuadro('obj/' + obj + 'Piso', 0); if (!hayCuadro(f)) return;
+    const D = this.SD; c.setTransform(1, 0, 0, 1, 0, 0);
+    dibujar(c, f, x * D, y * D, U * k * D / TIT.meta.q.mono, flip, false);
+    c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+  }
+  // Algo que vuela (eventos.js: _vuela): de la mano del que tira a la cabeza del otro (o al piso) en arco; si pegó, cae.
+  _vuela(c, p, now) {
+    const pto = id => { const h = this._cabeza(id), s = this.slots[id]; return h ? { x: h.x, y: h.y, k: s.k } : { ...this.center(id), k: s.k }; };
+    const a = pto(p.de), b = typeof p.a === 'number' ? pto(p.a) : p.a;
+    let x, y, k;
+    if (now < p.t1) { const u = (now - p.t0) / (p.t1 - p.t0), alto = 10 + Math.hypot(b.x - a.x, b.y - a.y) * 0.25;
+      x = a.x + (b.x - a.x) * u; y = a.y + (b.y - a.y) * u - alto * 4 * u * (1 - u); k = a.k + (b.k - a.k) * u; }
+    else { const u = Math.min(1, (now - p.t1) / Math.max(1, p.t2 - p.t1)); x = b.x + (p.piso.x - b.x) * u; y = b.y + (p.piso.y - b.y) * u * u; k = b.k + (p.piso.k - b.k) * u; }
+    this._cosa(c, p.obj, x, y, k, b.x < a.x);
+  }
+  _cascaraVuela(c, v, now) {
+    const u = Math.min(1, (now - v.t0) / (v.t1 - v.t0)), x = v.de.x + (v.a.x - v.de.x) * u, y = v.de.y + (v.a.y - v.de.y) * u - v.alto * 4 * u * (1 - u);
+    const im = ARTE.cascaraVuela, k = v.k0;
+    if (!im) { this._peel(c, x - 3.5 * k, y - 2 * k, k); return; }
+    const w = 5.5 * k, h = w * im.height / im.width;
+    c.save(); c.translate(x, y - h / 2); c.rotate(v.giro * u * Math.PI * 2.5); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore();
+  }
   _peel(c, x, y, k) {
+    const im = ARTE.cascara;
+    if (im) { const w = 7 * k, h = w * im.height / im.width; c.drawImage(im, Math.round(x + 3.5 * k - w / 2), Math.round(y + 3 * k - h), Math.round(w), Math.round(h)); return; }
     const px = (dx, dy, col) => { c.fillStyle = col; c.fillRect(x + dx * k, y + dy * k, k, k); };
     for (const [dx, dy] of [[0, 1], [1, 0], [2, 1], [3, 1], [4, 1], [5, 0], [6, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2]]) px(dx, dy, '#e2c13a');
     px(3, 1, '#7a5a14'); px(0, 1, '#9b7b1f'); px(6, 1, '#9b7b1f'); px(2, 2, '#b99a1f');

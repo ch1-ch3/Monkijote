@@ -7,7 +7,7 @@ import { kDeY, camino, tiempos, enLugar, enPiso, piso, zDeY, distLugares } from 
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
   intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
-  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1 }, // F7: bostezo con el peso del grito; F10: robo de banana
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
   quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
@@ -57,6 +57,16 @@ export const CFG = {
   // la come ahí delante (comerMs). El mono se queda enojado y teclea más lento (lentoMul) un rato (enojoMs). Si el jefe
   // no llega en topeMs (ocupado con otra cosa), el mono se la come solo, sin enojo.
   robo: { lentoMul: 0.5, enojoMs: [10000, 15000], comerMs: 4600, topeMs: 40000 },
+  // Guerra de aviones de papel: uno le tira un avión a un vecino; el que recibe contesta (pResponde) y a veces se suma
+  // otro vecino (pSuma). Con jefe: a los jefeTras tiros alguien lo llama sin querer (el ruido) y viene a cortarla; los
+  // tiros siguen hasta que llega (tope: maxTiros; después esperan con el avión en la mano). Sin jefe, se apaga sola.
+  avion: { maxTiros: [10, 16], pResponde: 0.85, pSuma: 0.45, pensarMs: [500, 1300], tirarMs: 800, soltarMs: 430, velVuelo: 0.16,
+    caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 1800, topeMs: 45000, finSinJefeMs: 1500 },
+  // Papel: dobla una hoja por la mitad una y otra vez (2^n capas). Siete dobleces salen; el octavo no (forcejea y la tira).
+  papel: { tomarMs: 900, dobleMs: 650, dobleMasMs: 220, forcejeoMs: 2600, tirarMs: 800, grosorMm: 0.1 },
+  // Cubo de Rubik: lo gira al azar un rato; casi nunca lo arma (pArma: no es azar, ese mono sabe) y si no, lo revolea.
+  rubik: { ms: [6000, 10000], giroMs: 480, pArma: 0.05, festejoMs: 2800, enojoMs: 1300, tirarMs: 800, aplauden: [2, 4],
+    posiciones: 43252003274489856000n, girosPorS: 2 },
   critico: { minLen: 5, mirarMs: 800, ms: 4200, sinPalabraMs: null, letrasPorRara: 53000, sinRarasFactor: 1.5, bolloMinLen: 5, volarMs: 1100,
     // F10 (D47): ya no aplaude uno solo: reacciona un grupo según el largo de la palabra (vecinos además del crítico).
     // La reacción arranca en el crítico y se contagia hacia afuera (el más cercano primero), con ondaMs entre uno y otro.
@@ -68,7 +78,7 @@ export const CFG = {
 export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
-  quijote: 'Quijote', robo: 'El jefe roba una banana',
+  quijote: 'Quijote', robo: 'El jefe roba una banana', avion: 'Guerra de aviones', papel: 'Papel: 7 dobleces', rubik: 'Cubo de Rubik',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -78,7 +88,10 @@ export const TIPOS = {
   grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', pantalla: 'mirando la pantalla x0', pantallaPie: 'de pie mirando la pantalla x0', bollo: 'tirando un bollo x0',
   quijote: 'escribe el Quijote (no es azar: no cuenta) x0', mirar: 'mirando al del Quijote x0',
   merienda: 'por comerse una banana x0', robado: 'enojado: le robaron la banana x0,5',
+  avion: 'guerra de aviones x0', papel: 'doblando un papel x0', rubik: 'con el cubo de Rubik x0',
 };
+const CON_POSE = new Set(['avion', 'papel', 'rubik']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
+const MAX_TIRADOS = 30;
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
 export const TINTA_QUIJOTE = '#d59bff'; // F11: color de las letras forzadas en la pantalla
@@ -169,6 +182,9 @@ export class Eventos {
     this.vecT = vecinos(slots, Infinity);           // F10: todos, del más cercano al más lejano (la ovación llega lejos)
     this.queue = []; this.activos = []; this.taken = new Set(); this.n = 0;
     this.bubbles = []; this.walkers = []; this.props = []; this.dark = null;
+    this.tirados = []; // aviones, cubos y bollos que quedaron en el piso: { obj, x, y, k }
+    this.voz = () => {}; // gancho de sonido para cada globo que aparece (js/audio.js: un sonido de mono acorde)
+    this.tiraCascara = () => {}; // el mono terminó una banana: la escena hace volar la cáscara
     this.log = []; this.logVer = 0; this.historial = []; this.ver = 0;
     this.cue = () => {}; // gancho de sonido (F6: js/audio.js): cue(nombre, monoId)
     this.last = now;
@@ -252,6 +268,7 @@ export class Eventos {
     while (this.queue.length && this.queue[0].t <= now) { const q = this.queue.shift(); if (!q.inst || !q.inst.done) q.fn(q.t); }
     for (const inst of [...this.activos]) if (inst.tick && !inst.done) inst.tick(now);
     if (this.bubbles.length) this.bubbles = this.bubbles.filter(b => b.until > now);
+    for (const b of this.bubbles) if (!b.sono && b.from <= now) { b.sono = true; this.voz(b, now); }
     if (this.props.length) this.props = this.props.filter(p => p.until > now);
     if (this.dark && now >= this.dark.flickerUntil) this.dark = null;
     if (!this.auto) return;
@@ -695,7 +712,7 @@ export class Eventos {
       if (inst.fase !== 'merienda') return;
       inst.fase = 'comio'; this.engine.removeModifiers(id, { tag: inst.tagM });
       this._mod(inst, id, { type: 'comer', rateMul: 0, from: t, until: t + 2000 });
-      inst.end = t + 2000; this._at(inst.end, inst, tt => this._end(inst, tt));
+      inst.end = t + 2000; this._at(inst.end, inst, tt => { this._end(inst, tt); this.tiraCascara(id); });
     });
     return inst;
   }
@@ -861,6 +878,203 @@ export class Eventos {
     this.onPelaje(id, inst.variante);
   }
 
+  // ---- cosas que vuelan y quedan en el piso (aviones, cubos, bollos) ----
+  // Del mono `de` a la cabeza del mono `a` (id) o a un punto del piso ({ x, y, k }); al final cae al piso (piso: { x, y, k }).
+  _vuela(inst, obj, de, a, t0, piso, golpe = null) {
+    const sd = this.slots[de], sa = typeof a === 'number' ? this.slots[a] : null, pa = sa ? { x: sa.x + 8 * sa.k, y: sa.y + 4 * sa.k } : a;
+    const d = Math.hypot(pa.x - (sd.x + 8 * sd.k), pa.y - (sd.y + 4 * sd.k));
+    const t1 = t0 + 380 + d / this.cfg.avion.velVuelo * (obj === 'avion' ? 1 : 0.7), t2 = t1 + (sa ? this.cfg.avion.caerMs : 0);
+    const p = { inst: null, kind: 'vuela', obj, de, a, piso, t0, t1, t2, until: t2 };
+    this.props.push(p);
+    if (golpe) this._at(t1, inst, golpe);
+    this._at(t2, null, () => { this.tirados.push({ obj, ...piso }); if (this.tirados.length > MAX_TIRADOS) this.tirados.shift(); });
+    return p;
+  }
+  // Un punto del piso cerca del mono id (en el pasillo de su lado, hacia donde mira o detrás).
+  _pisoCerca(id, delante = 1) {
+    const s = this.slots[id], X = s.wx != null ? s.wx + s.mira * delante * (6 + this.rnd() * 10) : null;
+    if (X == null) { const y = s.y + 18 * s.k; return { x: s.x + 8 * s.k, y, k: kAt(y) }; }
+    const p = piso(X, s.wz + (this.rnd() - 0.5) * 24); return { x: p.x, y: p.y, k: kAt(p.y) };
+  }
+  // Pose de un mono que está en uno de estos eventos (la escena la pide con poseDe): { a: animación, t | i }, o null.
+  poseDe(id, now = this.last) {
+    for (const i of this.activos) if (CON_POSE.has(i.name) && i.ids.includes(id)) return this['_pose_' + i.name](i, id, now);
+    return null;
+  }
+
+  // ---- 12. Guerra de aviones de papel ----
+  _avion(now, { id } = {}) {
+    if (this.activo('avion')) return null;
+    id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null;
+    const a = this._blanco(id, now); if (a == null) return null;
+    const c = this.cfg.avion, inst = this._start('avion', [], now, Infinity, false);
+    Object.assign(inst, { fase: 'guerra', tiros: 0, max: Math.round(this._u(c.maxTiros)), jefeTras: Math.round(this._u(c.jefeTras)), tags: new Map(), lanza: new Map(), golpe: new Map(), espera: new Set(), primero: id });
+    this._unir(inst, id, now); this._unir(inst, a, now);
+    this._log(now, `${mono(id)} le tiró un avión de papel al #${a + 1}`, `#${id + 1} tira un avion de papel`);
+    this._tirar(inst, id, a, now);
+    this._at(now + c.topeMs, inst, t => this._finGuerra(inst, t, false));
+    return inst;
+  }
+  // A quién tirarle: un vecino cercano libre (o que ya esté en la guerra), que no sea él.
+  _blanco(id, now, inst = null) {
+    const cand = this.vec[id].filter(v => (inst && inst.tags.has(v)) || !this.ocupado(v, now));
+    return cand.length ? cand[Math.floor(this.rnd() * Math.min(cand.length, 5))] : null;
+  }
+  _unir(inst, id, t) {
+    if (inst.tags.has(id)) return;
+    inst.ids.push(id); this.taken.add(id);
+    inst.tags.set(id, this._mod(inst, id, { type: 'avion', rateMul: 0, from: t, until: Infinity, now: t }).tag);
+  }
+  _tirar(inst, de, a, t) {
+    const c = this.cfg.avion;
+    if (inst.done || inst.fase === 'cortada' || inst.tiros >= inst.max) { inst.espera.add(de); return; }
+    inst.tiros++; inst.lanza.set(de, t); inst.espera.delete(de);
+    if (this.rnd() < 0.35) this._bubble(inst, de, this._pick(['¡UH UH!', '¡JI JI!', '¡AH AH!']), t + 100, t + 1000);
+    this._at(t + c.soltarMs, inst, tt => this.cue('tirar', de));
+    const piso = this._pisoCerca(a, -1);
+    this._vuela(inst, 'avion', de, a, t + c.soltarMs, piso, tt => this._pega(inst, de, a, tt));
+    if (inst.fase === 'guerra' && this.hayJefe && inst.tiros >= inst.jefeTras) { inst.fase = 'jefe'; this._log(t, 'Tanto ruido que el jefe se dio cuenta: viene para acá', 'El jefe oye la guerra'); }
+  }
+  // El avión le pega a `a`: se sobresalta y contesta; a veces se suma un vecino de `a`.
+  _pega(inst, de, a, t) {
+    if (inst.done) return;
+    const c = this.cfg.avion;
+    inst.golpe.set(a, t);
+    this._bubble(inst, a, this._pick(['¡UH!', '¡AAH!', '¡IIH!']), t, t + 900, this.rnd() < 0.5 ? 'grito' : 'normal');
+    this.cue('avionPega', a);
+    if (inst.fase === 'cortada') return;
+    this._unir(inst, a, t);
+    let alguien = false;
+    if (this.rnd() < c.pResponde) { alguien = true; this._at(t + this._u(c.pensarMs), inst, tt => this._tirar(inst, a, this.rnd() < 0.75 || inst.tags.size < 3 ? de : this._otro(inst, a), tt)); }
+    if (this.rnd() < c.pSuma) {
+      const v = this.vec[a].find(x => !inst.tags.has(x) && !this.ocupado(x, t));
+      if (v != null) { alguien = true; this._unir(inst, v, t); this._bubble(inst, v, '¡UH UH AH AH!', t + 200, t + 1200, 'grito');
+        this._log(t, `${mono(v)} se sumó a la guerra de aviones`, `#${v + 1} se suma a la guerra`);
+        this._at(t + this._u(c.pensarMs) + 300, inst, tt => this._tirar(inst, v, this._otro(inst, v), tt)); }
+    }
+    if (!alguien) this._at(t + this._u(c.pensarMs), inst, tt => this._tirar(inst, de, a, tt)); // si nadie contesta, insiste el primero
+    if (inst.tiros >= inst.max && (!this.hayJefe || inst.fase === 'guerra')) this._at(t + c.finSinJefeMs, inst, tt => this._finGuerra(inst, tt, false));
+  }
+  _otro(inst, id) { const o = [...inst.tags.keys()].filter(x => x !== id); return o.length ? this._pick(o) : id; }
+  // Para el jefe: a quién ir a retar ({ id }), o null.
+  guerraPendiente() { const i = this.activo('avion'); return i && i.fase === 'jefe' ? { id: i.primero } : null; }
+  // El jefe llegó: la corta, los reta a todos y vuelven a teclear.
+  jefeCortaGuerra(id, now = this.last) {
+    const inst = this.activo('avion'); if (!inst || inst.fase !== 'jefe') return false;
+    inst.fase = 'cortada'; inst.cortadaEn = now;
+    this._bubble(inst, 'jefe', this._pick(['¡UUH UUH! ¡GRRR!', '¡AH AH AH! ¡GRRR!']), now, now + this.cfg.avion.retoMs, 'grito', true);
+    for (const v of inst.tags.keys()) if (this.rnd() < 0.5) this._bubble(inst, v, 'uh...', now + 500 + this.rnd() * 500, now + 1700);
+    this._log(now, `El jefe cortó la guerra de aviones (${inst.tiros} aviones, ${inst.tags.size} monos)`, `El jefe corta la guerra: ${inst.tiros} aviones`);
+    this._at(now + this.cfg.avion.retoMs, inst, t => this._finGuerra(inst, t, true));
+    return true;
+  }
+  _finGuerra(inst, t, jefe) {
+    if (inst.done) return;
+    if (!jefe && inst.fase === 'jefe' && t < inst.t0 + this.cfg.avion.topeMs) return; // el jefe ya viene: esperan
+    for (const [v, tag] of inst.tags) { this.engine.removeModifiers(v, { tag }); this.taken.delete(v); }
+    inst.mods = [];
+    this._end(inst, t);
+    if (!jefe) this._log(t, `Terminó la guerra de aviones: ${inst.tiros} aviones, ${inst.tags.size} monos`, `Fin de la guerra: ${inst.tiros} aviones`);
+  }
+  _pose_avion(inst, id, now) {
+    const tl = inst.lanza.get(id), tg = inst.golpe.get(id), c = this.cfg.avion;
+    if (tl != null && now - tl < c.tirarMs) return { a: 'tirar#avion', t: now - tl };
+    if (tg != null && now - tg < c.golpeMs) return { a: 'gritar#3', i: 1 };
+    if (inst.fase === 'cortada') return { a: 'roto', t: now };          // con las manos en la cabeza: lo retaron
+    return { a: 'tirar#avion', i: 2 };                                    // con el avión listo para tirar
+  }
+
+  // ---- 13. Papel: siete dobleces y el octavo no sale ----
+  _papel(now, { id } = {}) {
+    id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null;
+    const c = this.cfg.papel, inst = this._start('papel', [id], now, Infinity);
+    inst.tags = [this._mod(inst, id, { type: 'papel', rateMul: 0, from: now, until: Infinity }).tag];
+    // cuándo empieza cada doblez (el k-ésimo tarda más: cada vez son el doble de capas)
+    inst.tDoblez = []; let t = now + c.tomarMs;
+    for (let k = 1; k <= 7; k++) { inst.tDoblez.push(t); t += c.dobleMs + k * c.dobleMasMs; }
+    inst.tForcejeo = t; inst.tTira = t + c.forcejeoMs; inst.end = inst.tTira + c.tirarMs;
+    this._bubble(inst, id, '¿UH?', now, now + 900);
+    this._log(now, `${mono(id)} agarra una hoja y la empieza a doblar por la mitad`, `#${id + 1} dobla una hoja`);
+    inst.tDoblez.forEach((td, k) => this._at(td, inst, tt => {
+      this.cue('doblez', id);
+      if (k >= 4) this._bubble(inst, id, k >= 6 ? '¡UH! ¡UH!' : '¡UH!', tt + 100, tt + 800);
+      if (k === 6) this._log(tt, `${mono(id)} lleva 7 dobleces: 2^7 = 128 capas`, `#${id + 1}: 7 dobleces, 128 capas`);
+    }));
+    this._at(inst.tForcejeo, inst, tt => {
+      this._bubble(inst, id, '¡GRRR!', tt, tt + 1100, 'grito'); this.cue('grito', id);
+      this._at(tt + 1300, inst, t2 => this._bubble(inst, id, '¡UUUH!', t2, t2 + 1000, 'grito'));
+      this._log(tt, `${mono(id)} no puede con el octavo doblez: serían 256 capas`, `#${id + 1}: el 8.o no sale`);
+    });
+    this._at(inst.tTira, inst, tt => {
+      this._bubble(inst, id, '¡UH UH! ¡AH!', tt, tt + 1100, 'grito');
+      this._at(tt + this.cfg.avion.soltarMs, inst, t2 => this.cue('tirar', id));
+      this._vuela(inst, 'bollo', id, this._pisoCerca(id, 1), tt + this.cfg.avion.soltarMs, this._pisoCerca(id, 1));
+    });
+    this._at(inst.end, inst, tt => {
+      this._end(inst, tt);
+      this._log(tt, 'Pasó de verdad: en 2002 Britney Gallivan dobló un papel 12 veces, con una tira de 1,2 km de largo', 'Paso de verdad: 12 dobleces (2002)');
+    });
+    return inst;
+  }
+  // Dobleces hechos en el instante now y si está apretando el siguiente.
+  _doblez(inst, now) {
+    let n = 0; while (n < 7 && now >= inst.tDoblez[n]) n++;
+    const aprieta = n > 0 && now < inst.tDoblez[n - 1] + this.cfg.papel.dobleMs * 0.55;
+    return { n: aprieta ? n - 1 : n, aprieta };
+  }
+  _pose_papel(inst, id, now) {
+    if (now >= inst.tTira) return { a: 'tirar#bollo', t: now - inst.tTira };
+    if (now >= inst.tForcejeo) return { a: 'forcejear', t: now };
+    const { n, aprieta } = this._doblez(inst, now);
+    return { a: 'doblar#' + n, i: aprieta ? 1 : 0 };
+  }
+
+  // ---- 14. Cubo de Rubik ----
+  _rubik(now, { id, arma } = {}) {
+    id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null;
+    const c = this.cfg.rubik, inst = this._start('rubik', [id], now, Infinity);
+    inst.tag = this._mod(inst, id, { type: 'rubik', rateMul: 0, from: now, until: Infinity }).tag;
+    inst.tFin = now + this._u(c.ms); inst.arma = arma ?? this.rnd() < c.pArma;
+    this._bubble(inst, id, '¿UH UH?', now + 200, now + 1100);
+    this._log(now, `${mono(id)} agarró un cubo de Rubik y lo gira al azar`, `#${id + 1} gira un cubo de Rubik`);
+    for (let t = now + 300; t < inst.tFin; t += c.giroMs) this._at(t, inst, () => this.cue('giro', id));
+    this._at(inst.tFin, inst, t => inst.arma ? this._rubikArmado(inst, t) : this._rubikRevolea(inst, t));
+    return inst;
+  }
+  _rubikArmado(inst, t) {
+    const id = inst.ids[0], c = this.cfg.rubik; inst.fase = 'armado';
+    this._bubble(inst, id, '¡UUH UUH! ¡AH AH!', t, t + c.festejoMs, 'grito'); this.cue('grito', id);
+    this._log(t, `¡${mono(id)} armó el cubo de Rubik! No es azar: este mono sabe`, `#${id + 1} armo el Rubik`);
+    const n = Math.round(this._u(c.aplauden)); let k = 0;
+    for (const v of this.vecT[id]) {
+      if (k >= n) break; if (this.ocupado(v, t)) continue; k++;
+      const tv = t + 200 + k * 180; inst.ids.push(v); this.taken.add(v);
+      this._mod(inst, v, { type: 'critico', rateMul: 0, from: tv, until: t + c.festejoMs, now: t });
+      this._at(tv, inst, () => this.cue('aplauso', v));
+    }
+    inst.end = t + c.festejoMs; this._at(inst.end, inst, tt => this._end(inst, tt));
+  }
+  _rubikRevolea(inst, t) {
+    const id = inst.ids[0], c = this.cfg.rubik; inst.fase = 'enojado';
+    this._bubble(inst, id, '¡GRRR!', t, t + c.enojoMs, 'grito'); this.cue('grito', id);
+    inst.tTira = t + c.enojoMs;
+    this._at(inst.tTira, inst, tt => {
+      this._at(tt + this.cfg.avion.soltarMs, inst, () => this.cue('tirar', id));
+      const p = this._pisoCerca(id, 1); this._vuela(inst, 'rubik', id, p, tt + this.cfg.avion.soltarMs, p, null);
+      this._at(tt + this.cfg.avion.soltarMs + 500, inst, () => this.cue('rubikCae', id));
+      this._log(tt, `${mono(id)} se cansó y revoleó el cubo de Rubik`, `#${id + 1} revolea el Rubik`);
+    });
+    inst.end = inst.tTira + c.tirarMs; this._at(inst.end, inst, tt => this._end(inst, tt));
+  }
+  _pose_rubik(inst, id, now) {
+    if (id !== inst.ids[0]) return null; // los que aplauden: la pose de 'critico'
+    if (inst.fase === 'armado') return { a: 'rubikArmado', t: now };
+    if (inst.fase === 'enojado') return now >= inst.tTira ? { a: 'tirar#rubik', t: now - inst.tTira } : { a: 'enojado', t: now };
+    return { a: 'rubik', t: now - inst.t0 };
+  }
+  // Años que tardaría en promedio en armarlo girando al azar (~una posición nueva por giro).
+  static aniosRubik(c = CFG.rubik) { return Number(c.posiciones) / c.girosPorS / (365.25 * 86400); }
+
   // ---- para La ley y la escena ----
   // Qué está pasando ahora y cómo toca la matemática (frases cortas).
   resumen(now = this.last) {
@@ -883,11 +1097,25 @@ export class Eventos {
       else if (i.name === 'critico') out.push(i.ids.length > 1 ? `${i.ids.length} monos festejan «${i.palabra ?? ''}» y no teclean` : `${mono(id)} aplaude`);
       else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
       else if (i.name === 'quijote') out.push(this._resumenQuijote(i));
+      else if (i.name === 'avion') out.push(i.fase === 'cortada' ? `El jefe cortó la guerra de aviones (${i.tags.size} monos no teclean)` : `Guerra de aviones: ${i.tags.size} monos tiran aviones y no teclean (${i.tiros} aviones)`);
+      else if (i.name === 'papel') out.push(this._resumenPapel(i, now));
+      else if (i.name === 'rubik') out.push(this._resumenRubik(i));
       else if (i.name === 'robo') out.push(i.fase === 'robado' ? `${mono(id)} enojado: le robaron la banana (x0,5)` : `${mono(id)} saca una banana (el jefe va a buscarla)`);
     }
     if (bostezan) { const n = bostezan.ids.size;
       out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }
     return out;
+  }
+  _resumenPapel(i, now) {
+    const id = i.ids[0], g = this.cfg.papel.grosorMm, mm = x => String(Math.round(x * 10) / 10).replace('.', ',');
+    if (now >= i.tForcejeo) return `${mono(id)}: el 8.º doblez pediría 2^8 = 256 capas (${mm(256 * g)} mm): con una hoja común no sale`;
+    const { n } = this._doblez(i, now);
+    return `${mono(id)} dobla una hoja: ${n} ${n === 1 ? 'doblez' : 'dobleces'} = 2^${n} = ${2 ** n} capa${n ? 's' : ''} (${mm(2 ** n * g)} mm)`;
+  }
+  _resumenRubik(i) {
+    const id = i.ids[0], a = Eventos.aniosRubik(this.cfg.rubik), e = Math.floor(Math.log10(a)), m = String(Math.round(a / 10 ** e * 10) / 10).replace('.', ',');
+    if (i.fase === 'armado') return `${mono(id)} armó el cubo: no es azar (al azar, ~${m} × 10^${e} años)`;
+    return `${mono(id)} gira un Rubik al azar: 43.252.003.274.489.856.000 posiciones → ~${m} × 10^${e} años para armarlo (${Math.round(a / 13.8e9)} veces la edad del universo)`;
   }
   // F11: P(azar) = 1/33^k en vivo (k = letras seguidas del texto; 33 = teclas del motor).
   _resumenQuijote(i) {

@@ -66,6 +66,7 @@ export class Jefe {
     this.quijotes = []; // F11: { id, sale, llega } de cada vez que fue a cortar al del Quijote
     this.robos = [];    // F10: { id, sale, llega } de cada banana que fue a robar
     this.teclados = []; // F10 (D50): { id, sale, agarra, llega } de cada teclado de repuesto que llevó
+    this.guerras = [];  // { id, sale, llega } de cada guerra de aviones que fue a cortar
   if (eventos) eventos.hayJefe = true; // el Quijote solo sale si hay jefe: siempre lo echa él
   }
   get active() { return this.scene.boss !== null; }
@@ -93,6 +94,7 @@ export class Jefe {
     this.visita = { id, fase: 'ida', r: ruta(this._pts(id, desde), now), desde: now, kind };
     if (kind === 'quijote') { this.quijotes.push({ id, sale: now }); this.log.push({ t: now, ev: 'quijote', id }); return; }
     if (kind === 'robo') { this.robos.push({ id, sale: now }); this.log.push({ t: now, ev: 'robo', id }); return; }
+    if (kind === 'guerra') { this.guerras.push({ id, sale: now }); this.log.push({ t: now, ev: 'guerra', id }); return; }
     this.visitas.push({ id, sale: now }); this.log.push({ t: now, ev: 'visita', id });
   }
   // F11 (D37): ¿hay que salir ya a cortar al del Quijote? Sale cuando la caminata desde donde está (o desde la entrada)
@@ -143,6 +145,29 @@ export class Jefe {
     }
     const p = enRuta(v.r, now);
     if (now < v.hasta) return { ...p, parado: true, comiendo: true };
+    if (!v.cascara) { v.cascara = true; this._tiraCascara(p, now); } // terminó: la cáscara por encima del hombro, al piso
+    const sig = this._pendiente(now);
+    if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
+    return this._mover(now);
+  }
+  _tiraCascara(p, now) {
+    const sc = this.scene; if (!sc.vuelaCascara) return;
+    const k = kDe(p.y), y = Math.min(350, p.y + 4 + Math.random() * 14), a = { x: p.x + (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 12) * k, y, k: kDe(y) };
+    sc.vuelaCascara({ x: p.x, y: p.y - 30 * k }, a, now, a.x < p.x ? -1 : 1);
+  }
+  // Guerra de aviones: va hasta uno de los que tiran, la corta y los reta (retoMs); después sigue con lo suyo.
+  _moverGuerra(v, now) {
+    if (v.fase === 'ida') {
+      if (!this.eventos.guerraPendiente()) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya terminó
+      if (now >= v.r.fin) {
+        v.fase = 'pausa'; v.hasta = now + (this.eventos.cfg?.avion?.retoMs ?? 1800);
+        this.guerras[this.guerras.length - 1].llega = now;
+        this.eventos.jefeCortaGuerra(v.id, now);
+      }
+      return { ...enRuta(v.r, now), parado: v.fase === 'pausa' };
+    }
+    const p = enRuta(v.r, now);
+    if (now < v.hasta) return { ...p, parado: true };
     const sig = this._pendiente(now);
     if (sig != null) this._irA(sig, p, now); else this._volver(p, now);
     return this._mover(now);
@@ -192,6 +217,11 @@ export class Jefe {
       const p = this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada };
       this._irA(this.eventos.roboPendiente().id, p, now, 'robo');
     }
+    if (!this.visita && this.eventos?.guerraPendiente?.()) { // guerra de aviones, si no está ocupado con otra visita
+      if (this.patrulla) this.patrulla.hecho += now - this.patrulla.desde;
+      const p = this.pos ? { x: this.pos.x, y: this.pos.y } : { ...JEFE_VISITA.entrada };
+      this._irA(this.eventos.guerraPendiente().id, p, now, 'guerra');
+    }
     const tp = this.eventos?.tecladoPendiente?.();
     if (tp && (!this.visita || this.visita.fase === 'vuelta')) { // F10 (D50): un teclado roto, si no está ocupado con otra visita
       if (this.patrulla && !this.visita) this.patrulla.hecho += now - this.patrulla.desde;
@@ -201,6 +231,7 @@ export class Jefe {
     if (v && v.kind === 'teclado') return this._moverTeclado(v, now);
     if (v && v.kind === 'quijote') return this._moverQuijote(v, now);
     if (v && v.kind === 'robo') return this._moverRobo(v, now);
+    if (v && v.kind === 'guerra') return this._moverGuerra(v, now);
     if (v) {
       if (v.fase === 'ida') {
         if (!this.eventos.dormido(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya lo despertaron
@@ -303,10 +334,10 @@ export class Herramientas {
   update(now) {
     this.jefe.update(now);
     while (this.pendingPeels.length && this.pendingPeels[0].at <= now) this.scene.addPeel(this.pendingPeels.shift().id);
-    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando, quij = this.jefe.visita?.kind === 'quijote', robo = this.jefe.visita?.kind === 'robo';
+    const cd = this.jefe.cooldown(now), busy = !!this.jefe.patrulla, vis = this.jefe.visitando, quij = this.jefe.visita?.kind === 'quijote', robo = this.jefe.visita?.kind === 'robo', guerra = this.jefe.visita?.kind === 'guerra';
     const dis = cd > 0 || busy;
     if (this.bJefe.disabled !== dis) this.bJefe.disabled = dis;
-    const txt = busy ? 'El jefe está recorriendo...' : robo ? `El jefe va por la banana del #${vis + 1}` : quij ? `El jefe va a buscar al #${vis + 1}` : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
+    const txt = busy ? 'El jefe está recorriendo...' : guerra ? 'El jefe va a cortar la guerra de aviones' : robo ? `El jefe va por la banana del #${vis + 1}` : quij ? `El jefe va a buscar al #${vis + 1}` : vis != null ? `El jefe va a despertar al #${vis + 1}` : cd > 0 ? `Jefe en ${Math.ceil(cd / 1000)} s` : 'Llamar al jefe';
     if (this.jefeLabel.textContent !== txt) this.jefeLabel.textContent = txt;
     this.cd.style.width = (cd > 0 ? (1 - cd / JEFE.cooldownMs) * 100 : 0) + '%';
   }

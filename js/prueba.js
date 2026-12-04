@@ -13,6 +13,9 @@ const EVENTOS = [
   ['tos', 'Tos', 'Un mono tose un momento y no teclea'],
   ['robo', 'Robo', 'Un mono saca una banana; el jefe se la roba y se la come, y el mono queda enojado y más lento'],
   ['quijote', 'Quijote', 'Un mono escribe el Quijote sin errores; el jefe (o un compañero que le avisa) lo corta, lo echa y entra otro'],
+  ['avion', 'Aviones', 'Guerra de aviones de papel: uno tira, el otro contesta, se suman vecinos y el jefe la corta'],
+  ['papel', 'Papel x7', 'Un mono dobla una hoja 7 veces (2^7 = 128 capas); el octavo doblez no sale y la tira'],
+  ['rubik', 'Rubik', 'Un mono gira un cubo de Rubik al azar; casi siempre lo revolea (muy rara vez lo arma)'],
 ];
 const GRITADERA = [['grupito', 'Grupito', '5 a 15 monos'], ['media', 'Media sala', '40 a 60 monos'], ['sala', 'Sala', 'Sala entera: 90 a 100 monos']];
 

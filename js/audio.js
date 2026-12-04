@@ -64,6 +64,21 @@ export class Bolsa {
   }
 }
 const W = 640;
+// Cues que ya son la voz del mono (el globo que sale con ellos no suena dos veces).
+const VOCES_CUE = new Set(['grito', 'shh', 'despertar', 'levantarse', 'bostezar', 'bostezo', 'tos', 'uhuh', 'suspiro', 'dormido']);
+// Qué sonido de mono va con el texto de un globo (los monos no hablan: todos son sonidos). null: el evento ya suena solo.
+export function tipoGlobo(text, kind) {
+  const t = (text || '').toUpperCase();
+  if (/SHH|ZZZ|COF|AAAHM|PLAF|^UF/.test(t)) return null;      // shhh, ronquido, tos, bostezo, piedra, suspiro: sonido propio
+  if (/ÑAM/.test(t)) return 'nam';
+  if (/BUU/.test(t)) return 'abucheo';
+  if (/JI JI/.test(t)) return 'risa';
+  if (/^UH\.\.\./.test(t)) return 'triste';
+  if (/^¿/.test(t) || /\?$/.test(t)) return 'pregunta';
+  if (kind === 'grito' || kind === 'golpe' || /GRR|AAA|III|UUU|OOOH/.test(t)) return 'grito';
+  if (/UH UH|UH AH|AH AH|HUU/.test(t)) return 'uhuh';
+  return 'hoo';
+}
 
 export class Audio {
   // ctx: AudioContext u OfflineAudioContext ya creado; base: URL de assets/sonidos/; scene: para la X de cada mono.
@@ -89,6 +104,7 @@ export class Audio {
     this.duckHasta = -1; this.tecleoObj = 0; // ducking: el tecleo baja mientras suena un shhh o un "uh uh"
     this.bolsa = { grito: new Bolsa(GRITOS, rnd), uhuh: new Bolsa(UHUH, rnd), shh: new Bolsa(SHH_MONO, rnd), bostezo: new Bolsa(BOSTEZOS, rnd), tos: new Bolsa(TOSES, rnd) };
     this.tocados = null; // F7: archivos que tocó el último cue (para el registro)
+    this.ultVoz = new Map(); // quién → instante (s) de la última voz que tocó un cue (así el globo no la repite)
   }
   get t() { return this.tAudio ?? this.ctx.currentTime; }
 
@@ -146,8 +162,32 @@ export class Audio {
   cue(nombre, id) {
     const reg = { t: +this.t.toFixed(3), nombre, id }; this.registro.push(reg); if (this.registro.length > 200) this.registro.shift();
     if (!this.listo) return;
+    if (VOCES_CUE.has(nombre)) this.ultVoz.set(nombre === 'shh' && id === 'jefe' ? 'jefe' : id, this.t);
     this.tocados = reg.archivos = [];
     try { this._cue(nombre, id); } finally { this.tocados = null; }
+  }
+  // Cada globo que aparece (eventos.voz): un sonido de mono acorde a lo que dice. El del jefe, más corto y grave.
+  // Si el evento ya tocó una voz para ese mono recién (grito, shhh, tos, bostezo...), no se repite.
+  voz(b) {
+    if (!this.listo || !b) return;
+    const quien = b.who === 'jefe' ? 'jefe' : typeof b.who === 'object' ? b.who.walker?.id : b.who;
+    const u = this.ultVoz.get(quien); if (u != null && this.t - u < 0.4) return;
+    const tipo = tipoGlobo(b.text, b.kind); if (!tipo) return;
+    const reg = { t: +this.t.toFixed(3), nombre: 'voz:' + tipo, id: quien }; this.registro.push(reg); if (this.registro.length > 200) this.registro.shift();
+    this.tocados = reg.archivos = [];
+    try {
+      const jefe = quien === 'jefe', x = jefe ? (this.scene?.boss?.x ?? W / 2) : typeof b.who === 'object' ? this._xWalker(quien) : null, id = jefe || x != null ? null : quien;
+      const o = { id, x, bus: 'voces', varTono: 0.1 };
+      if (jefe) { o.rate = 0.78; o.dur = tipo === 'grito' ? 0.42 : 0.5; }            // el jefe: más grave y cortito
+      if (tipo === 'grito') this.tocar(this.bolsa.grito.sacar(), { ...o, gain: NIVEL.grito * (jefe ? 1.2 : 0.8), rate: o.rate ?? 1.05, dur: o.dur ?? 0.45 });
+      else if (tipo === 'uhuh') this._duck(this.tocar(this.bolsa.uhuh.sacar(), { ...o, gain: NIVEL.uhuh * 0.8, rate: o.rate ?? 1.05, dur: o.dur ?? 0.7 }));
+      else if (tipo === 'hoo') this.tocar('hoo', { ...o, gain: NIVEL.hoo * 0.8, rate: o.rate ?? 1.3, dur: o.dur ?? 0.45 });          // ¡OOH! ¡UH!: corto y agudo
+      else if (tipo === 'pregunta') this.tocar('hoo', { ...o, gain: NIVEL.hoo * 0.7, rate: 1.55, dur: 0.35 });                         // ¿UH?: más agudo, como preguntando
+      else if (tipo === 'abucheo') this.tocar('hoo', { ...o, gain: NIVEL.hoo, rate: 0.75, dur: 0.6 });                                // ¡BUUU!: grave
+      else if (tipo === 'risa') { for (let i = 0; i < 3; i++) this.tocar('hoo', { ...o, gain: NIVEL.hoo * 0.55, rate: 1.7 + i * 0.08, dur: 0.12, cuando: i * 0.13 }); }
+      else if (tipo === 'triste') this.tocar('hoo', { ...o, gain: NIVEL.hoo * 0.5, rate: 0.85, dur: 0.4 });
+      else if (tipo === 'nam') { this.tocar('mordida', { ...o, gain: NIVEL.mordida * 0.7 }); this.tocar('hoo', { ...o, gain: NIVEL.hoo * 0.5, rate: 1.4, dur: 0.25, cuando: 0.12 }); }
+    } finally { this.tocados = null; }
   }
   _cue(nombre, id) {
     const x = id === 'jefe' ? (this.scene?.boss?.x ?? W / 2) : null;
@@ -170,6 +210,10 @@ export class Audio {
       case 'resbalon': { const xw = this._xWalker(id); this.chirrido(xw); this.tocar('caida', { x: xw, gain: NIVEL.caida, cuando: 0.16 }); break; }
       case 'aplauso': this.tocar('aplauso', { id, gain: NIVEL.aplauso }); break;
       case 'tirar': this.tocar('papel', { id, gain: NIVEL.papel }); break;
+      case 'avionPega': this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 1.6, dur: 0.15 }); break;      // el avión le pega
+      case 'doblez': this.tocar('papel', { id, gain: NIVEL.papel * 0.6, rate: 1.25, dur: 0.3 }); break;         // un doblez más
+      case 'giro': this.tocar('plastico', { id, gain: NIVEL.plastico * 0.35, rate: 1.7, dur: 0.09, varTono: 0.15 }); break; // clic del Rubik
+      case 'rubikCae': this.tocar('plastico', { id, gain: NIVEL.plastico * 0.8, rate: 1.1 }); this.tocar('plastico', { id, gain: NIVEL.plastico * 0.4, rate: 1.4, cuando: 0.14 }); break;
       case 'bollo': this.tocar('bolloPega', { x: W / 2, gain: NIVEL.bolloPega }); break;
       case 'suspiro': this.tocar(this.rnd() < 0.5 ? 'suspiro1' : 'suspiro2', { id, gain: NIVEL.suspiro, bus: 'voces' }); break;
       case 'bostezo': this.tocar(this.bolsa.bostezo.sacar(), { id, gain: NIVEL.bostezo, bus: 'voces' }); break;

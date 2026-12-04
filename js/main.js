@@ -72,6 +72,8 @@ const velocidad = new Velocidad(document.getElementById('tools'), engine, { inic
 const audioPrefs = loadAudioPrefs();
 let audio = null, activando = null;
 const cues = [];
+eventos.tiraCascara = id => scene.addPeel(id); // se comió la banana solo (el jefe no llegó): tira la cáscara
+eventos.voz = (b, t) => audio?.voz(b); // cada globo con su sonido de mono
 eventos.cue = (nombre, id) => { cues.push({ t: Math.round(performance.now()), nombre, id }); if (cues.length > 300) cues.shift(); audio?.cue(nombre, id); };
 const volReal = () => (audioPrefs.mute ? 0 : audioPrefs.vol);
 const controlesAudio = new ControlesAudio(document.getElementById('tools'), { prefs: audioPrefs,

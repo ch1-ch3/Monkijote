@@ -4,7 +4,7 @@ import { Engine } from '../js/engine.js';
 import { banana, lawNumbers, BANANA } from '../js/interacciones.js';
 import { TARGET } from '../js/law.js';
 import { buildSlots } from '../js/scene.js';
-import { Eventos, CFG } from '../js/eventos.js';
+import { Eventos, CFG, PROGRAMADOR } from '../js/eventos.js';
 import { Jefe } from '../js/herramientas.js';
 import { WordDetector } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
@@ -91,7 +91,7 @@ for (const v of VEL) {
   const umbral = ev.umbralBollo(), T = HORAS * 3600000;
   for (let t = 50; t <= T; t += 50) { tNow = t; ev.update(t); jefe.update(t); eng.update(t); for (const h of det.poll()) ev.onWord(h.palabra, t); }
   const c = n => ev.historial.filter(h => h.name === n).length;
-  const fila = { velocidad: v, umbralBolloMin: umbral / 60000, aplausosH: c('critico') / HORAS, bollosH: c('bollo') / HORAS, comunesH: ev.historial.filter(h => h.name in { dormido: 1, grito: 1, resbalon: 1, paignton: 1, apagon: 1 }).length / HORAS };
+  const fila = { velocidad: v, umbralBolloMin: umbral / 60000, aplausosH: c('critico') / HORAS, bollosH: c('bollo') / HORAS, comunesH: ev.historial.filter(h => h.name in PROGRAMADOR.pesos).length / HORAS };
   res.critico.push(fila);
   console.log(`INFO ${v}x: bollo tras ${f1(fila.umbralBolloMin)} min sin raras · ${f1(fila.aplausosH)} aplausos/h · ${f1(fila.bollosH)} bollos/h · ${f1(fila.comunesH)} eventos comunes/h (${HORAS} h)`);
   ok(Math.abs(umbral - CFG.critico.sinRarasFactor * CFG.critico.letrasPorRara / eng.totalSpeedRate * 1000) < 1e-6, `${v}x: umbral del bollo = ${CFG.critico.sinRarasFactor} × espera media entre raras`);

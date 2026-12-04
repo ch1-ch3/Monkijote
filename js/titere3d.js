@@ -10,11 +10,13 @@ import { ESPECIES as ESP2 } from './titere.js';
 // flecos: pelo largo que cuelga de los brazos · caraF: cuánto sale la cara del cráneo (cara chata y grande del orangután)
 // cara/hocico acá pisan los colores de titere.js solo en 3D (más claros, para que se lea la cara a este tamaño)
 const EXTRA = {
-  chimpance: { barbita: '#ece6da', mechones: [[-1.2, -4.6, 0.8, -2.6, -6.2, 1.4, 0.6], [-2.4, -4, -0.6, -4, -5.2, -1.2, 0.55], [-3.6, -2.6, 1.4, -5.4, -3.4, 2.2, 0.5]] },
-  capuchino: { copete: true, mechones: [[-3.8, -1.6, 2.6, -5.4, -1.6, 3.6, 0.5]] },
-  macaco: { melena: '#c6bda8', mechones: [[-0.4, -4.9, 0, -3, -5.3, 0, 0.95], [-3.4, -3.4, 1.4, -5, -3.6, 2, 0.6]] },
-  mandril: { trasero: '#7d5fd0', mechones: [[0, -5, 0, -1.8, -6.8, 0, 0.75], [-2, -4.4, 0, -3.8, -5.8, 0, 0.7], [-3.8, -3, 0, -5.4, -3.8, 0, 0.6]] },
-  aullador: { garganta: true, cara: '#6a5651', hocico: '#7a6560', mechones: [[-1.6, -4.6, 1.2, -3, -5.8, 2, 0.5], [-3.4, -3.2, -1, -5, -3.6, -1.8, 0.5]] },
+  // Del arte de Gemini (Arte/, la banana en 6 especies): cabeza lisa y redonda (sin mechones parados arriba, que a este
+  // tamaño se leían como un cuerno), orejas grandes y claras, macaco pardo oliva, aullador negro con reflejos rojizos.
+  chimpance: { barbita: '#ece6da', orejaR: 2.7, oreja: '#d29a7e', mechones: [[-3.6, -2.6, 1.4, -5.4, -3.4, 2.2, 0.5]] },
+  capuchino: { copete: true, orejaR: 1.8, mechones: [[-3.8, -1.6, 2.6, -5.4, -1.6, 3.6, 0.5]] },
+  macaco: { melena: '#a8987a', pelo: '#86765a', mejilla: '#9a8a6c', orejaR: 2.0, oreja: '#e29a8a', mechones: [[-3.4, -3.4, 1.4, -5, -3.6, 2, 0.6]] },
+  mandril: { trasero: '#7d5fd0', pelo: '#77724e', mechones: [[-3.8, -3, 0, -5.4, -3.8, 0, 0.6]] },
+  aullador: { garganta: true, cara: '#6a5651', hocico: '#7a6560', lomo: '#8a3418', mechones: [[-3.4, -3.2, -1, -5, -3.6, -1.8, 0.5]] },
   orangutan: { flecos: true, caraF: 1, cara: '#8a6450', hocico: '#a07b65', mejillas: '#6e5040', mechones: [[-1.4, -5, -1.4, -2.4, -6.2, -1.9, 0.65], [-0.8, -5, 0, -1.8, -6.7, 0.0, 0.7], [-1.4, -5, 1.4, -2.4, -6.2, 1.9, 0.65]] }
 };
 export const ESPECIES = Object.fromEntries(Object.entries(ESP2).map(([k, e]) => [k, { ...e, ...EXTRA[k] }]));
@@ -37,7 +39,7 @@ const Y = [0, 1, 0];
 // Apoyadas en la altura h (la tapa de la mesa o el piso), centradas en el origen. x: hacia el pasillo del medio, z: hacia la cámara.
 const GIRO = (a) => { const c = Math.cos(a), s = Math.sin(a); return [[c, 0, -s], Y, [s, 0, c]]; }; // ejes girados en el piso
 const PAPEL = '#f3f2ec', CARTON = '#b98a52', GRIS = '#cfd5dd', GRIS2 = '#9aa3b0', OSCURO = '#323a48';
-export const OBJETOS3D = ['teclados#1', 'teclados#2', 'teclados#3', 'teclados#4', 'resma', 'impresora', 'rubik', 'avion', 'laptop', 'caja', 'cajas', 'tacho', 'bollos', 'fotocopiadora'];
+export const OBJETOS3D = ['teclados#1', 'teclados#2', 'teclados#3', 'teclados#4', 'resma', 'impresora', 'rubik', 'avion', 'laptop', 'caja', 'cajas', 'tacho', 'bollos', 'fotocopiadora', 'avionPiso', 'rubikPiso', 'bolloPiso'];
 export function objeto(nombre, h = 0) {
   const L = [], parte = (g, c, f) => L.push({ g, c: typeof c === 'string' ? rampa(c) : c, f }), P = (x, y, z) => [x, h + y, z];
   const [base, n] = nombre.split('#');
@@ -60,6 +62,9 @@ export function objeto(nombre, h = 0) {
         const c = ad(Cc, ad(ad(mu(E[0], off[0]), mu(E[1], off[1])), mu(E[2], off[2]))), hh = [0.41, 0.41, 0.41]; hh[ax] = 0.04;
         parte('sticker', col[Math.floor(azar(7, k++) * 6)], caja(c, E, hh));
       } break; }
+    case 'avionPiso': avionPapel(parte, P(0, 0.6, 0), GIRO(0.6), 0.75); break;            // los que vuelan y quedan en el piso
+    case 'rubikPiso': cuboRubik(parte, P(0, 1.45, 0), GIRO(0.3), 1.45, { semilla: 11 }); break;
+    case 'bolloPiso': { const d = dimsHoja(7); parte('hoja', PAPEL, caja(P(0, d.g / 2, 0), GIRO(0.4), [d.a / 2, d.g / 2, d.b / 2])); break; }
     case 'avion': { // avión de papel: dos alas en V y la quilla
       const a = 0.6, E = GIRO(a), al = 0.42;
       for (const sg of [-1, 1]) { const U2 = nz(ad(Y, mu(E[2], sg * al))), W2 = nz(cr(E[0], U2)); parte('ala', PAPEL, caja(ad(P(0, 1.1, 0), mu(E[2], sg * 1.1)), [E[0], U2, W2], [3.3, 0.05, 1.1])); }
@@ -150,7 +155,7 @@ function cajaPantalla(f, cam) {
 }
 
 // ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
-export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio'];
+export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado'];
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
@@ -158,12 +163,12 @@ export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3, jcomer: 2 };
 // Poses del jefe (de pie, sin silla ni mesa). La dirección (de frente, de espaldas, de costado) la da jefe(..., { dir }).
 export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1', 'jteclado', 'jdar'];
 function pose(nombre, t, estilo) {
-  const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0);
+  const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0); const estS = est ?? '';
   const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
     manoA: [35, 24], manoF: [38.8, 24], abreA: 0, abreF: 0, silla: 0, escritorio: true, teclado: 'sano', cola: null, gira: 0 };
   const f2 = ms => Math.floor(t / ms) % 2;
   switch (nombre) {
-    case 'teclear': { const s = f2(140); p.manoA = [34.6, 22.7 - s * 1.6]; p.manoF = [36.2, 22.7 - (1 - s) * 1.6]; p.tecla = [[0, s ? 3.4 : -3.6]]; break; }
+    case 'teclear': { const s = f2(140); p.cuello = [23.2, 17]; p.inclina = 0.06; p.manoA = [34.6, 22.7 - s * 1.6]; p.manoF = [36.2, 22.7 - (1 - s) * 1.6]; p.tecla = [[0, s ? 3.4 : -3.6]]; break; }
     case 'parado': { // sin hacer nada: echado atrás en la silla con las manos en la panza, mira hacia un lado y al otro,
       // parpadea y de vez en cuando se rasca la cabeza (así no se confunde con teclear, ni quieto ni de lejos)
       const m = t % 5200; p.gira = m < 2000 ? 0 : m < 2600 ? 0.7 : m < 3600 ? -0.25 : 0.3;
@@ -280,6 +285,47 @@ function pose(nombre, t, estilo) {
       p.pieA = [35.6, 40]; p.pieF = [42.2 - s * 0.4, 38.2 - s * 0.9]; p.pieDir = [[2.6, 0.2], [0.7, -2.5]];
       p.manoA = [14 - s * 0.6, 33.5 - s * 0.8]; p.manoF = [21 + s * 0.6, 37.6]; p.lat = [-5.5, 7.5]; p.abreA = -1; p.abreF = 1;
       p.ojos = 'mareados'; p.boca = 'abierta'; p.cola = 'suelo'; p.estrellas = true; break; }
+    case 'tirarAtras': { // terminó la banana: levanta la cáscara y la tira por encima del hombro, para atrás (sale a los 180 ms)
+      const ez = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, en = (a, b, e) => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+      const A0 = [31.4, 21.4], A1 = [25.4, 7.6], A2 = [16.4, 6.2], A3 = [36.2, 22.7];
+      p.manoA = [34.6, 22.7]; p.lat = [-3.2, 3.6]; p.abreF = 1;
+      if (t < 180) { p.manoF = en(A0, A1, ez(t / 180)); p.banana = { pelada: 3, comiendo: true, largo: 0 }; p.inclina = -0.1 * ez(t / 180); }
+      else if (t < 340) { const e = ez((t - 180) / 160); p.manoF = en(A1, A2, e); p.inclina = -0.1 - 0.12 * e; p.cuello = [22.4 - e * 0.8, 16.6]; p.gira = -0.4 * e; p.boca = 'abierta'; }
+      else { const e = ez((t - 340) / 360); p.manoF = en(A2, A3, e); p.inclina = -0.22 * (1 - e); p.cuello = [21.6 + e * 0.8, 16.6]; p.gira = -0.4 * (1 - e); }
+      break; }
+    case 'tirar': { // tira algo hacia adelante (avión de papel, cubo, bollo): toma envión con el brazo arriba y atrás y lo larga
+      // (sale de la mano a los 430 ms). estS: qué tira ('avion', 'rubik', 'bollo').
+      const ez = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, en = (a, b, e) => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+      const A0 = [32, 19.6], A1 = [21.6, 5.8], A2 = [40.4, 11.4], A3 = [36.4, 21];
+      p.manoA = [33.6, 23.6]; p.lat = [-4.6, 4.2]; p.abreF = 1; p.cola = 'arriba';
+      const avion = estS === 'avion'; p.ojos = avion ? 'abiertos' : 'enojados'; p.boca = avion ? 'abierta' : 'dientes';
+      if (t < 330) { const e = ez(t / 330); p.manoF = en(A0, A1, e); p.cuello = [22.4 - e * 1.4, 16.6 - e * 0.5]; p.inclina = -0.25 * e; }
+      else if (t < 470) { const e = ez((t - 330) / 140); p.manoF = en(A1, A2, e); p.cuello = [21 + e * 4, 16.1 + e * 1.6]; p.inclina = -0.25 + 0.5 * e; p.boca = avion ? 'abierta' : 'grito'; }
+      else { const e = ez((t - 470) / 330); p.manoF = en(A2, A3, e); p.cuello = [25 - e * 2.6, 17.7 - e * 1.1]; p.inclina = 0.25 - 0.25 * e; }
+      if (t < 430) { p.lleva = estS || 'avion'; p.llevaEn = 'mano'; }
+      break; }
+    case 'doblar': { // dobla una hoja por la mitad: #n = dobleces hechos (0–7). Cuadro 0: la sostiene de los bordes; cuadro 1:
+      // aprieta el doblez (las manos se juntan y ya se ve la hoja con un doblez más). Cada doblez: el doble de capas.
+      const aprieta = (t % 700) >= 350 && estilo < 7, n = Math.min(7, estilo + (aprieta ? 1 : 0)), d = dimsHoja(n);
+      p.cuello = [23.6, 17.4]; p.cabezaD = [2, -5]; p.inclina = 0.32; p.gira = 0.05; // mira la hoja
+      p.objEn = [33.6, 18.6]; p.lleva = 'hoja'; p.hoja = n; // la hoja arriba de las manos (si no, la mano de adelante la tapa)
+      const l = Math.max(1.3, d.b / 2 - (aprieta ? 0.9 : 0.3)); p.manoA = [33.2 - (aprieta ? 0 : 0.4), 20.4]; p.manoF = [34 + (aprieta ? 0 : 0.4), 20.4]; p.lat = [-l, l];
+      p.abreA = -1; p.abreF = 1; p.ojos = aprieta ? 'apretados' : 'abiertos'; p.boca = aprieta && n >= 5 ? 'dientes' : 'cerrada';
+      break; }
+    case 'forcejear': { // el octavo doblez no sale: aprieta el taco de 128 capas con todo, tiembla, con los dientes
+      const s = f2(90), d = dimsHoja(7); p.cuello = [24.2 + s * 0.2, 17.6]; p.cabezaD = [2.2, -4.8]; p.inclina = 0.25;
+      p.objEn = [33.2, 18.4 - s * 0.2]; p.lleva = 'hoja'; p.hoja = 7;
+      const l = 1.2 + s * 0.2; p.manoA = [32.4, 19.6 - s * 0.3]; p.manoF = [34.2, 19.4 + s * 0.3]; p.lat = [-l, l];
+      p.abreA = -1; p.abreF = 1; p.ojos = 'enojados'; p.boca = 'dientes'; break; }
+    case 'rubik': { // gira un cubo de Rubik delante de la cara: la capa de arriba gira y los colores se mezclan
+      const k = Math.floor(t / 160) % 8, s = k & 1; p.cuello = [23.2, 17]; p.cabezaD = [2, -5]; p.inclina = 0.22; p.gira = 0.1;
+      p.objEn = [32.4, 16.2]; p.lleva = 'rubik'; p.rubik = { giro: (k % 4) * 0.42, semilla: k };
+      p.manoA = [32.2, 17.8 + s * 0.4]; p.manoF = [32.6, 16.4 - s * 0.6]; p.lat = [-2.3, 2.2]; p.abreA = -1; p.abreF = 1;
+      p.ojos = (t % 2100) < 140 ? 'cerrados' : 'abiertos'; break; }
+    case 'rubikArmado': { // ¡lo armó! lo levanta bien alto con una mano y festeja con la otra
+      const s = f2(150); p.cuello = [21.6, 16]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.25; p.gira = 0.2; p.cola = 'arriba';
+      p.manoF = [27.6, 1.6 - s * 0.8]; p.manoA = s ? [21.4, 3] : [22.6, 3.6]; p.lat = [-5.6, 4.6]; p.abreA = -1; p.abreF = 1;
+      p.lleva = 'rubik'; p.llevaEn = 'arriba'; p.rubik = { armado: true }; p.boca = 'abierta'; p.ojos = 'apretados'; break; }
     case 'vacio': p.mono = false; break;
     // ---- el jefe: siempre de pie, derecho, serio ----
     case 'jcaminar': case 'llevar': { // camina por el pasillo con el maletín; llevar: más rápido, con un mono que lo sigue atrás
@@ -368,6 +414,41 @@ const MITADES = [
   [{ f: 0.6, s: -0.6, u: 0.9, giro: 0.25, tumba: -0.18 }, { f: 4, s: 12.5, u: -15.6, giro: 1.6, tumba: 0.5, vuela: true }]
 ];
 const azar = (n, i) => { const x = Math.sin(n * 127.1 + i * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Hoja A4 doblada n veces (unidades del títere: la cabeza mide ~10): cada doblez parte por la mitad un lado (se alternan)
+// y duplica las capas. El grosor está exagerado (si no, no se ve), pero a los 7 queda casi un cubito, como en la realidad
+// (2^7 = 128 capas de 0,1 mm ≈ 1,3 cm contra un lado de ~2–3 cm). a: a lo largo del mono, b: a lo ancho.
+export function dimsHoja(n) {
+  return { a: Math.max(2.1, 9.4 / 2 ** Math.ceil(n / 2)), b: Math.max(2.1, 6.6 / 2 ** Math.floor(n / 2)), g: 0.06 * 1.6 ** n };
+}
+const COLORES_RUBIK = ['#f4f4f0', '#d63a32', '#2f63d6', '#2fae5c', '#f2d23a', '#f08a2a'];
+// Cubo de Rubik de lado 2r en C con ejes E = [adelante, arriba, costado]: 3 capas; la de arriba girada `giro` radianes.
+// Armado: cada cara de un solo color; si no, colores al azar según la semilla.
+function cuboRubik(parte, C, E, r, { giro = 0, semilla = 0, armado = false } = {}) {
+  const [A, U, S] = E, c = Math.cos(giro), si = Math.sin(giro), At = ad(mu(A, c), mu(S, si)), St = sb(mu(S, c), mu(A, si));
+  let k = 0;
+  for (let L = 0; L < 3; L++) {
+    const ej = L === 2 ? [At, U, St] : [A, U, S], cc = ad(C, mu(U, (L - 1) * r * 2 / 3));
+    parte('cubo', rampa('#1b1d24'), caja(cc, ej, [r, r / 3 - 0.02, r]));
+    const caras = [[0, 1], [2, 1], [0, -1], [2, -1]]; if (L === 2) caras.push([1, 1]);
+    caras.forEach(([ax, sg], ci) => {
+      const otros = ax === 1 ? [0, 2] : [ax === 0 ? 2 : 0], filas = ax === 1 ? [-1, 0, 1] : [0];
+      for (const f of filas) for (const g of [-1, 0, 1]) {
+        const off = [0, 0, 0]; off[ax] = sg * (r + 0.02);
+        if (ax === 1) { off[0] = f * r * 2 / 3; off[2] = g * r * 2 / 3; } else off[otros[0]] = g * r * 2 / 3;
+        const ctr = ad(cc, ad(ad(mu(ej[0], off[0]), mu(ej[1], off[1])), mu(ej[2], off[2])));
+        const hh = [r / 3 - 0.08, r / 3 - 0.1, r / 3 - 0.08]; hh[ax] = 0.04;
+        const col = armado ? COLORES_RUBIK[ax === 1 ? 0 : 1 + ci] : COLORES_RUBIK[Math.floor(azar(semilla + 3, k) * 6)]; k++;
+        parte('sticker', rampa(col), caja(ctr, ej, hh), { plano: true });
+      }
+    });
+  }
+}
+// Avión de papel con la punta hacia F (ejes [F, arriba, costado]), centrado en C.
+function avionPapel(parte, C, E, e = 1) {
+  const [F, U, S] = E, al = 0.42;
+  for (const sg of [-1, 1]) { const U2 = nz(ad(U, mu(S, sg * al))), W2 = nz(cr(F, U2)); parte('ala', rampa(PAPEL), caja(ad(ad(C, mu(U, 0.5 * e)), mu(S, sg * 1.1 * e)), [F, U2, W2], [3.3 * e, 0.05, 1.1 * e])); }
+  parte('quilla', rampa(PAPEL), caja(C, E, [3 * e, 0.5 * e, 0.06]));
+}
 function piezasRotas(r, hw, variante = 0) {
   const KF = 14.8, KU = 16.1, G = 95, u0 = KU + 0.4, tt = Math.min(r, 2500) / 1000, L = [];
   for (const [i, m] of MITADES[variante % MITADES.length].entries()) {
@@ -579,6 +660,17 @@ export function puesto(esp, nombre, t, o = {}) {
           else parte('cascara', amar, cap(base, ad(pt(4.8), mu(r, 0.5)), 0.5));
         }
       }
+    }
+    if (P.lleva && manos[1]) { // algo en la mano o entre las dos manos: hoja doblada, cubo de Rubik, avión de papel, bollo
+      const h = manos[1], ej = [F, Y, S];
+      const en = P.llevaEn === 'mano' ? ad(h, mu(Y, 1.2)) : P.llevaEn === 'arriba' ? ad(h, mu(Y, 2.2)) : D2(P.objEn);
+      if (P.lleva === 'hoja' || P.lleva === 'bollo') {
+        const d = dimsHoja(P.lleva === 'bollo' ? 7 : P.hoja ?? 0), cc = ad(en, mu(Y, d.g / 2));
+        parte('hoja', rampa(PAPEL, [60, 60, 80]), caja(cc, ej, [d.a / 2, Math.max(0.03, d.g / 2), d.b / 2]));
+        if ((P.hoja ?? 7) >= 3) for (let i = 1; i < 4; i++) parte('hoja', rampa('#c9c8c0'), caja(ad(cc, mu(Y, d.g * (i / 4 - 0.5))), ej, [d.a / 2 + 0.03, 0.02, d.b / 2 + 0.03]), { plano: true }); // las capas
+      }
+      else if (P.lleva === 'rubik') cuboRubik(parte, P.llevaEn ? ad(en, mu(Y, 0.4)) : en, [nz(ad(F, mu(S, 0.35))), Y, nz(sb(S, mu(F, 0.35)))], 1.45, P.rubik || {});
+      else if (P.lleva === 'avion') avionPapel(parte, en, ej, 0.75);
     }
     if (P.maletin && manos[-1]) { // maletín de cuero colgando de la mano de atrás, con manija y cierres dorados
       const h = manos[-1], cu = rampa(E.maletin || '#7a4c26'), c0 = ad(h, mu(Y, -3.4));
