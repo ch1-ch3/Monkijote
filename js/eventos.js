@@ -52,7 +52,12 @@ export const CFG = {
   // F5: el bollo sale tras sinRarasFactor × (espera media entre "raras") sin ninguna. La espera media sale del ritmo
   // real (letrasPorRara ÷ letras/s sin modificadores), así se adapta a la velocidad: ~13 min con 1×, ~4,4 min con 3×.
   // letrasPorRara: medido en tests/tasa_palabras.mjs (12 h × 4 velocidades: 1 palabra de ≥5 cada ~53.000 letras).
-  critico: { minLen: 5, mirarMs: 800, ms: 4200, sinPalabraMs: null, letrasPorRara: 53000, sinRarasFactor: 1.5, bolloMinLen: 5, volarMs: 1100 },
+  critico: { minLen: 5, mirarMs: 800, ms: 4200, sinPalabraMs: null, letrasPorRara: 53000, sinRarasFactor: 1.5, bolloMinLen: 5, volarMs: 1100,
+    // F10 (D47): ya no aplaude uno solo: reacciona un grupo según el largo de la palabra (vecinos además del crítico).
+    // La reacción arranca en el crítico y se contagia hacia afuera (el más cercano primero), con ondaMs entre uno y otro.
+    // roles: proporción que mira sentado / se para a mirar / aplaude (con 7+ letras, ovación: muchos de pie).
+    grupo: { 5: [3, 5], 6: [6, 10], 7: [15, 20] }, ondaMs: [120, 260], msUno: [3600, 5200],
+    roles: { 5: [0.5, 0.25, 0.25], 6: [0.5, 0.25, 0.25], 7: [0.3, 0.4, 0.3] } },
 };
 
 export const NOMBRES = {
@@ -65,7 +70,7 @@ const GLOBALES = new Set(['apagon', 'gritadera']);
 // Tipos de modificador que crea este módulo (para La ley).
 export const TIPOS = {
   dormido: 'dormido (solo Z)', apagon: 'apagón x0', paignton: 'Paignton (solo S) x2', roto: 'teclado roto x0',
-  grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', bollo: 'tirando un bollo x0',
+  grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', pantalla: 'mirando la pantalla x0', pantallaPie: 'de pie mirando la pantalla x0', bollo: 'tirando un bollo x0',
   quijote: 'escribe el Quijote (no es azar: no cuenta) x0', mirar: 'mirando al del Quijote x0',
 };
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
@@ -151,6 +156,7 @@ export class Eventos {
     this.getBoss = getBoss;
     this.vec = vecinos(slots, cfg.gritadera.radio);
     this.vecB = vecinos(slots, cfg.bostezo.radio); // F7: vecinos cercanos para el contagio del bostezo
+    this.vecT = vecinos(slots, Infinity);           // F10: todos, del más cercano al más lejano (la ovación llega lejos)
     this.queue = []; this.activos = []; this.taken = new Set(); this.n = 0;
     this.bubbles = []; this.walkers = []; this.props = []; this.dark = null;
     this.log = []; this.logVer = 0; this.historial = []; this.ver = 0;
@@ -609,13 +615,35 @@ export class Eventos {
   _critico(now, { id, palabra = null } = {}) {
     if (this.activo('critico')) return null;
     id = this._libre(now, id, s => s.k >= 2); if (id == null) return null;
-    const c = this.cfg.critico, inst = this._start('critico', [id], now, c.ms);
+    const c = this.cfg.critico, n = this.reaccionan(palabra), inst = this._start('critico', [id], now, c.ms);
+    inst.roles = new Map([[id, 'critico']]); inst.palabra = palabra;
     this._mod(inst, id, { type: 'critico', rateMul: 0, from: now, until: inst.end });
     this._bubble(inst, id, '¡UH UH AH AH!', now + c.mirarMs, inst.end);
-    this._log(now, palabra ? `${mono(id)} aplaudió «${palabra}»` : `${mono(id)} aplaudió`, palabra ? `#${id + 1} aplaudio ${palabra}` : `#${id + 1} aplaudio`);
+    // el grupo: los vecinos libres más cercanos, cada uno un poco después del anterior (como una ola que sale del crítico)
+    const reparto = c.roles[Math.min(7, Math.max(5, palabra ? palabra.length : 5))];
+    let t = now + c.mirarMs, k = 0;
+    for (const v of this.vecT[id]) {
+      if (k >= n) break;
+      if (this.ocupado(v, now)) continue;
+      t += this._u(c.ondaMs); k++;
+      const r = this.rnd(), rol = r < reparto[0] ? 'pantalla' : r < reparto[0] + reparto[1] ? 'pantallaPie' : 'critico', fin = t + this._u(c.msUno);
+      inst.ids.push(v); this.taken.add(v); inst.roles.set(v, rol);
+      this._mod(inst, v, { type: rol, rateMul: 0, from: t, until: fin, now });
+      if (rol === 'critico') this._at(t, inst, tt => this.cue('aplauso', v));
+      else if (this.rnd() < 0.25) this._bubble(inst, v, this._pick(['¡OOH!', '¡UH!', '¡AAH!']), t, t + 1100);
+      inst.end = Math.max(inst.end, fin);
+    }
+    const quien = k ? `${mono(id)} y ${k} vecino${k > 1 ? 's' : ''}` : mono(id);
+    this._log(now, palabra ? `${quien} festejan «${palabra}»` : `${quien} aplauden`, palabra ? `#${id + 1} aplaudio ${palabra}${k ? ` (+${k})` : ''}` : `#${id + 1} aplaudio`);
     this._at(now + c.mirarMs, inst, () => this.cue('aplauso', id));
     this._at(inst.end, inst, t => this._end(inst, t));
     return inst;
+  }
+  // Cuántos vecinos (además del crítico) reaccionan a una palabra de este largo (al azar dentro del rango).
+  reaccionan(palabra) {
+    const L = palabra ? palabra.length : 0, g = this.cfg.critico.grupo;
+    const r = L >= 7 ? g[7] : L === 6 ? g[6] : L === 5 ? g[5] : [0, 0];
+    return r[0] + Math.floor(this.rnd() * (r[1] - r[0] + 1));
   }
   _bollo(now, { id } = {}) {
     id = this._libre(now, id); if (id == null) return null;
@@ -799,7 +827,7 @@ export class Eventos {
       }
       else if (i.name === 'tos') out.push(`${mono(id)} tose y no teclea`);
       else if (i.name === 'resbalon') out.push(`${mono(id)} fuera del escritorio`);
-      else if (i.name === 'critico') out.push(`${mono(id)} aplaude`);
+      else if (i.name === 'critico') out.push(i.ids.length > 1 ? `${i.ids.length} monos festejan «${i.palabra ?? ''}» y no teclean` : `${mono(id)} aplaude`);
       else if (i.name === 'bollo') out.push(`${mono(id)} tira un bollo`);
       else if (i.name === 'quijote') out.push(this._resumenQuijote(i));
     }
