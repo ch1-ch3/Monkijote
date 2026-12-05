@@ -24,6 +24,18 @@ export const ESPECIES = Object.fromEntries(Object.entries(ESP2).map(([k, e]) => 
 // como el arte anterior. Se pide con puesto('jefe', ...) o con jefe(); sus poses son JPOSES.
 export const JEFE = { ...ESPECIES.chimpance, nombre: 'Jefe', barbita: null, mechones: [[-2.4, -4.6, 0, -4.4, -4.2, 0, 1.1]], traje: '#323b58', traje2: '#232a40', camisa: '#eef0f2', corbata: '#cf3038',
   zapato: '#18191e', maletin: '#7a4c26' };
+// Los médicos: chimpancés (sin barbita) de guardapolvo blanco abotonado sobre ropa celeste, zapatillas blancas y la cofia
+// con la cruz roja (adelante; atrás, en la espalda del guardapolvo, otra cruz para cuando se los ve de espaldas).
+export const MEDICO = { ...ESPECIES.chimpance, nombre: 'Médico', barbita: null, traje: '#eef0f0', traje2: '#cdd3db', camisa: '#86c3df', corbata: null,
+  zapato: '#e3e6ea', boton: '#9aa6b4', sinRayas: true, cofia: true };
+const CRUZ = '#d8312a';
+// El barrendero (pedido del usuario, 2026-12-05): un capuchino de enterito azul de servicio (cierre adelante, bolsillo
+// en el pecho, franjas reflectivas en brazos y piernas), remera blanca asomando en el cuello, botines negros y gorra azul
+// con visera. Se pide con puesto('barrendero', ...); poses: 'bcaminar' (camina con la escoba) y 'barrer'.
+export const BARRENDERO = { ...ESPECIES.capuchino, nombre: 'Barrendero', gorro: null, copete: null, pecho: null, mechones: [],
+  traje: '#22529a', traje2: '#1b427d', camisa: '#f1f3f5', corbata: null, zapato: '#1d1e24', boton: '#c9d1dc', sinRayas: true,
+  enterizo: true, gorra: '#1b427d', visera: '#143260', franja: '#d6ac24', colaSuave: true };
+const PAJA = '#dcb25c', PAJA2 = '#b98a36', PALO = '#b5793d', ATADO = '#c8352d';
 
 // ---- vectores ----
 const v = (x, y, z) => [x, y, z];
@@ -208,7 +220,7 @@ function cajaPantalla(f, cam) {
 }
 
 // ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
-export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado', 'pollo'];
+export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado', 'pollo', 'desmayo', 'acostado', 'camilla', 'susto'];
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
@@ -384,6 +396,43 @@ function pose(nombre, t, estilo) {
       const s = f2(150); p.cuello = [21.6, 16]; p.cabezaD = [1.4, -5.3]; p.inclina = -0.25; p.gira = 0.2; p.cola = 'arriba';
       p.manoF = [27.6, 1.6 - s * 0.8]; p.manoA = s ? [21.4, 3] : [22.6, 3.6]; p.lat = [-5.6, 4.6]; p.abreA = -1; p.abreF = 1;
       p.lleva = 'rubik'; p.llevaEn = 'arriba'; p.rubik = { armado: true }; p.boca = 'abierta'; p.ojos = 'apretados'; break; }
+    case 'desmayo': { // se desmaya sobre el teclado: se va de cara contra las teclas (una queda apretada) y los brazos le cuelgan
+      // a los costados de la silla, con los ojos en cruz y la lengua afuera. t: 0 → 450 ms la caída; después, quieto.
+      const u = Math.min(1, t / 450), e = u * u, en = (a, b) => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+      p.cuello = en([23.2, 17], [26.4, 20.2]); p.cabezaD = en([1.8, -5.3], [5.6, 0.9]); p.inclina = 0.06 + 0.4 * e; p.gira = 0.35 * e;
+      p.manoA = en([34.6, 22.7], [22.8, 34.2]); p.manoF = en([36.2, 22.7], [23.6, 34.6]); p.lat = [-3.6 - 3.4 * e, 3.6 + 3.4 * e];
+      p.ojos = u < 0.4 ? 'apretados' : 'mareados'; p.boca = u < 0.5 ? 'abierta' : 'lengua'; p.cola = 'cuelga'; p.tecla = u >= 1 ? [[1, 0.4]] : null;
+      break; }
+    case 'acostado': { // en la camilla, boca arriba y desmayado (los ojos en cruz), un brazo cuelga por el costado
+      // (la camilla está a 14 unidades del piso: todo sale de 'caido' subido; la cabeza hacia atrás, los pies adelante)
+      p.escritorio = false; p.silla = null; p.cadera = [26, 22.8]; p.cuello = [15, 22.4]; p.cabezaD = [-5, -1.2]; p.inclina = -1.5; p.gira = 0.6;
+      p.pieA = [36.6, 24.2]; p.pieF = [37.2, 23.8]; p.pieDir = [[0.6, -2.4], [0.6, -2.4]];
+      p.manoA = [24, 20]; p.manoF = [22.4, 30.6]; p.lat = [-1.4, 7.2]; p.ojos = 'mareados'; p.boca = 'lengua'; p.cola = 'suelo'; break; }
+    case 'camilla': { // médico que lleva la camilla corriendo: #0 va adelante (la camilla atrás de él, los brazos para atrás),
+      // #1 va atrás (la camilla adelante). #2 y #3: lo mismo pero parados (cuando cargan al mono)
+      const atras = estilo % 2 === 1, quieto = estilo >= 2, c = (t / 420) * Math.PI * 2, s = quieto ? 0 : Math.sin(c), b = quieto ? 0 : Math.abs(Math.cos(c)) * 0.8;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.2 - b]; p.cuello = [atras ? 21.4 : 22.4, 12.6 - b]; p.cabezaD = [1.8, -5.3]; p.inclina = atras ? 0.08 : -0.04;
+      p.pieA = [20 - s * 5, 40 - Math.max(0, -Math.cos(c)) * (quieto ? 0 : 2)]; p.pieF = [20 + s * 5, 40 - Math.max(0, Math.cos(c)) * (quieto ? 0 : 2)];
+      if (quieto) { p.pieA = [18.6, 40]; p.pieF = [21.6, 40]; }
+      const m = atras ? [27, 27 - b * 0.3] : [13, 27 - b * 0.3]; p.manoA = m; p.manoF = m; p.lat = [-4.6, 4.6]; p.abreA = -1; p.abreF = 1;
+      p.boca = quieto ? 'cerrada' : 'abierta'; p.cola = 'arriba'; break; }
+    case 'susto': { // se le cayó la camilla: de pie, las manos en la cabeza y la boca abierta
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [18.4, 40]; p.pieF = [22, 40]; p.cuello = [20.8, 12.4]; p.cabezaD = [1.6, -5.3]; p.inclina = -0.15;
+      p.manoA = [20.4, 4.6]; p.manoF = [21.6, 4.4]; p.lat = [-4.4, 4.4]; p.abreA = -1; p.abreF = 1; p.boca = 'grito'; p.ojos = 'abiertos'; p.cola = 'arriba'; break; }
+    // ---- el barrendero (de pie, con la escoba agarrada con las dos manos) ----
+    case 'bcaminar': { // camina por el pasillo con la escoba adelante, el cepillo apenas arriba del piso
+      const c = (t / 560) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.6;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.2 - b]; p.cuello = [21.4, 12.6 - b]; p.cabezaD = [1.6, -5.3]; p.gira = 0.15;
+      p.pieA = [20 - s * 4, 40 - Math.max(0, -Math.cos(c)) * 1.4]; p.pieF = [20 + s * 4, 40 - Math.max(0, Math.cos(c)) * 1.4];
+      const T = [23.2, 16.4 - b], B = [32.6, 39 - b * 0.5], en = u => [T[0] + (B[0] - T[0]) * u, T[1] + (B[1] - T[1]) * u];
+      p.escoba = { arriba: T, abajo: B }; p.manoA = en(0.1); p.manoF = en(0.42); p.lat = [1.2, 2.6]; p.abreA = 1; p.abreF = 1; p.cola = 'cuelga'; break; }
+    case 'barrer': { // barre: el cepillo va y viene por el piso (de adelante hacia él), inclinado sobre la escoba
+      const c = (t / 600) * Math.PI * 2, s = Math.sin(c), e = Math.cos(c);
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.6]; p.cuello = [22.6 + s * 0.4, 13 + Math.abs(s) * 0.2]; p.cabezaD = [1.8, -5]; p.inclina = 0.22; p.gira = 0.1;
+      p.pieA = [17.6, 40]; p.pieF = [22.8, 40];
+      const T = [24.2 + s * 1.2, 17.6], B = [32.4 + s * 3.4, 40.7], en = u => [T[0] + (B[0] - T[0]) * u, T[1] + (B[1] - T[1]) * u];
+      p.escoba = { arriba: T, abajo: B, barre: -e }; p.manoA = en(0.06); p.manoF = en(0.4); p.lat = [1.2, 2.6]; p.abreA = 1; p.abreF = 1;
+      p.boca = Math.floor(t / 1200) % 2 ? 'cerrada' : 'dientes'; p.cola = 'cuelga'; break; }
     case 'vacio': p.mono = false; break;
     // ---- el jefe: siempre de pie, derecho, serio ----
     case 'jcaminar': case 'llevar': { // camina por el pasillo con el maletín; llevar: más rápido, con un mono que lo sigue atrás
@@ -544,7 +593,7 @@ function piezasRotas(r, hw, variante = 0) {
 const MADERA = '#d9dde3', MADERA2 = '#aab3bf', PATA = '#8c96a3', SILLA = '#8f9bad', SILLA2 = '#646f80', TECLA = '#363e4c', TECLAS = '#8f9cb2', MONITOR = '#b9c1cc', PANTALLA = '#6fae8a';
 export function puesto(esp, nombre, t, o = {}) {
   const { mira = 1, giro = 0, x = 0, z = 0, mesa = true, conMono = true } = o;
-  const E = esp === 'jefe' ? JEFE : ESPECIES[esp], P = pose(nombre, t, o.estilo), hay = conMono && P.mono !== false;
+  const E = esp === 'jefe' ? JEFE : esp === 'medico' ? MEDICO : esp === 'barrendero' ? BARRENDERO : ESPECIES[esp], P = pose(nombre, t, o.estilo), hay = conMono && P.mono !== false;
   const g = o.ang != null ? o.ang * Math.PI / 180 : (mira > 0 ? 0 : Math.PI) + (giro * Math.PI / 180) * mira; // ang: hacia dónde mira, en grados (90 = hacia la cámara)
   let F = [Math.cos(g), 0, Math.sin(g)];                         // hacia donde mira
   let S = nz(cr(F, Y)); if (S[2] < 0) S = mu(S, -1);              // costado que da a la cámara (ahí van los brazos y piernas "de adelante")
@@ -556,7 +605,7 @@ export function puesto(esp, nombre, t, o = {}) {
   const parte = (g, c, f, extra = {}) => L.push({ g, c, f, ...extra });
   const pelo = rampa(E.pelo), atras = rampa(mix(hx(E.pelo), [16, 10, 26], 0.18)), cara = rampa(E.cara), hoc = rampa(E.hocico), oreja = rampa(E.oreja), mano = rampa(E.mano);
   // con traje (el jefe): saco y pantalón en vez de pelo, zapatos negros; la cabeza, las manos y la cola siguen siendo de mono
-  const saco = E.traje ? rampa(E.traje, [8, 8, 20]) : pelo, saco2 = E.traje ? rampa(E.traje2, [8, 8, 20]) : atras, zap = E.traje ? rampa(E.zapato, [0, 0, 0]) : mano, tela = E.traje ? { rayas: true } : { pelo: true };
+  const saco = E.traje ? rampa(E.traje, [8, 8, 20]) : pelo, saco2 = E.traje ? rampa(E.traje2, [8, 8, 20]) : atras, zap = E.traje ? rampa(E.zapato, [0, 0, 0]) : mano, tela = E.traje ? (E.sinRayas ? {} : { rayas: true }) : { pelo: true };
   // silla
   if (P.silla != null) {
     const sx = P.silla, s1 = rampa(SILLA), s2 = rampa(SILLA2), m = rampa(PATA);
@@ -611,7 +660,12 @@ export function puesto(esp, nombre, t, o = {}) {
           : [c, w(-4, 14.9), w(-7.8, 15.4), w(-10.2, 12.6), w(-11, 8.6), w(-10.6, 5.2), w(-9.4, 4.2)];
       }
       const n = E.colaCorta ? 2 : pts.length - 1;
-      for (let i = 0; i < n; i++) parte('cola', atras, cap(pts[i], pts[i + 1], (i ? 0.95 : 1.2) - i * 0.05), { pelo: true });
+      if (E.colaSuave) { // de pie y con ropa: la cola sale de atrás y cuelga en una curva pareja que se afina de a poco (sin saltos de grosor)
+        const c = []; for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < 3; j++) { const u = j / 3, a = pts[Math.max(0, i - 1)], b = pts[i], d = pts[i + 1], e = pts[Math.min(pts.length - 1, i + 2)];
+          c.push(b.map((_, k) => 0.5 * (2 * b[k] + (d[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * u * u + (3 * b[k] - a[k] - 3 * d[k] + e[k]) * u * u * u))); }
+        c.push(pts[pts.length - 1]);
+        for (let i = 0; i < c.length - 1; i++) parte('cola', atras, cap(c[i], c[i + 1], 1.05 - 0.45 * i / (c.length - 1)), { pelo: true });
+      } else for (let i = 0; i < n; i++) parte('cola', atras, cap(pts[i], pts[i + 1], (i ? 0.95 : 1.2) - i * 0.05), { pelo: true });
     }
     // piernas (la rodilla va adelante)
     for (const [lado, pie, c] of [[-1, P.pieA, saco2], [1, P.pieF, E.traje ? saco2 : pelo]]) {
@@ -619,6 +673,7 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('pierna' + lado, c, cap(h, r.codo, 2.35), tela); parte('pierna' + lado, c, cap(r.codo, r.fin, E.traje ? 1.95 : 1.7), tela);
       const pd = P.pieDir ? P.pieDir[lado > 0 ? 1 : 0] : [2.6, 0.6];
       if (E.traje) parte('pie' + lado, zap, cap(ad(r.fin, mu(F, -0.6)), ad(r.fin, ad(mu(F, 2.4), mu(Y, -0.7))), 1.25)); // zapato
+      if (E.franja) { const d = sb(r.fin, r.codo), a = ad(r.codo, mu(d, 0.55)); parte('franja' + lado, rampa(E.franja), cap(a, ad(a, mu(nz(d), 0.7)), 2.02)); } // reflectiva en la canilla
       else parte('pie' + lado, mano, cap(r.fin, ad(r.fin, ad(mu(F, pd[0]), mu(Y, -pd[1]))), 1.15));
     }
     // torso (un poco girado hacia la cámara cuando la pose lo pide)
@@ -627,11 +682,25 @@ export function puesto(esp, nombre, t, o = {}) {
     if (E.traje) { // camisa en V, corbata roja con nudo y el saco que cierra abajo (botón)
       const fr = (f, u) => ad(cue, ad(mu(F, f), mu(Y, u)));
       parte('camisa', rampa(E.camisa), eli(fr(2.55, -1.6), ejes, [1.2, 2.3, 1.55]));
-      parte('corbata', rampa(E.corbata), esf(fr(3.55, -0.7), 0.62), { plano: true });
-      parte('corbata', rampa(E.corbata), cap(fr(3.6, -1.2), fr(3.75, -5.2), 0.5));
-      parte('corbata', rampa(E.corbata), esf(fr(3.85, -5.4), 0.62));
+      if (E.corbata) {
+        parte('corbata', rampa(E.corbata), esf(fr(3.55, -0.7), 0.62), { plano: true });
+        parte('corbata', rampa(E.corbata), cap(fr(3.6, -1.2), fr(3.75, -5.2), 0.5));
+        parte('corbata', rampa(E.corbata), esf(fr(3.85, -5.4), 0.62));
+      }
       parte('torso', saco, cap(ad(cad, mu(F, 3.2)), ad(cad, ad(mu(F, 3.2), mu(Y, 1.5))), 1.1), tela);
-      parte('boton', rampa('#c9a640'), esf(ad(cad, ad(mu(F, 4.25), mu(Y, 0.9))), 0.42), { plano: true });
+      parte('boton', rampa(E.boton || '#c9a640'), esf(ad(cad, ad(mu(F, 4.25), mu(Y, 0.9))), 0.42), { plano: true });
+      if (E.cofia) { // cruz roja en la espalda del guardapolvo (de espaldas es lo que se ve)
+        const es = (f, u, s2 = 0) => ad(ad(cue, ad(mu(F, f), mu(Y, u))), mu(S, s2));
+        parte('cruz', rampa(CRUZ), cap(es(-3.62, -1.6), es(-3.62, -5.2), 0.55), { plano: true });
+        parte('cruz', rampa(CRUZ), cap(es(-3.62, -3.4, -1.7), es(-3.62, -3.4, 1.7), 0.55), { plano: true });
+      }
+      if (E.enterizo) { // el cierre de arriba abajo, el bolsillo del pecho (con su tapa) y una franja reflectiva en la espalda
+        const fr2 = (f, u, s2 = 0) => ad(ad(cue, ad(mu(F, f), mu(Y, u))), mu(S, s2));
+        parte('cierre', rampa(E.boton), cap(fr2(3.55, -3.4), ad(cad, ad(mu(F, 3.75), mu(Y, 0.2))), 0.22), { plano: true });
+        parte('bolsillo', rampa(E.traje2, [8, 8, 20]), caja(fr2(3.35, -4.2, 1.6), ejes, [0.25, 1.1, 1.05]));
+        parte('bolsillo', rampa(E.visera, [8, 8, 20]), caja(fr2(3.5, -3.2, 1.6), ejes, [0.25, 0.3, 1.1]), { plano: true });
+        parte('franja', rampa(E.franja), cap(fr2(-3.55, -5.6, -2.4), fr2(-3.55, -5.6, 2.4), 0.5), { plano: true });
+      }
     }
     if (E.largo) { parte('torso', pelo, cap(ad(cue, mu(F, -2.4)), ad(cad, mu(F, -2.6)), 1.8), { pelo: true }); }
     if (E.pecho) parte('torso', rampa(E.pecho), cap(ad(cue, ad(mu(F, 2.6), mu(Y, -1))), ad(cue, ad(mu(F, 2.9), mu(Y, -5))), 2));
@@ -645,7 +714,8 @@ export function puesto(esp, nombre, t, o = {}) {
       const pista = abre ? ad(mu(S, lado * 1.2), mu(Y, -0.3)) : ad(mu(Y, -1), mu(S, lado * 0.5));
       const r = ik3(hombro, fin, BRAZO[0], BRAZO[1], pista);
       parte('brazo' + lado, c, cap(hombro, r.codo, E.traje ? 2 : 1.8), tela); parte('brazo' + lado, c, cap(r.codo, r.fin, E.traje ? 1.75 : 1.55), tela);
-      if (E.traje) { const pu = ad(r.fin, mu(nz(sb(r.codo, r.fin)), 1.5)); parte('puno' + lado, rampa(E.camisa), cap(pu, ad(pu, mu(nz(sb(r.codo, r.fin)), 0.5)), 1.5)); } // puño de la camisa
+      if (E.traje && !E.enterizo) { const pu = ad(r.fin, mu(nz(sb(r.codo, r.fin)), 1.5)); parte('puno' + lado, rampa(E.camisa), cap(pu, ad(pu, mu(nz(sb(r.codo, r.fin)), 0.5)), 1.5)); } // puño de la camisa
+      if (E.franja) { const d = sb(r.fin, r.codo), a = ad(r.codo, mu(d, 0.5)); parte('franja' + lado, rampa(E.franja), cap(a, ad(a, mu(nz(d), 0.6)), 1.8)); } // reflectiva en el antebrazo
       parte('mano' + lado, mano, esf(r.fin, 1.55)); manos[lado] = r.fin;
       if (P.dedo && lado > 0) { const d = nz(sb(r.fin, r.codo)); parte('mano' + lado, mano, cap(r.fin, ad(r.fin, mu(d, 2.6)), 0.55)); } // el índice que señala
       if (E.flecos) for (const [a, b] of [[hombro, r.codo], [r.codo, r.fin]]) for (const k of [0.45, 0.8]) {
@@ -664,6 +734,19 @@ export function puesto(esp, nombre, t, o = {}) {
     parte('cabeza', pelo, esf(C, R), { pelo: true });
     if (E.largo) parte('cabeza', pelo, eli(hp(-2.2, 2.2), he, [3.4, 4, 4.6]), { pelo: true });
     if (E.gorro) parte('cabeza', rampa(E.gorro), eli(hp(-0.3, -3.1), he, [4.6, 2.6, 4.8]));
+    if (E.cofia) { // cofia blanca con la cruz roja adelante
+      parte('cofia', rampa('#f7f7f4'), eli(hp(-0.4, -3.4), he, [4.5, 2.7, 4.7]));
+      parte('cruz', rampa(CRUZ), cap(hp(3.75, -5.3), hp(3.9, -3.7), 0.42), { plano: true });
+      parte('cruz', rampa(CRUZ), cap(hp(3.85, -4.5, -0.9), hp(3.85, -4.5, 0.9), 0.42), { plano: true });
+    }
+    if (E.gorra) { // gorra de servicio: copa redondeada que cubre la coronilla, visera adelante y el botón de arriba
+      const gc = rampa(E.gorra, [8, 8, 20]);
+      parte('gorra', gc, eli(hp(-0.5, -3.3), he, [R * 0.98, 2.9, R * 1.02]));
+      parte('gorra', gc, eli(hp(-0.6, -2.0), he, [R * 1.0, 1.0, R * 1.04])); // la banda de abajo
+      parte('visera', rampa(E.visera, [8, 8, 20]), eli(hp(R * 0.82, -1.9), he, [2.9, 0.42, 3.3]));
+      parte('gorra', rampa(E.franja), esf(hp(-0.5, -6.1), 0.55), { plano: true });
+      parte('gorra', rampa(E.franja), cap(hp(R * 0.86, -3.6, -1.1), hp(R * 0.86, -3.6, 1.1), 0.42), { plano: true }); // el escudito
+    }
     if (E.copete) parte('cabeza', rampa(E.gorro), cap(hp(0.6, -5.2), hp(-2.2, -5.3), 1));
     if (E.melena) parte('cabeza', rampa(E.melena), eli(hp(0.8, 0.9), he, [1.6, R * 1.12, R * 1.2]), { pelo: true });
     for (const [a, b, c, d, e, f, r] of E.mechones || []) parte('cabeza', pelo, cap(hp(a, b, c), hp(d, e, f), r), { pelo: true });
@@ -713,6 +796,9 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('cara', rampa([212, 104, 116]), eli(ad(bo, mu(aD, 0.3 + abre * 0.3)), he, [hl * 0.36, 0.45, 0.75]), { plano: true });
       for (const l of [-1, 1]) parte('cara', rampa([245, 240, 228]), esf(hf(3.5 + hl * 1.3, 3.2, l * 0.55), 0.3), { plano: true }); }
     else if (P.boca === 'grito') { parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.5, abre * 0.62, 1.4]), { plano: true }); parte('cara', rampa([245, 240, 228]), cap(hf(3.4 + hl * 1.3, 3.2 - abre * 0.1, -1), hf(3.4 + hl * 1.3, 3.2 - abre * 0.1, 1), 0.3), { plano: true }); }
+    else if (P.boca === 'lengua') { // desmayado: la boca abierta y la lengua afuera, hacia un costado
+      parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.35, 0.5, 0.9]), { plano: true });
+      parte('cara', rampa([226, 104, 120]), cap(hf(3.45 + hl * 1.3, 3.5, 0.2), hf(3.2 + hl * 1.3, 4.6, 0.9), 0.42), { plano: true }); }
     else if (P.boca === 'abierta' || P.boca === 'mastica') parte('cara', rampa([74, 16, 22]), eli(bc, he, [hl * 0.35, P.boca === 'abierta' ? 0.55 : 0.3, 1]), { plano: true });
     else if (P.boca === 'dientes') parte('cara', rampa([245, 240, 228]), eli(bc, he, [hl * 0.35, 0.45, 1.3]), { plano: true });
     else parte('cara', rampa(mix(hoc.base, negro, 0.6)), cap(hf(3.4 + hl * 1.3, 3.3 + (P.boca === 'triste' ? 0.2 : 0), -1.2), hf(3.4 + hl * 1.3, 3.2, 1.2), 0.24), { plano: true });
@@ -746,6 +832,20 @@ export function puesto(esp, nombre, t, o = {}) {
       else if (P.lleva === 'rubik') cuboRubik(parte, P.llevaEn ? ad(en, mu(Y, 0.4)) : en, [nz(ad(F, mu(S, 0.35))), Y, nz(sb(S, mu(F, 0.35)))], 1.45, P.rubik || {});
       else if (P.lleva === 'avion') avionPapel(parte, en, ej, 0.75);
       else if (P.lleva === 'pollo') polloGoma(parte, ad(en, mu(Y, 1)), [nz(ad(F, mu(S, 0.8))), Y, nz(sb(S, mu(F, 0.8)))], 1.35, P.pollo);
+    }
+    if (P.escoba) { // escoba de paja: palo de madera hasta el cepillo, el atado rojo (dos vueltas) y la paja en abanico (con
+      // un poco de grosor, así se lee de costado y de frente). barre: hacia dónde se dobla la paja al arrastrarla.
+      const { arriba, abajo, s: ls = 2.2, barre = 0 } = P.escoba, T = D2(arriba, ls), B = D2(abajo, ls), d = nz(sb(B, T));
+      const F2 = nz(ad(F, mu(S, 0.9))), w = nz(sb(F2, mu(d, dt(F2, d)))), Sx = nz(cr(w, d)), H = sb(B, mu(d, 5.4)); // w: ancho del abanico (en diagonal: se lee de costado y de frente)
+      parte('escoba', rampa(PALO, [40, 20, 10]), cap(sb(T, mu(d, 0.8)), ad(H, mu(d, 0.6)), 0.52));
+      parte('escoba', rampa('#6b3f1c'), esf(sb(T, mu(d, 0.9)), 0.62));
+      parte('paja', rampa(PAJA2, [60, 40, 10]), eli(ad(H, mu(d, 0.9)), [w, d, Sx], [1.25, 1.2, 1.0])); // el cuello del cepillo
+      for (const [u, r] of [[0.5, 1.32], [1.5, 1.42]]) parte('atado', rampa(ATADO), eli(ad(H, mu(d, u)), [w, d, Sx], [r, 0.32, 1.12]));
+      const n = 9;
+      for (const cap2 of [-0.55, 0.55]) for (let i = 0; i < n; i++) { const k = i / (n - 1) * 2 - 1, a = ad(ad(ad(H, mu(d, 1.8)), mu(w, k * 1.2)), mu(Sx, cap2 * 0.8)),
+        b = ad(ad(ad(B, mu(w, k * 3.2 + barre * (1 - Math.abs(k)) * 0.6)), mu(Sx, cap2 * 1.2)), mu(d, -Math.abs(k) * 0.5));
+        parte('paja', rampa((i + (cap2 > 0)) % 2 ? PAJA : PAJA2, [60, 40, 10]), cap(a, b, 0.6)); }
+      parte('paja', rampa(PAJA, [60, 40, 10]), eli(ad(H, mu(d, 3.2)), [w, d, Sx], [2.2, 1.9, 0.9]));
     }
     if (P.maletin && manos[-1]) { // maletín de cuero colgando de la mano de atrás, con manija y cierres dorados
       const h = manos[-1], cu = rampa(E.maletin || '#7a4c26'), c0 = ad(h, mu(Y, -3.4));
@@ -807,6 +907,7 @@ export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
       d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; continue;
     }
     const P = partes[i], c = P.c;
+    if (P.fantasma) continue; // tapa lo que está detrás pero no se pinta (el rescate se hornea en dos capas que encajan)
     let borde = 0;
     for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
       const xx = x + dx, yy = y + dy; let j = xx < 0 || yy < 0 || xx >= W || yy >= H ? -1 : id[yy * W + xx];
@@ -841,4 +942,43 @@ export function jefe(nombre, t, o = {}) {
   const { dir = 'der', x = 0, z = 0 } = o, ang = typeof dir === 'number' ? dir : { frente: 90, espalda: -90, der: 0, izq: 180 }[dir];
   const cabeza = o.cabeza ?? (dir === 'frente' || dir === 'espalda' ? 0 : 0.45);
   return puesto('jefe', nombre, t, { ...o, ang, cabeza, x, z, mesa: false });
+}
+
+// ---- Rescate: dos médicos corriendo con una camilla por el pasillo (ancla: el medio de la camilla, en el piso) ----
+// capa: 'vacia' / 'llena' (con el mono encima: acá es un hueco) / 'vaciaq' / 'llenaq' (parados, cargándolo) / 'cae' (se
+// les cayó la camilla: uno en el piso mareado, el otro agarrándose la cabeza) / 'mono' (el mono acostado de la especie
+// esp; los médicos y la camilla son un hueco donde lo tapan). Las dos capas dibujadas juntas dan el todo bien tapado.
+// dir: 'frente' (hacia la cámara), 'espalda' o 'der'. Los pies van adelante, como se lleva una camilla.
+// diag: de frente o de espaldas va un poco en diagonal (si no, el médico de adelante tapa la camilla y al mono)
+export const CAMILLA = { d: 22, alto: 14, largo: 12, ancho: 4.6, diag: 32 };
+export function rescate(capa, t, o = {}) {
+  const { dir = 'frente', esp = 'chimpance' } = o, ang = { frente: 90 - CAMILLA.diag, espalda: -90 + CAMILLA.diag, der: 0 }[dir], g = ang * Math.PI / 180;
+  const F = [Math.cos(g), 0, Math.sin(g)]; let S = nz(cr(F, Y)); if (S[2] < 0) S = mu(S, -1);
+  const { d, alto, largo, ancho } = CAMILLA, cab = dir === 'der' ? 0.45 : 0, en = f => ({ x: F[0] * f, z: F[2] * f });
+  const L = [], sumar = (lista, fantasma = false) => { for (const q of lista) L.push(fantasma ? { ...q, fantasma: true } : q); };
+  const cae = capa === 'cae', quieto = capa.endsWith('q') || capa === 'mono', fx = capa === 'mono';
+  // los médicos: el de adelante corre medio paso corrido respecto del de atrás
+  if (cae) {
+    sumar(puesto('medico', 'caido', t, { ang, ...en(d - 6), mesa: false, cabeza: cab }));
+    sumar(puesto('medico', 'susto', t, { ang, ...en(-d), mesa: false, cabeza: cab }));
+  } else {
+    sumar(puesto('medico', 'camilla#' + (quieto ? 2 : 0), t + 210, { ang, ...en(d), mesa: false, cabeza: cab }), fx);
+    sumar(puesto('medico', 'camilla#' + (quieto ? 3 : 1), t, { ang, ...en(-d), mesa: false, cabeza: cab }), fx);
+  }
+  // la camilla: lona clara con una cruz roja, dos varas y cuatro patitas. Caída: en el piso, torcida y corrida
+  const gi = cae ? 0.35 : 0, Fc = cae ? nz(ad(mu(F, Math.cos(gi)), mu(S, Math.sin(gi)))) : F, Sc = cae ? nz(cr(Fc, Y)[2] < 0 ? mu(cr(Fc, Y), -1) : cr(Fc, Y)) : S;
+  const h = cae ? 1.6 : alto, o0 = cae ? ad(mu(S, 5), mu(F, -2)) : [0, 0, 0], at = (f, u, s2 = 0) => ad(o0, ad(ad(mu(Fc, f), mu(Y, u)), mu(Sc, s2))), ej = [Fc, Y, Sc];
+  const lona = [], vara = rampa('#8c96a3'), tela = rampa('#e9e4d4');
+  const pc = (gr, c, f) => lona.push({ g: gr, c, f });
+  pc('lona', tela, caja(at(0, h + 0.2), ej, [largo, 0.22, ancho - 0.5]));
+  pc('cruz', rampa(CRUZ), caja(at(0, h + 0.45), ej, [2.2, 0.04, 0.6]));
+  pc('cruz', rampa(CRUZ), caja(at(0, h + 0.45), ej, [0.6, 0.04, 2.2]));
+  for (const sg of [-1, 1]) {
+    pc('vara', vara, cap(at(-(largo + 3), h, sg * ancho), at(largo + 3, h, sg * ancho), 0.45));
+    for (const f of [-largo + 1.5, largo - 1.5]) pc('pata', vara, cap(at(f, h, sg * (ancho - 0.6)), at(f, Math.max(0.3, h - 2.6), sg * (ancho - 0.6)), 0.3));
+  }
+  sumar(lona, fx);
+  // el mono acostado (los pies adelante): en la capa 'llena' es un hueco con la forma del chimpancé
+  if (capa === 'mono' || capa.startsWith('llena')) sumar(puesto(capa === 'mono' ? esp : 'chimpance', 'acostado', 0, { ang, ...en(-1), mesa: false, cabeza: 0 }), capa !== 'mono');
+  return L;
 }

@@ -13,12 +13,16 @@ const EVENTOS = [
   ['tos', 'Tos', 'Un mono tose un momento y no teclea'],
   ['robo', 'Robo', 'Un mono saca una banana; el jefe se la roba y se la come, y el mono queda enojado y más lento'],
   ['quijote', 'Quijote', 'Un mono escribe el Quijote sin errores; el jefe (o un compañero que le avisa) lo corta, lo echa y entra otro'],
-  ['avion', 'Aviones', 'Guerra de aviones de papel: uno tira, el otro contesta, se suman vecinos y el jefe la corta'],
+  ['avion', 'Aviones', 'Guerra de aviones de papel (tamaño al azar): uno tira, el otro contesta, se suman otros y el jefe la corta'],
   ['papel', 'Papel x7', 'Un mono dobla una hoja 7 veces (2^7 = 128 capas); el octavo doblez no sale y la tira'],
   ['rubik', 'Rubik', 'Un mono gira un cubo de Rubik al azar; casi siempre lo revolea (muy rara vez lo arma)'],
   ['impresora', 'Impresora', 'La impresora imprime lo último que tecleó la sala; a veces se traba y un mono le pega'],
   ['casillero', 'Casillero', 'Un mono va a su casillero: avalancha de bananas, pollo de goma o almohadón pedorro'],
+  ['antojo', 'Banana', 'Un mono saca una banana, se la come y tira la cáscara al piso'],
+  ['barrendero', 'Barrendero', 'Entra el mono barrendero: barre todas las cáscaras, bananas y cosas tiradas y las saca de la sala'],
+  ['desmayo', 'Ambulancia', 'Un mono se desmaya sobre el teclado y lo rescatan dos monos médicos con una camilla (a veces se les cae)'],
 ];
+const AVIONES = [['grupito', 'Grupito', 'entre vecinos'], ['media', 'Media sala', 'se desparrama por media sala'], ['sala', 'Sala', 'toda la sala, de punta a punta'], ['super', 'Súper', 'arranca con el avión súper: cruza la sala, dos loops, planea y baja']];
 const GRITADERA = [['grupito', 'Grupito', '5 a 15 monos'], ['media', 'Media sala', '40 a 60 monos'], ['sala', 'Sala', 'Sala entera: 90 a 100 monos']];
 
 export function modoPrueba(porDefecto) {
@@ -39,7 +43,7 @@ export class PanelPrueba {
     head.append(this.bAuto);
     const grid = document.createElement('div'); grid.className = 'pr-grid';
     const boton = (label, title, ev, opts, cls = '') => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.dataset.ev = ev + (opts.nivel ? ':' + opts.nivel : '');
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.dataset.ev = ev + (opts.super ? ':super' : opts.nivel ? ':' + opts.nivel : '');
       if (cls) b.className = cls;
       b.addEventListener('click', () => {
         const ok = fire(ev, opts);
@@ -49,6 +53,8 @@ export class PanelPrueba {
       grid.append(b);
     };
     for (const [ev, label, title] of EVENTOS) boton(label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : {});
+    const labA = document.createElement('span'); labA.className = 'pr-lab'; labA.textContent = 'Aviones:'; grid.append(labA);
+    for (const [nivel, label, title] of AVIONES) boton(label, 'Guerra de aviones: ' + title, 'avion', nivel === 'super' ? { super: true } : { nivel }, 'pr-grit');
     const lab = document.createElement('span'); lab.className = 'pr-lab'; lab.textContent = 'Gritadera:'; grid.append(lab);
     for (const [nivel, label, title] of GRITADERA) boton(label, 'Gritadera: ' + title, 'gritadera', { nivel }, 'pr-grit');
     this.estado = document.createElement('div'); this.estado.className = 'pr-estado';

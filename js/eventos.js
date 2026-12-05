@@ -2,17 +2,19 @@
 // Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
 // La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
 import { VARIANTS } from './sprites.js';
-import { kDeY, camino, tiempos, enLugar, enPiso, piso, zDeY, distLugares, OBJETOS, CARRILES, MESA, proy, CASILLEROS } from './sala.js';
+import { kDeY, camino, tiempos, enLugar, enPiso, enParada, piso, zDeY, distLugares, OBJETOS, CARRILES, MESA, proy, CASILLEROS, ZX } from './sala.js';
 import { KEYS } from './engine.js';
 import { BANANA } from './interacciones.js';
 
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
   intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
-  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5, impresora: 1.5, casillero: 2 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5, impresora: 1.5, casillero: 2, antojo: 2.5 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
   quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
+  desmayo: [10 * 60000, 15 * 60000],  // un mono se desmaya y lo rescatan: muy raro, con reloj propio (1 cada 10–15 min)
+  barrendero: 3000,                   // cada cuánto se mira si hay mucha basura en el piso (CFG.barrendero.umbral)
   reintento: 5000,                    // si no se puede ahora (otro evento global en curso), reintenta
 };
 
@@ -63,7 +65,19 @@ export const CFG = {
   // otro vecino (pSuma). Con jefe: a los jefeTras tiros alguien lo llama sin querer (el ruido) y viene a cortarla; los
   // tiros siguen hasta que llega (tope: maxTiros; después esperan con el avión en la mano). Sin jefe, se apaga sola.
   avion: { maxTiros: [10, 16], pResponde: 0.85, pSuma: 0.45, pensarMs: [500, 1300], tirarMs: 800, soltarMs: 430, velVuelo: 0.16,
-    caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 1800, topeMs: 45000, finSinJefeMs: 1500 },
+    caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 1800, topeMs: 45000, finSinJefeMs: 1500,
+    // Niveles (pedido del usuario): la guerra puede crecer hasta ocupar toda la sala. radio: hasta dónde tiran y de dónde
+    // se suma gente (en lugares; Infinity = cualquiera de la sala); suman: cuántos se pueden sumar por golpe.
+    niveles: {
+      grupito: { peso: 6, maxTiros: [10, 16], jefeTras: [5, 8], radio: 0, pSuma: 0.45, suman: 1, topeMs: 45000 },
+      media: { peso: 3, maxTiros: [18, 26], jefeTras: [12, 17], radio: 6, pSuma: 0.6, suman: 2, topeMs: 70000 },
+      sala: { peso: 1, maxTiros: [36, 48], jefeTras: [26, 34], radio: Infinity, pSuma: 0.75, suman: 3, topeMs: 100000 },
+    },
+    // El avión súper (el de la foto): de vez en cuando, uno a la vez. Cruza la sala alta, da dos loops, planea un rato
+    // suspendido y baja sobre alguien lejos. pSuper: por tiro; maxSuper: por guerra. Los que lo ven: «¡OOOH!».
+    pSuper: 0.02, maxSuper: 2, superMs: [6500, 8000],
+    // Después de la guerra, los que jugaron vuelven contentos y teclean más rápido un rato (los retaran o no).
+    divertidoMul: 1.5, divertidoMs: [20000, 30000] },
   // Papel: dobla una hoja por la mitad una y otra vez (2^n capas). Siete dobleces salen; el octavo no (forcejea y la tira).
   // Impresora: imprime las últimas letras de la sala. A veces se traba (pAtasco): un mono va, la mira, le pega y escupe
   // varias hojas al piso. Si no, un mono va a buscar la hoja y con ella hace un avión, la dobla o la hace un bollo.
@@ -72,6 +86,18 @@ export const CFG = {
   // chilla y hace reír a los vecinos; pedorro: mientras no está, el vecino le pone un almohadón pedorro en la silla.
   casillero: { vel: 34, abrirMs: 600, cosas: { bananas: 1, pollo: 1.3, pedorro: 1.1 }, avalancha: [8, 12], caidoMs: 1700,
     polloMs: [5000, 7500], chillidoMs: 600, rien: [2, 3], pTiraPollo: 0.45, reirMs: 2200 },
+  // Desmayo: cae de cara al teclado y la tecla apretada se repite (burstMs a ×burstMul, solo esa letra); después no teclea.
+  // Los vecinos se paran o gritan, el jefe (si está) toca el silbato, suena la sirena y entran dos monos médicos corriendo
+  // con una camilla (vel: px/s a escala 1), lo cargan (cargaMs) y se lo llevan. A veces (pTorpe) se les cae la camilla
+  // (cáscara o choque con una mesa: caeMs) pero siempre se lo llevan. La silla queda vacía ausenteMs; vuelve caminando con
+  // una venda (velVuelta) que se saca a los vendaMs. Molestar al mismo mono molestias veces seguidas (cada una a menos de
+  // ventanaMs de la anterior) también lo desmaya.
+  desmayo: { burstMs: [2200, 3000], burstMul: 4, reaccionMs: 600, reaccionan: [2, 4], reaccionDur: [2400, 3600], sirenaMs: 1300, sirenaCadaMs: 1400,
+    vel: 80, cargaMs: 2000, pTorpe: 0.22, caeMs: 2600, ausenteMs: [20000, 35000], velVuelta: 34, vendaMs: [60000, 90000], molestias: 6, ventanaMs: 5000 },
+  // Barrendero (pedido del usuario, 2026-12-05): con umbral cosas en el piso (cáscaras, bananas, aviones, cubos, bollos)
+  // entra por la puerta un mono con escoba, va de una a otra (barreMs en cada una) empujando el montón y lo saca por la
+  // puerta. vel: px/s a escala 1. llamadoMs: lo que tarda en venir desde que se juntó la basura.
+  barrendero: { umbral: 10, vel: 52, barreMs: 650, llamadoMs: [3000, 6000] },
   papel: { tomarMs: 900, dobleMs: 650, dobleMasMs: 220, forcejeoMs: 2600, tirarMs: 800, grosorMm: 0.1 },
   // Cubo de Rubik: lo gira al azar un rato; casi nunca lo arma (pArma: no es azar, ese mono sabe) y si no, lo revolea.
   rubik: { ms: [6000, 10000], giroMs: 480, pArma: 0.05, festejoMs: 2800, enojoMs: 1300, tirarMs: 800, aplauden: [2, 4],
@@ -88,6 +114,7 @@ export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
   quijote: 'Quijote', robo: 'El jefe roba una banana', avion: 'Guerra de aviones', papel: 'Papel: 7 dobleces', rubik: 'Cubo de Rubik', impresora: 'Impresora', casillero: 'Casillero',
+  desmayo: 'Desmayo y rescate', antojo: 'Antojo de banana', barrendero: 'Mono barrendero',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -97,14 +124,16 @@ export const TIPOS = {
   grito: 'gritando x0', susto: 'sobresaltado x0', bostezo: 'bostezando x0', tos: 'tosiendo x0', descanso: 'descansando x0,3', shh:'haciendo shhh x0', caminar: 'fuera del escritorio x0', critico: 'aplaudiendo x0', pantalla: 'mirando la pantalla x0', pantallaPie: 'de pie mirando la pantalla x0', bollo: 'tirando un bollo x0',
   quijote: 'escribe el Quijote (no es azar: no cuenta) x0', mirar: 'mirando al del Quijote x0',
   merienda: 'por comerse una banana x0', robado: 'enojado: le robaron la banana x0,5',
-  avion: 'guerra de aviones x0', papel: 'doblando un papel x0', rubik: 'con el cubo de Rubik x0',
+  desmayo: 'desmayado sobre una tecla (solo esa)', desmayado: 'desmayado x0',
+  avion: 'guerra de aviones x0', divertido: 'contento después de la guerra x1,5', papel: 'doblando un papel x0', rubik: 'con el cubo de Rubik x0',
 };
-const CON_POSE = new Set(['avion', 'papel', 'rubik', 'impresora', 'casillero']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
+const CON_POSE = new Set(['avion', 'papel', 'rubik', 'impresora', 'casillero', 'desmayo']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
 const MAX_TIRADOS = 30;
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
 export const TINTA_QUIJOTE = '#d59bff'; // F11: color de las letras forzadas en la pantalla
 
+const ZX_BASURA = ZX; // el pasillo cruzado de adelante (para cambiar de carril)
 const CELL = 16, ENTRADA = { x: 320, y: 372 }; // ENTRADA: la puerta (abajo, fuera de cuadro), la del jefe
 // F10 (D49): la sala en perspectiva (js/sala.js): tamaño continuo según la profundidad y caminos por los pasillos
 export const kAt = kDeY;
@@ -122,6 +151,40 @@ export function pixelText(s) {
 }
 
 // Vecinos para el contagio: centros a ≤ radio cuadros (medido en la escala de cada fila).
+// ---- Vuelo del avión súper (lo usan eventos y la escena) ----
+// Curva alta (Catmull-Rom en pantalla) que pasa por un punto bien al otro lado de la sala (W1) y después por el lado
+// contrario (W2): sube, loop en W1, cruza, loop en W2, planea suspendido (lento, meciéndose) y baja en picada sobre el
+// blanco. Fases: [tipo, u0, u1, fracción del tiempo]; u recorre A → W1 (1/3) → W2 (2/3) → B.
+const FASES_SUPER = [['b', 0, 1 / 3, 0.15], ['loop', 1 / 3, 1 / 3, 0.13], ['b', 1 / 3, 2 / 3, 0.17], ['loop', 2 / 3, 2 / 3, 0.13], ['plana', 2 / 3, 0.88, 0.3], ['b', 0.88, 1, 0.12]];
+export function rutaSuper(rnd, T, s0) {
+  const c1 = s0.x < 320 ? 520 + rnd() * 80 : 40 + rnd() * 80; // del otro lado de la sala, cerca del borde
+  return { T, c1, c2: 640 - c1 + (rnd() - 0.5) * 60, alto: 58 + rnd() * 14, r: 13 + rnd() * 5 };
+}
+// Posición en el vuelo a la fracción de tiempo f (0–1), de A (mano) a B (cabeza del blanco): { x, y, k, dir }
+// (dir: hacia dónde va el avión en su tramo, para darlo vuelta solo de verdad en los loops).
+export function vueloSuper(r, A, B, f) {
+  const kM = (A.k + B.k) / 2, P = [A, { x: r.c1, y: r.alto, k: kM }, { x: r.c2, y: r.alto + 6, k: kM }, B];
+  const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  const curva = u => { const v = Math.max(0, Math.min(1, u)) * 3, i = Math.min(2, Math.floor(v)), t = v - i;
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(3, i + 2)];
+    return { x: cr(p0.x, p1.x, p2.x, p3.x, t), y: cr(p0.y, p1.y, p2.y, p3.y, t), k: p1.k + (p2.k - p1.k) * t }; };
+  const dirEn = u => Math.sign(curva(u + 0.01).x - curva(u - 0.01).x) || 1;
+  let acc = 0;
+  for (let i = 0; i < FASES_SUPER.length; i++) {
+    const [tipo, u0, u1, w] = FASES_SUPER[i];
+    if (f > acc + w && i < FASES_SUPER.length - 1) { acc += w; continue; }
+    const s = Math.max(0, Math.min(1, (f - acc) / w));
+    if (tipo === 'loop') { // en W1 y W2 la curva va horizontal (Catmull-Rom entre lados opuestos): el loop empalma
+      const p = curva(u0), dir = dirEn(u0), th = 2 * Math.PI * s, rr = r.r * Math.max(0.8, p.k / 1.4);
+      return { x: p.x + dir * rr * Math.sin(th), y: p.y - rr * (1 - Math.cos(th)), k: p.k, dir };
+    }
+    const u = u0 + (u1 - u0) * s, p = curva(u);
+    if (tipo === 'plana') p.y += Math.sin(s * Math.PI * 4) * 2.5 * Math.sin(s * Math.PI); // suspendido, se mece
+    return { ...p, dir: dirEn(u) };
+  }
+  return { ...B, dir: 1 };
+}
+
 export function vecinos(slots, radio) {
   if (slots[0]?.wx != null) return slots.map(a => slots.filter(b => b !== a).map(b => ({ id: b.id, d: distLugares(a, b) })).filter(x => x.d <= radio).sort((x, y) => x.d - y.d).map(x => x.id));
   return slots.map(a => {
@@ -153,6 +216,7 @@ export function curvaGritadera(g, t) {
 
 // Posición de un mono que camina (resbalón): pies en (x, y). Puro, para la escena y las pruebas.
 export function walkerPos(w, now) {
+  if (w.rescate || w.barre) return rescatePos(w, now);
   const along = t => { // t en ms desde que arrancó el tramo de ida
     const { pts, cum } = w;
     if (t <= 0) return { ...pts[0], seg: 0 };
@@ -169,6 +233,31 @@ export function walkerPos(w, now) {
   else if (now < w.fallEnd) { p = along(w.cum[w.cum.length - 1]); estado = w.aviso ? 'caminar' : 'caido'; } // F11: el que avisa al jefe no se cae
   else { p = along(w.end - now); flip = true; }
   return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: estado === 'caido' ? (Math.floor((now - w.fallAt) / 300) & 1) : Math.floor(now / 140) % 4, flip };
+}
+
+// Los médicos con la camilla (desmayo): corren por el camino; en cada pausa ({ at: ms de camino, ms, tipo }) se quedan en el
+// lugar con ese estado ('quieto' cargándolo, 'cae' se les cayó la camilla). Al final quedan quietos. pausaT: ms en la pausa.
+export function rescatePos(w, now) {
+  const { pts, cum } = w, tot = cum[cum.length - 1];
+  let e = Math.max(0, now - w.t0), estado = 'corre', pausaT = 0, pausa = null;
+  for (const q of w.pausas || []) {
+    if (e < q.at) break;
+    if (e < q.at + q.ms) { estado = q.tipo; pausaT = e - q.at; e = q.at; pausa = q; break; }
+    e -= q.ms;
+  }
+  if (e >= tot) { e = tot; if (estado === 'corre') estado = 'quieto'; }
+  const p = enCamino(pts, cum, e);
+  if (w.barre) { const barre = estado === 'barre'; return { x: p.x, y: p.y, k: kAt(p.y), estado: 'caminar', frame: 0, flip: false, quieto: barre, barre, pausaT, pausa }; } // el barrendero (pausa: la basura que barre)
+  return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: 0, flip: false, pausaT };
+}
+// Punto del camino { pts, cum } a los e ms.
+function enCamino(pts, cum, e) {
+  if (e <= 0) return pts[0];
+  for (let i = 1; i < pts.length; i++) if (e <= cum[i]) {
+    const u = (e - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), a = pts[i - 1], b = pts[i];
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+  }
+  return pts[pts.length - 1];
 }
 
 // Posición del bollo de papel (parábola del mono a la pantalla).
@@ -203,6 +292,11 @@ export class Eventos {
     this.nextG = now + this._u(prog.gritadera);
     this.nextTos = prog.tos ? now + this._u(prog.tos) : Infinity;
     this.nextQ = prog.quijote ? now + this._u(prog.quijote) : Infinity; // F11
+    this.nextD = prog.desmayo ? now + this._u(prog.desmayo) : Infinity;  // desmayo y rescate
+    this.nextB = prog.barrendero ? now + prog.barrendero : Infinity;     // barrendero: mira la basura cada tanto
+    this.llamado = null;                                                // cuándo viene el barrendero (ya lo llamaron)
+    this.vendas = new Map(); // id → { t0, hasta }: los que volvieron del desmayo con una venda en la cabeza
+    this.molestias = { id: null, n: 0, t: -Infinity }; // molestias seguidas al mismo mono (muchas: se desmaya)
     this.onPelaje = () => {}; // F11: gancho para guardar el pelaje nuevo de un lugar (main.js)
     this.lastRare = now;
   }
@@ -219,7 +313,7 @@ export class Eventos {
   // Un mono está ocupado si participa de un evento o tiene un efecto activo o por venir (banana, molestar…).
   ocupado(id, now = this.last) {
     if (this.taken.has(id)) return true;
-    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe') return true;
+    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe' && x.type !== 'divertido') return true;
     return false;
   }
   libres(now = this.last, filtro = null) {
@@ -299,6 +393,12 @@ export class Eventos {
     if (now >= this.nextTos) { this.disparar('tos', now); this.nextTos = now + this._u(this.prog.tos); }
     // F11 (S16): si el jefe está ocupado, hay un apagón o no hay a quién, reintenta en unos segundos
     if (now >= this.nextQ) this.nextQ = now + (this.disparar('quijote', now) ? this._u(this.prog.quijote) : this.prog.reintento);
+    if (now >= this.nextD) this.nextD = now + (this.disparar('desmayo', now) ? this._u(this.prog.desmayo) : this.prog.reintento);
+    if (now >= this.nextB) { // mucha basura: lo llaman y viene al rato (si hay apagón, espera a que vuelva la luz)
+      this.nextB = now + this.prog.barrendero;
+      if (this.llamado == null && !this.activo('barrendero') && this.basura().length >= this.cfg.barrendero.umbral) this.llamado = now + this._u(this.cfg.barrendero.llamadoMs);
+      if (this.llamado != null && now >= this.llamado && !this.activo('apagon')) { this.llamado = null; this.disparar('barrendero', now); }
+    }
   }
   _sortear(now) {
     const opts = Object.entries(this.prog.pesos);
@@ -329,6 +429,11 @@ export class Eventos {
   onMolestar(id, now = this.last) {
     const inst = this.activos.find(i => i.name === 'dormido' && i.ids[0] === id);
     if (inst) this._despertar(inst, now, 'molestar');
+    // muchas molestias seguidas al mismo mono: se desmaya (no hay barra: lo aguanta hasta que no da más)
+    const c = this.cfg.desmayo, m = this.molestias;
+    if (m.id === id && now - m.t <= c.ventanaMs) m.n++; else { m.id = id; m.n = 1; }
+    m.t = now;
+    if (m.n >= c.molestias && this.disparar('desmayo', now, { id, via: 'molestar' })) m.n = 0;
     return !!inst;
   }
   // Cada palabra detectada: las raras (≥5) hacen aplaudir a un mono; el reloj del bollo se reinicia.
@@ -744,6 +849,68 @@ export class Eventos {
     return true;
   }
 
+  // ---- Antojo de banana (pedido del usuario, 2026-12-05) ----
+  // Un mono saca una banana, se la come (como la herramienta Banana: no teclea y después ×2 un rato) y tira la cáscara.
+  _antojo(now, { id } = {}) {
+    id = this._libre(now, id); if (id == null) return null;
+    const inst = this._start('antojo', [id], now, BANANA.eatMs + BANANA.boostMs);
+    this._bubble(inst, id, '¡ÑAM!', now + 250, now + 1300);
+    this._log(now, `${mono(id)} sacó una banana y se la come`, `#${id + 1} come una banana`);
+    this._comeBanana(inst, id, now);
+    return inst;
+  }
+
+  // ---- Mono barrendero (pedido del usuario, 2026-12-05) ----
+  // Todo lo que hay en el piso: cáscaras (de la escena) y cosas tiradas (bananas, aviones, cubos, bollos), con el punto
+  // de los pies de cada una.
+  basura() {
+    const out = [];
+    for (const p of this.getPeels()) out.push({ peel: p, x: p.x + 3.5 * p.k, y: p.y + 1.5 * p.k, tipo: 'cascara' });
+    for (const o of this.tirados) out.push({ tirado: o, x: o.x, y: o.y, tipo: o.obj });
+    return out;
+  }
+  _quitarBasura(b) {
+    if (b.peel) this.removePeel(b.peel);
+    else { const i = this.tirados.indexOf(b.tirado); if (i >= 0) this.tirados.splice(i, 1); }
+  }
+  // Entra por la puerta, recorre la basura (de la más cercana a la más cercana, contando que para cambiar de carril hay
+  // que pasar por el pasillo de adelante), barre cada una y sale por la puerta con el montón. No le toca a ningún mono
+  // de la sala: no frena a nadie (id -1).
+  _barrendero(now) {
+    if (this.activo('barrendero')) return null;
+    const c = this.cfg.barrendero, todo = this.basura().map(b => ({ ...b, m: enPiso(b) }));
+    if (!todo.length) { const p = piso((this.rnd() - 0.5) * 200, ZX_BASURA); todo.push({ x: p.x, y: p.y, tipo: null, m: enPiso(p) }); } // a mano y sin basura: barre un poco igual
+    const costo = (a, b) => a.carril === b.carril ? Math.abs(a.Z - b.Z) + Math.abs(a.X - b.X) : Math.abs(a.Z - ZX_BASURA) + Math.abs(b.Z - ZX_BASURA) + Math.abs(a.X - b.X);
+    const orden = [], quedan = [...todo]; let pos = enPiso(ENTRADA);
+    while (quedan.length) { let j = 0; for (let i = 1; i < quedan.length; i++) if (costo(pos, quedan[i].m) < costo(pos, quedan[j].m)) j = i; pos = quedan[j].m; orden.push(quedan.splice(j, 1)[0]); }
+    // el camino entero: un tramo por parada (con su pausa para barrer) y el de vuelta a la puerta
+    const t0 = now + 400, pts = [], cum = [], pausas = []; let prev = enPiso(ENTRADA), acc = 0;
+    for (const b of [...orden, null]) {
+      const para = b ? enPiso({ x: b.x - 7.2 * kAt(b.y), y: b.y }) : null; // se para a la izquierda: la escoba (a su derecha) cae sobre la basura
+      if (para) para.carril = b.m.carril;
+      const r = tiempos(camino(prev, para || enPiso(ENTRADA)), c.vel);
+      for (let i = pts.length ? 1 : 0; i < r.pts.length; i++) { pts.push(r.pts[i]); cum.push(acc + r.cum[i]); }
+      acc = cum[cum.length - 1];
+      if (b) { b.at = acc; pausas.push({ at: acc, ms: c.barreMs, tipo: 'barre', x: b.x, y: b.y }); prev = para; }
+    }
+    const tot = acc + pausas.length * c.barreMs;
+    const inst = this._start('barrendero', [], now, t0 + tot - now, false);
+    const w = { inst, id: -1, barre: true, pts, cum, t0, pausas, end: t0 + tot, variant: Math.floor(this.rnd() * VARIANTS), monton: [] };
+    inst.w = w; inst.total = orden.filter(b => b.tipo).length;
+    this.walkers.push(w);
+    this.cue('entra', -1);
+    this._bubble(inst, { walker: w }, '¡UH UH!', t0 + 600, t0 + 1700);
+    this._log(now, inst.total ? `Hay mucha basura en el piso (${inst.total} cosas): viene el mono barrendero` : 'Viene el mono barrendero', inst.total ? `Barrendero: ${inst.total} cosas` : 'Viene el barrendero');
+    orden.forEach((b, i) => {
+      const tb = t0 + b.at + i * c.barreMs; // llega y barre
+      this._at(tb, inst, () => this.cue('barrer', -1));
+      this._at(tb + c.barreMs * 0.6, inst, t => { if (b.tipo) { this._quitarBasura(b); w.monton.push(b.tipo); } });
+    });
+    if (inst.total) { const tu = t0 + orden[orden.length - 1].at + orden.length * c.barreMs; this._at(tu, inst, t => this._bubble(inst, { walker: w }, '¡UH AH!', t, t + 1100)); } // terminó: contento
+    this._at(t0 + tot, inst, t => { this._log(t, `El barrendero se llevó ${w.monton.length} cosas del piso`, `Barrendero: limpio (${w.monton.length})`); this._end(inst, t); });
+    return inst;
+  }
+
   // ---- 10. Quijote (F11, D37) ----
   // Un mono libre (filas de adelante) teclea el comienzo del Quijote, exacto, a ~3 teclas/s: letras forzadas del motor
   // (no al azar: fuera de la estadística). 2–4 vecinos se dan vuelta a mirar y no teclean. El jefe sale con anticipación
@@ -889,17 +1056,131 @@ export class Eventos {
     this.onPelaje(id, inst.variante);
   }
 
+  // ---- 16. Desmayo y rescate ----
+  // opts: id, via ('molestar': lo molestaron demasiado; si no, al azar), torpe (true / 'cascara' / 'mesa' / false: si no, al azar).
+  _desmayo(now, { id, via = null, torpe = null } = {}) {
+    if (this.activo('desmayo')) return null;
+    if (via === 'molestar') { if (id == null || this.taken.has(id)) return null; this.engine.removeModifiers(id, { type: 'molestar' }); }
+    else { id = this._libre(now, id); if (id == null) return null; }
+    const c = this.cfg.desmayo, s = this.slots[id], tecla = this._pick([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+    const inst = this._start('desmayo', [id], now, Infinity);
+    Object.assign(inst, { tecla, via, fase: 'desmayado', poses: new Map(), sirena: null });
+    const fin = now + this._u(c.burstMs);
+    this._mod(inst, id, { type: 'desmayo', rateMul: c.burstMul, weights: { [tecla]: 1 }, from: now, until: fin });
+    inst.tagD = this._mod(inst, id, { type: 'desmayado', rateMul: 0, from: fin, until: Infinity, now }).tag;
+    this._bubble(inst, id, '¡PUM!', now + 300, now + 1300, 'golpe');
+    this.cue('desmayo', id);
+    this._log(now, `${mono(id)} se desmayó sobre el teclado${via === 'molestar' ? ' (lo molestaron demasiado)' : ''}: escribe ${tecla.repeat(7)}`,
+      `#${id + 1} se desmayo: ${tecla.repeat(5)}`);
+    // los vecinos se paran o gritan; el jefe, si está, toca el silbato
+    const n = Math.round(this._u(c.reaccionan)); let k = 0;
+    for (const v of this.vec[id]) {
+      if (k >= n) break; if (this.ocupado(v, now)) continue;
+      const t1 = now + c.reaccionMs + k * 180, dur = this._u(c.reaccionDur); k++;
+      inst.ids.push(v); this.taken.add(v);
+      this._mod(inst, v, { type: 'juego', rateMul: 0, from: t1, until: t1 + dur, now });
+      this._pone(inst, v, (v + k) % 2 ? 'gritar#1' : 'gritar#3', t1, t1 + dur);
+      this._bubble(inst, v, this._pick(['¡UUH UUH!', '¡AAAH!', '¡UH UH AH AH!', '¡OOOH!']), t1, t1 + 1500, 'grito');
+      this._at(t1, inst, () => this.cue('grito', v));
+      this._at(t1 + dur, inst, () => { this.taken.delete(v); inst.ids = inst.ids.filter(x => x !== v); });
+    }
+    this._at(now + c.reaccionMs + 500, inst, t => {
+      if (!this.getBoss()) return;
+      this._bubble(inst, 'jefe', '¡FIIIP! ¡FIIIP!', t, t + 1600, 'grito');
+      this.cue('silbato', null);
+      this._log(t, 'El jefe tocó el silbato', 'El jefe toca el silbato');
+    });
+    // sirena (luces y sonido) y los médicos que entran corriendo por el pasillo con la camilla
+    const tS = now + c.sirenaMs;
+    this._at(tS, inst, t => { inst.sirena = { t0: t, t1: Infinity }; inst.nextSir = t; this._log(t, 'Suena la sirena: vienen los médicos', 'Sirena: vienen los medicos'); });
+    inst.tick = t => { while (inst.sirena && t >= inst.nextSir && inst.nextSir < inst.sirena.t1) { this.cue('sirena', id); inst.nextSir += c.sirenaCadaMs; } };
+    const tE = tS + 500, dest = enParada(s), r = caminar(enPiso(ENTRADA), dest, tE, c.vel), ida = r.cum[r.cum.length - 1];
+    const w = { inst, id, rescate: true, carga: 'vacia', pts: r.pts, cum: r.cum, t0: tE, pausas: [], end: tE + ida + c.cargaMs, variant: s.variant };
+    this._at(tE, inst, t => { this.walkers.push(w); inst.fase = 'vienen'; this._bubble(inst, { walker: w }, '¡IÚ IÚ!', t, t + 1600); });
+    this._at(tE + ida, inst, t => { inst.fase = 'carga'; this._log(t, `Llegaron los médicos con la camilla al ${mono(id)}`, `Medicos en #${id + 1}`); });
+    this._at(tE + ida + c.cargaMs * 0.45, inst, t => { // lo suben a la camilla: la silla queda vacía
+      this.engine.removeModifiers(id, { tag: inst.tagD });
+      inst.tagC = this._mod(inst, id, { type: 'caminar', rateMul: 0, from: t, until: Infinity }).tag;
+      w.carga = 'llena'; this._bubble(inst, { walker: w }, '¡HNNG!', t, t + 1000);
+      this.cue('camilla', id);
+    });
+    this._at(w.end, inst, t => this._rescateSale(inst, w, t, torpe));
+    return inst;
+  }
+  // Se lo llevan por el mismo camino. Torpe: a mitad de camino se les cae la camilla (cáscara o mesa) y lo vuelven a cargar.
+  _rescateSale(inst, w0, t, torpe) {
+    const c = this.cfg.desmayo, id = inst.ids[0];
+    this.walkers = this.walkers.filter(x => x !== w0);
+    const r = caminar(enParada(this.slots[id]), enPiso(ENTRADA), t, c.vel), tot = r.cum[r.cum.length - 1];
+    const tipo = torpe === false ? null : torpe === 'cascara' || torpe === 'mesa' ? torpe : (torpe || this.rnd() < c.pTorpe) ? (this.rnd() < 0.5 ? 'cascara' : 'mesa') : null;
+    const w = { inst, id, rescate: true, carga: 'llena', pts: r.pts, cum: r.cum, t0: t, pausas: [], end: t + tot, variant: w0.variant };
+    inst.fase = 'sale';
+    this.walkers.push(w);
+    this._bubble(inst, { walker: w }, '¡IÚ IÚ!', t + 200, t + 1800);
+    this._log(t, `Los médicos se llevan al ${mono(id)} en la camilla`, `Se llevan a #${id + 1}`);
+    if (tipo) {
+      const at = tot * (0.3 + this.rnd() * 0.25), P = enCamino(r.pts, r.cum, at), tc = t + at;
+      w.pausas.push({ at, ms: c.caeMs, tipo: 'cae' }); w.end += c.caeMs; w.torpe = tipo;
+      let peel = null;
+      if (tipo === 'cascara') { const k = kAt(P.y); peel = this.addPeel(Math.round(P.x - 3.5 * k), Math.round(P.y - 3 * k), k); }
+      this._at(tc, inst, tt => {
+        if (peel) this.removePeel(peel);
+        this._bubble(inst, { walker: w }, tipo === 'cascara' ? '¡IIIH!' : '¡PUM!', tt, tt + 1200, 'golpe');
+        this.cue(tipo === 'cascara' ? 'resbalon' : 'choque', id);
+        this._log(tt, tipo === 'cascara' ? 'Un médico se resbaló con una cáscara: se les cayó la camilla' : 'Los médicos chocaron una mesa: se les cayó la camilla',
+          tipo === 'cascara' ? 'Medico: cascara, cae la camilla' : 'Medicos: choque, cae la camilla');
+      });
+      this._at(tc + c.caeMs * 0.55, inst, tt => this._bubble(inst, { walker: w }, '¡UH UH! ¡AH!', tt, tt + 1100));
+      this._at(tc + c.caeMs - 300, inst, tt => this.cue('camilla', id));
+    }
+    this._at(w.end, inst, tt => { // afuera: se apaga la sirena; la silla queda vacía un rato
+      this.walkers = this.walkers.filter(x => x !== w);
+      inst.sirena.t1 = tt; inst.fase = 'ausente';
+      this._at(tt + this._u(c.ausenteMs), inst, t2 => this._desmayoVuelve(inst, t2));
+    });
+  }
+  // Vuelve caminando con una venda en la cabeza, se sienta y sigue tecleando; la venda se la saca más tarde.
+  _desmayoVuelve(inst, t) {
+    const c = this.cfg.desmayo, id = inst.ids[0], s = this.slots[id], r = caminar(enPiso(ENTRADA), enLugar(s), t, c.velVuelta);
+    const w = { inst, id, pts: r.pts, cum: r.cum, t0: t, fallAt: Infinity, fallEnd: Infinity, end: t + r.cum[r.cum.length - 1], venda: true };
+    inst.fase = 'vuelve'; this.walkers.push(w);
+    this.cue('entra', id);
+    this._at(w.end, inst, tt => {
+      this._end(inst, tt);
+      const hasta = tt + this._u(c.vendaMs);
+      this.vendas.set(id, { t0: tt, hasta });
+      this._bubble(null, id, '¡UH AH!', tt, tt + 1300, 'normal', true);
+      this.cue('sentarse', id);
+      this._log(tt, `${mono(id)} volvió con una venda en la cabeza y sigue tecleando`, `#${id + 1} vuelve con venda`);
+      this._at(hasta, null, t2 => {
+        if (this.vendas.get(id)?.hasta !== hasta) return;
+        this.vendas.delete(id);
+        this._bubble(null, id, '¡AH AH!', t2, t2 + 1300, 'normal', true);
+        this._log(t2, `${mono(id)} se sacó la venda: recuperado del todo`, `#${id + 1} se saca la venda`);
+      });
+    });
+  }
+  _pose_desmayo(inst, id, now) { return this._poseJuego(inst, id, now); }
+  // Para la escena: intensidad de las luces de la sirena (0 apagadas → 1), con un fundido al prender y al apagar.
+  sirena(now = this.last) {
+    const i = this.activo('desmayo'); if (!i || !i.sirena) return 0;
+    const { t0, t1 } = i.sirena; if (now < t0 || now >= t1 + 800) return 0;
+    return Math.max(0, Math.min(1, (now - t0) / 500, (t1 + 800 - now) / 800));
+  }
+
   // ---- cosas que vuelan y quedan en el piso (aviones, cubos, bollos) ----
   // Del mono `de` a la cabeza del mono `a` (id) o a un punto del piso ({ x, y, k }); al final cae al piso (piso: { x, y, k }).
-  _vuela(inst, obj, de, a, t0, piso, golpe = null) {
+  // ruta: solo el avión súper (vueloSuper), con su duración ruta.T.
+  _vuela(inst, obj, de, a, t0, piso, golpe = null, ruta = null) {
     const sd = typeof de === 'number' ? this.slots[de] : null, pd = sd ? { x: sd.x + 8 * sd.k, y: sd.y + 4 * sd.k } : de;
     const sa = typeof a === 'number' ? this.slots[a] : null, pa = sa ? { x: sa.x + 8 * sa.k, y: sa.y + 4 * sa.k } : a;
     const d = Math.hypot(pa.x - pd.x, pa.y - pd.y);
-    const t1 = t0 + 380 + d / this.cfg.avion.velVuelo * (obj === 'avion' ? 1 : 0.7), t2 = t1 + (sa ? this.cfg.avion.caerMs : 0);
-    const p = { inst: null, kind: 'vuela', obj, de, a, piso, t0, t1, t2, until: t2 };
+    const t1 = t0 + (ruta ? ruta.T : 380 + d / this.cfg.avion.velVuelo * (obj === 'avion' ? 1 : 0.7)), t2 = t1 + (sa ? this.cfg.avion.caerMs : 0);
+    const p = { inst: null, kind: 'vuela', obj, de, a, piso, t0, t1, t2, until: t2, ruta };
     this.props.push(p);
     if (golpe) this._at(t1, inst, golpe);
-    this._at(t2, null, () => { this.tirados.push({ obj, ...piso }); if (this.tirados.length > MAX_TIRADOS) this.tirados.shift(); });
+    const queda = obj === 'avionSuper' ? 'avion' : obj; // en el piso, el súper es un avión doblado más
+    this._at(t2, null, () => { this.tirados.push({ obj: queda, ...piso }); if (this.tirados.length > MAX_TIRADOS) this.tirados.shift(); });
     return p;
   }
   // Un punto del piso cerca del mono id (en el pasillo de su lado, hacia donde mira o detrás).
@@ -915,57 +1196,101 @@ export class Eventos {
   }
 
   // ---- 12. Guerra de aviones de papel ----
-  _avion(now, { id } = {}) {
+  // nivel: grupito | media | sala (si no viene, al azar por peso): hasta dónde llega la guerra. super: el primer tiro es
+  // el avión súper (para el botón de prueba; si no, sale solo de vez en cuando).
+  _avion(now, { id, nivel, super: sup = false } = {}) {
     if (this.activo('avion')) return null;
     id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null;
-    const a = this._blanco(id, now); if (a == null) return null;
-    const c = this.cfg.avion, inst = this._start('avion', [], now, Infinity, false);
-    Object.assign(inst, { fase: 'guerra', tiros: 0, max: Math.round(this._u(c.maxTiros)), jefeTras: Math.round(this._u(c.jefeTras)), tags: new Map(), lanza: new Map(), golpe: new Map(), espera: new Set(), primero: id });
+    const c = this.cfg.avion, N = c.niveles;
+    if (!N[nivel]) { let r = this.rnd() * Object.values(N).reduce((s, v) => s + v.peso, 0); nivel = Object.keys(N).find(k => (r -= N[k].peso) < 0) ?? 'grupito'; }
+    const L = N[nivel], a = this._blanco(id, now, null, L); if (a == null) return null;
+    const inst = this._start('avion', [], now, Infinity, false);
+    Object.assign(inst, { nivel, L, fase: 'guerra', tiros: 0, max: Math.round(this._u(L.maxTiros)), jefeTras: Math.round(this._u(L.jefeTras)), tags: new Map(), lanza: new Map(), golpe: new Map(), espera: new Set(), primero: id,
+      supers: 0, enAire: null, forzarSuper: sup, maxMonos: 0 });
     this._unir(inst, id, now); this._unir(inst, a, now);
-    this._log(now, `${mono(id)} le tiró un avión de papel al #${a + 1}`, `#${id + 1} tira un avion de papel`);
+    const de = nivel === 'sala' ? ' (va a ser de toda la sala)' : nivel === 'media' ? ' (va a ser de media sala)' : '';
+    this._log(now, `${mono(id)} le tiró un avión de papel al #${a + 1}${de}`, `#${id + 1} tira un avion de papel`);
     this._tirar(inst, id, a, now);
-    this._at(now + c.topeMs, inst, t => this._finGuerra(inst, t, false));
+    this._at(now + L.topeMs, inst, t => this._finGuerra(inst, t, false));
     return inst;
   }
-  // A quién tirarle: un vecino cercano libre (o que ya esté en la guerra), que no sea él.
-  _blanco(id, now, inst = null) {
-    const cand = this.vec[id].filter(v => (inst && inst.tags.has(v)) || !this.ocupado(v, now));
-    return cand.length ? cand[Math.floor(this.rnd() * Math.min(cand.length, 5))] : null;
+  // A quién tirarle: en el grupito, un vecino cercano; en las guerras grandes, cualquiera dentro del radio del nivel
+  // (en la de toda la sala, cualquiera: casi siempre cruza la sala). Libre o que ya esté en la guerra.
+  _blanco(id, now, inst = null, L = inst?.L ?? this.cfg.avion.niveles.grupito) {
+    const ok = v => v !== id && ((inst && inst.tags.has(v)) || !this.ocupado(v, now));
+    if (!L.radio) { const cand = this.vec[id].filter(ok); return cand.length ? cand[Math.floor(this.rnd() * Math.min(cand.length, 5))] : null; }
+    const s = this.slots[id], cand = this.slots.filter(o => ok(o.id) && distLugares(s, o) <= L.radio).map(o => o.id);
+    return cand.length ? this._pick(cand) : this._blanco(id, now, inst, this.cfg.avion.niveles.grupito);
   }
   _unir(inst, id, t) {
     if (inst.tags.has(id)) return;
     inst.ids.push(id); this.taken.add(id);
     inst.tags.set(id, this._mod(inst, id, { type: 'avion', rateMul: 0, from: t, until: Infinity, now: t }).tag);
+    inst.maxMonos = Math.max(inst.maxMonos, inst.tags.size);
   }
   _tirar(inst, de, a, t) {
     const c = this.cfg.avion;
     if (inst.done || inst.fase === 'cortada' || inst.tiros >= inst.max) { inst.espera.add(de); return; }
     inst.tiros++; inst.lanza.set(de, t); inst.espera.delete(de);
-    if (this.rnd() < 0.35) this._bubble(inst, de, this._pick(['¡UH UH!', '¡JI JI!', '¡AH AH!']), t + 100, t + 1000);
-    this._at(t + c.soltarMs, inst, tt => this.cue('tirar', de));
-    const piso = this._pisoCerca(a, -1);
-    this._vuela(inst, 'avion', de, a, t + c.soltarMs, piso, tt => this._pega(inst, de, a, tt));
+    if (inst.forzarSuper || (inst.supers < c.maxSuper && !inst.enAire && this.rnd() < c.pSuper)) this._tirarSuper(inst, de, t);
+    else {
+      if (this.rnd() < 0.35) this._bubble(inst, de, this._pick(['¡UH UH!', '¡JI JI!', '¡AH AH!']), t + 100, t + 1000);
+      this._at(t + c.soltarMs, inst, tt => this.cue('tirar', de));
+      const piso = this._pisoCerca(a, -1);
+      this._vuela(inst, 'avion', de, a, t + c.soltarMs, piso, tt => this._pega(inst, de, a, tt));
+    }
     if (inst.fase === 'guerra' && this.hayJefe && inst.tiros >= inst.jefeTras) { inst.fase = 'jefe'; this._log(t, 'Tanto ruido que el jefe se dio cuenta: viene para acá', 'El jefe oye la guerra'); }
   }
-  // El avión le pega a `a`: se sobresalta y contesta; a veces se suma un vecino de `a`.
-  _pega(inst, de, a, t) {
+  // El avión súper: a alguien lejos (el tercio más lejano de la sala). Cruza la sala alto, dos loops, planea y baja.
+  _tirarSuper(inst, de, t) {
+    const c = this.cfg.avion, s0 = this.slots[de], t0 = t + c.soltarMs;
+    inst.forzarSuper = false; inst.supers++;
+    const lejos = this.slots.filter(o => o.id !== de && (inst.tags.has(o.id) || !this.ocupado(o.id, t))).sort((x, y) => distLugares(s0, y) - distLugares(s0, x));
+    const a = lejos.length ? this._pick(lejos.slice(0, Math.ceil(lejos.length / 3))).id : this._otro(inst, de);
+    const T = this._u(c.superMs), ruta = rutaSuper(this.rnd, T, s0), sa = this.slots[a];
+    inst.enAire = { t0, t1: t0 + T, de, a };
+    this._bubble(inst, de, '¡UH UH AH AH!', t + 100, t + 1300, 'grito');
+    this._at(t0, inst, () => this.cue('avionSuper', de));
+    this._log(t, `${mono(de)} tiró un avión súper: cruza la sala, da dos loops y planea`, `#${de + 1} tira un avion super`);
+    this._vuela(inst, 'avionSuper', de, a, t0, this._pisoCerca(a, -1), tt => { inst.enAire = null; this._pega(inst, de, a, tt, true); }, ruta);
+    // los que lo ven pasar se quedan con la boca abierta: cerca del segundo loop y mientras planea
+    const A = { x: s0.x + 8 * s0.k, y: s0.y + 4 * s0.k, k: s0.k }, B = { x: sa.x + 8 * sa.k, y: sa.y + 4 * sa.k, k: sa.k }, vistos = new Set();
+    for (const f of [0.42, 0.7]) {
+      const p = vueloSuper(ruta, A, B, f), cerca = this.libres(t).filter(v => v !== a && !vistos.has(v))
+        .sort((x, y) => Math.hypot(this.slots[x].x - p.x, (this.slots[x].y - p.y) * 0.6) - Math.hypot(this.slots[y].x - p.x, (this.slots[y].y - p.y) * 0.6)).slice(0, 6);
+      for (let i = 0; i < 2 && cerca.length; i++) { const v = cerca.splice(Math.floor(this.rnd() * cerca.length), 1)[0]; vistos.add(v);
+        this._bubble(inst, v, this._pick(['¡OOOH!', '¡OOOH!', '¡UUUH!']), t0 + f * T + i * 250, t0 + f * T + 1300 + i * 250, 'grito'); }
+    }
+  }
+  // El avión le pega a `a`: se sobresalta y contesta; a veces se suman otros (vecinos de `a`, o de más lejos en las grandes).
+  _pega(inst, de, a, t, sup = false) {
     if (inst.done) return;
-    const c = this.cfg.avion;
+    const c = this.cfg.avion, L = inst.L;
     inst.golpe.set(a, t);
-    this._bubble(inst, a, this._pick(['¡UH!', '¡AAH!', '¡IIH!']), t, t + 900, this.rnd() < 0.5 ? 'grito' : 'normal');
+    this._bubble(inst, a, sup ? '¡AAAH!' : this._pick(['¡UH!', '¡AAH!', '¡IIH!']), t, t + 900, sup || this.rnd() < 0.5 ? 'grito' : 'normal');
     this.cue('avionPega', a);
     if (inst.fase === 'cortada') return;
     this._unir(inst, a, t);
     let alguien = false;
     if (this.rnd() < c.pResponde) { alguien = true; this._at(t + this._u(c.pensarMs), inst, tt => this._tirar(inst, a, this.rnd() < 0.75 || inst.tags.size < 3 ? de : this._otro(inst, a), tt)); }
-    if (this.rnd() < c.pSuma) {
-      const v = this.vec[a].find(x => !inst.tags.has(x) && !this.ocupado(x, t));
-      if (v != null) { alguien = true; this._unir(inst, v, t); this._bubble(inst, v, '¡UH UH AH AH!', t + 200, t + 1200, 'grito');
+    if (this.rnd() < L.pSuma) {
+      const n = 1 + Math.floor(this.rnd() * L.suman);
+      for (let i = 0; i < n; i++) {
+        const v = L.radio ? this._sumable(inst, a, t) : this.vec[a].find(x => !inst.tags.has(x) && !this.ocupado(x, t));
+        if (v == null) break;
+        alguien = true; this._unir(inst, v, t); this._bubble(inst, v, '¡UH UH AH AH!', t + 200 + i * 300, t + 1200 + i * 300, 'grito');
         this._log(t, `${mono(v)} se sumó a la guerra de aviones`, `#${v + 1} se suma a la guerra`);
-        this._at(t + this._u(c.pensarMs) + 300, inst, tt => this._tirar(inst, v, this._otro(inst, v), tt)); }
+        // en las grandes, el que se suma a veces le tira a alguien nuevo (así la guerra se desparrama por la sala)
+        this._at(t + this._u(c.pensarMs) + 300 + i * 400, inst, tt => this._tirar(inst, v, L.radio && this.rnd() < 0.4 ? (this._blanco(v, tt, inst) ?? this._otro(inst, v)) : this._otro(inst, v), tt));
+      }
     }
     if (!alguien) this._at(t + this._u(c.pensarMs), inst, tt => this._tirar(inst, de, a, tt)); // si nadie contesta, insiste el primero
     if (inst.tiros >= inst.max && (!this.hayJefe || inst.fase === 'guerra')) this._at(t + c.finSinJefeMs, inst, tt => this._finGuerra(inst, tt, false));
+  }
+  // Alguien libre que se suma: dentro del radio del nivel alrededor de `a` (en la de toda la sala, cualquiera).
+  _sumable(inst, a, t) {
+    const s = this.slots[a], cand = this.slots.filter(o => !inst.tags.has(o.id) && !this.ocupado(o.id, t) && distLugares(s, o) <= inst.L.radio).map(o => o.id);
+    return cand.length ? this._pick(cand) : null;
   }
   _otro(inst, id) { const o = [...inst.tags.keys()].filter(x => x !== id); return o.length ? this._pick(o) : id; }
   // Para el jefe: a quién ir a retar ({ id }), o null.
@@ -980,13 +1305,21 @@ export class Eventos {
     this._at(now + this.cfg.avion.retoMs, inst, t => this._finGuerra(inst, t, true));
     return true;
   }
+  // Fin: vuelven a teclear y, como se divirtieron (los hayan retado o no), teclean más rápido un rato.
   _finGuerra(inst, t, jefe) {
     if (inst.done) return;
-    if (!jefe && inst.fase === 'jefe' && t < inst.t0 + this.cfg.avion.topeMs) return; // el jefe ya viene: esperan
-    for (const [v, tag] of inst.tags) { this.engine.removeModifiers(v, { tag }); this.taken.delete(v); }
-    inst.mods = [];
+    if (!jefe && inst.fase === 'jefe' && t < inst.t0 + inst.L.topeMs) return; // el jefe ya viene: esperan
+    if (!jefe && inst.enAire && t < inst.enAire.t1) { this._at(inst.enAire.t1 + 600, inst, tt => this._finGuerra(inst, tt, false)); return; } // miran al súper hasta que baja
+    const c = this.cfg.avion, dur = this._u(c.divertidoMs);
+    for (const [v, tag] of inst.tags) {
+      this.engine.removeModifiers(v, { tag }); this.taken.delete(v);
+      this.engine.addModifier(v, { type: 'divertido', rateMul: c.divertidoMul, from: t, until: t + dur, tag: 'divertido:' + v, now: t });
+    }
+    inst.mods = []; inst.divertidoHasta = t + dur;
     this._end(inst, t);
-    if (!jefe) this._log(t, `Terminó la guerra de aviones: ${inst.tiros} aviones, ${inst.tags.size} monos`, `Fin de la guerra: ${inst.tiros} aviones`);
+    const s = Math.round(dur / 1000);
+    if (!jefe) this._log(t, `Terminó la guerra de aviones: ${inst.tiros} aviones, ${inst.tags.size} monos; contentos, teclean más rápido ${s} s`, `Fin de la guerra: ${inst.tiros} aviones`);
+    else this._log(t, `Los ${inst.tags.size} de la guerra vuelven a teclear; se divirtieron y van más rápido ${s} s`, `Contentos: más rápido ${s} s`);
   }
   _pose_avion(inst, id, now) {
     const tl = inst.lanza.get(id), tg = inst.golpe.get(id), c = this.cfg.avion;
@@ -1307,11 +1640,22 @@ export class Eventos {
       else if (i.name === 'avion') out.push(i.fase === 'cortada' ? `El jefe cortó la guerra de aviones (${i.tags.size} monos no teclean)` : `Guerra de aviones: ${i.tags.size} monos tiran aviones y no teclean (${i.tiros} aviones)`);
       else if (i.name === 'papel') out.push(this._resumenPapel(i, now));
       else if (i.name === 'rubik') out.push(this._resumenRubik(i));
+      else if (i.name === 'desmayo') out.push(this._resumenDesmayo(i, now));
+      else if (i.name === 'antojo') out.push(`${mono(id)} se come una banana`);
+      else if (i.name === 'barrendero') out.push(`El barrendero limpia el piso (${i.w.monton.length}/${i.total})`);
       else if (i.name === 'robo') out.push(i.fase === 'robado' ? `${mono(id)} enojado: le robaron la banana (x0,5)` : `${mono(id)} saca una banana (el jefe va a buscarla)`);
     }
     if (bostezan) { const n = bostezan.ids.size;
       out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }
     return out;
+  }
+  _resumenDesmayo(i, now) {
+    const id = i.ids[0], m = mono(id);
+    if (i.fase === 'desmayado' && this.engine.monkeys[id].mods.some(x => x.type === 'desmayo' && x.from <= now && now < x.until)) return `${m} desmayado sobre la ${i.tecla}: escribe solo ${i.tecla}`;
+    if (i.fase === 'desmayado' || i.fase === 'vienen') return `${m} desmayado: ritmo 0 (vienen los médicos)`;
+    if (i.fase === 'carga' || i.fase === 'sale') return `Los médicos se llevan al ${m}: su silla queda vacía, ritmo 0`;
+    if (i.fase === 'ausente') return `Lugar #${id + 1} vacío: el mono está en la enfermería`;
+    return `${m} vuelve de la enfermería con una venda`;
   }
   _resumenPapel(i, now) {
     const id = i.ids[0], g = this.cfg.papel.grosorMm, mm = x => String(Math.round(x * 10) / 10).replace('.', ',');
@@ -1341,6 +1685,7 @@ export class Eventos {
     for (const i of this.activos) {
       if (i.name === 'dormido') t.set(i.ids[0], '#7fb4ff');
       else if (i.name === 'paignton') t.set(i.ids[0], '#ffa24d');
+      else if (i.name === 'desmayo') t.set(i.ids[0], '#ff7b7b');
     }
     return t;
   }

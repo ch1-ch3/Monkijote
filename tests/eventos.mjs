@@ -298,8 +298,9 @@ const resumen = {};
     const inst = w.ev.disparar(name, w.t, name === 'critico' ? { palabra: 'PRUEBA' } : {});
     if (!inst) { fin.push(name + ': no arrancó'); continue; }
     // el dormido no tiene fin fijo (lo despierta el jefe) y el bostezo se alarga con cada contagio: se corre hasta que termina
-    while ((!inst.done || w.scene.boss) && w.t < inst.t0 + 60000) run(w, w.t + 500, { step: 50 }); // y que el jefe ya se haya ido
-    run(w, w.t + 2000, { step: 50 });
+    while ((!inst.done || w.scene.boss || w.ev.activos.length) && w.t < inst.t0 + 120000) run(w, w.t + 500, { step: 50 }); // y que el jefe ya se haya ido
+    // la guerra de aviones (también la que sale de la impresora) deja a los que jugaron más rápidos un rato: se espera a que pase
+    run(w, w.t + 2000 + (w.eng.monkeys.some(m => m.mods.some(x => x.type === 'divertido')) ? CFG.avion.divertidoMs[1] : 0), { step: 50 });
     const l = limpio(w); fin.push(`${name}: ${l.ok ? 'limpio' : JSON.stringify(l)}`);
   }
   ok(fin.every(x => x.endsWith('limpio')), 'Cada evento termina sin modificadores colgados: ' + fin.join(' · '));

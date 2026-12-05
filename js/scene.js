@@ -4,7 +4,7 @@ import { armarGlobo, escalaGlobo, popGlobo } from './globos.js';
 import { drawText, GW, GH } from './font.js';
 import { PAL } from './paleta.js';
 import { MOLESTAR, BANANA } from './interacciones.js';
-import { CFG as EV, walkerPos, bolloPos } from './eventos.js';
+import { CFG as EV, walkerPos, bolloPos, vueloSuper } from './eventos.js';
 import { ARTE } from './arte.js';
 import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro } from './titere_arte.js';
 import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA, PARED, Z_FONDO, CASILLERO, CASILLEROS, MATAFUEGOS } from './sala.js';
@@ -35,8 +35,8 @@ const CABLE = { teclado: 16.8, une: 7, grosor: 0.6, precinto: 1.3, color: '#2b30
 const SEP = 42;
 const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-export const PRI = { juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
+export const PRI = { desmayo: 9, desmayado: 9, juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
+const NO_LABEL = new Set(['desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 export const MAX_PEELS = 40;
 // F5: escala de la capa de texto. D = píxeles de dispositivo por píxel lógico; f = escala entera de los glifos 8×16.
@@ -50,12 +50,14 @@ const RELOJ = { z: 500, h: 76, r: 11 };              // reloj en la pared izquie
 const CUADRO = { z0: 505, z1: 560, h0: 54, h1: 96 };  // cuadro en la pared derecha (z0: el borde de adelante) // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
 // F10 (D46): títere 3D horneado. U: px lógicos por unidad del títere por cada k (silla + mesa ≈ 31 u ≈ 18 px por k).
 // El ancla de un mono sentado es su lugar en el piso (s.ax, s.ay); la mesa larga la dibuja la escena (_mesa).
+export const AV_COMUN = Math.atan2(-36, 495), AV_SUPER = Math.atan2(-140, -370); // nariz de los aviones en el dibujo
 export const U = 0.58;
 const ROMPER_PRE = 950;  // el tercer golpe de 'romper' (1400 ms) cae con el ¡PLAF! (golpe + 450 ms)
 const COMER_JEFE = 14 * 360; // largo de 'jcomer'
 const desfase = id => (id * 2654435761 >>> 0) % 9973;   // cada mono va a su ritmo
 const estiloDe = (id, n) => (id * 7 + (id >> 2) + 1) % n; // estilos de las poses grupales, repartidos por mono
 const TECLEA_MS = 2600;
+const CEPILLO = 7.2;     // el barrendero: a cuántos px lógicos (k = 1) delante de sus pies cae el cepillo de la escoba
 const TIRO_MS = 700;      // la pose 'tirarAtras' (la cáscara sale a los 180 ms)  // sin teclear hace menos que esto sigue con las manos en el teclado (si no, se echa atrás)
 
 export class Scene {
@@ -203,10 +205,10 @@ export class Scene {
     const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
     this._piso(c, D, FONDO_ALTO);
     this._pared(c, D);
-    // cables y bananas
+    // cables
     c.strokeStyle = '#2a3345'; c.lineWidth = 1;
     for (const [x1, x2] of [[300, 250], [345, 410], [296, 190]]) { c.beginPath(); c.moveTo(x1, 330); c.quadraticCurveTo((x1 + x2) / 2, 350, x2, H); c.stroke(); }
-    for (const [X, Z] of [[7, 590], [-9, 470], [5, 380], [-6, 300], [9, 240], [-101, 420], [104, 330], [-141, 560], [99, 520], [143, 380], [-219, 350]]) { const p = piso(X, Z); this._banana(c, Math.round(p.x - 3), Math.round(p.y - 2)); }
+    // (sin bananas de arranque: el piso empieza limpio; las cáscaras las tiran los monos y las barre el barrendero)
     // F10 (D49): sombra de las mesas largas y de cada silla en el piso (no se mueven: van en el fondo)
     const P = (X, Z) => { const p = piso(X, Z); return [p.x, p.y]; };
     for (const M of MESAS) {
@@ -470,12 +472,6 @@ export class Scene {
     for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 7; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     c.putImageData(im, 0, Y0); c.restore();
   }
-  _banana(c, x, y) {
-    const px = (dx, dy, col) => { c.fillStyle = col; c.fillRect(x + dx, y + dy, 1, 1); };
-    for (const [dx, dy] of [[0,1],[1,2],[2,2],[3,2],[4,2],[5,1],[6,0],[1,1],[2,1],[3,1],[4,1],[5,0]]) px(dx, dy, '#f1d03a');
-    px(0, 1, '#a7741c'); px(6, 0, '#7a5a14'); px(2, 3, '#c9a226'); px(3, 3, '#c9a226');
-  }
-
   onEvents(events) {
     for (const e of events) { const m = this.mon[e.monkeyId]; m.last = e.t; m.phase ^= 1; }
   }
@@ -507,6 +503,7 @@ export class Scene {
       case 'roto': return now - from < EV.paignton.golpeMs ? ['enojado', now - from < EV.paignton.golpeMs / 2 ? 0 : 1] : ['roto', Math.floor(now / 700) & 1];
       case 'paignton': return ['enojado', typing ? m.phase : 0];
       case 'dormido': return ['dormir', Math.floor(now / 900) & 1];
+      case 'desmayo': case 'desmayado': return ['dormir', 0];
       case 'grito': return ['gritar', Math.floor(now / 120) & 1];
       case 'shh': return ['parado', 0];
       case 'susto': return ['gritar', 1];
@@ -542,6 +539,8 @@ export class Scene {
       case 'roto': { const d = now - from + ROMPER_PRE; return d < 2900 ? { a: 'romper', t: d } : { a: 'roto', t }; }
       case 'paignton': return until - now < ROMPER_PRE ? { a: 'romper', t: ROMPER_PRE - (until - now) } : { a: 'enojado', t };
       case 'dormido': return { a: 'dormir', t };
+      case 'desmayo': return { a: 'desmayo', t: Math.min(450, now - from) };   // cae de cara al teclado (y la tecla se repite)
+      case 'desmayado': return { a: 'desmayo', i: 2 };
       case 'grito': return { a: 'gritar#' + estiloDe(id, 4), t };
       case 'shh': return { a: 'parado', t };
       case 'susto': return { a: 'gritar#0', i: 1 };
@@ -638,6 +637,10 @@ export class Scene {
       }
     } }
     while (ai < actors.length) actors[ai++].draw();
+    if (ev?.vendas?.size && tit) for (const id of ev.vendas.keys()) { // los que volvieron del desmayo: la venda en la cabeza
+      const h = this._cabeza(id), s = this.slots[id]; if (!h || this.drawn[id] === 'vacio') continue;
+      this._venda(c, h.x, h.y, h.r, s.cara ? (h.flip ? -1 : 1) : 0);
+    }
     if (!tit) for (const r of rocks) this._rock(c, r.s, r.x, now); // con el títere, rompe el teclado a golpes ('romper')
     if (ev && tit) { for (const p of ev.props) if (p.kind === 'imprime') this._imprime(c, p, now); for (const q of ev.cojines?.() || []) this._cojin(c, q); }
     for (const v of this.vuelan) if (now >= v.t0) this._cascaraVuela(c, v, now);
@@ -690,6 +693,8 @@ export class Scene {
         drawText(c, txt, x, y, col, f);
       }
     }
+    const luz = ev?.sirena ? ev.sirena(now) : 0;
+    if (luz > 0) this._sirena(c, now, luz);
     if (ev) this._drawBubbles(c, ev, now);
   }
 
@@ -748,6 +753,7 @@ export class Scene {
   }
   _drawWalker(c, w, p) {
     const s = this.slots[w.id];
+    if (w.rescate) { if (TIT.listo) this._drawRescate(c, w, p); return; }
     // F10: tamaño continuo (sin saltos entre filas); el dibujo de 16 px se escala sin suavizar
     const ks = ARTE.listo ? kSuave(p.y) : p.k, sz = CELL * ks;
     if (p.estado === 'caminar') {
@@ -760,12 +766,17 @@ export class Scene {
       const dx = p.x - prev.x, dy = p.y - prev.y;
       if (Math.hypot(dx, dy) > 0.05) { prev.dir = Math.abs(dy) > Math.abs(dx) * 0.8 ? (dy > 0 ? 'frente' : 'espalda') : 'der'; if (Math.abs(dx) > 0.03) prev.flip = dx < 0; }
       prev.x = p.x; prev.y = p.y; this._wv.set(w, prev);
-      if (p.quieto) prev.dir = 'espalda'; // en la impresora o el casillero: de espaldas, mirándolo
-      const f = cuadro(`${especie(v)}/${p.estado}/${p.estado === 'caido' ? 'frente' : prev.dir}`, p.estado === 'caido' ? p.now - (p.caeT ?? w.fallAt) : p.quieto ? 0 : p.now + desfase(w.id));
+      if (p.quieto && !w.barre) prev.dir = 'espalda';
+      if (p.barre) { prev.dir = 'der'; prev.flip = false; } // barriendo: de costado, mirando la basura (a su derecha) // en la impresora o el casillero: de espaldas, mirándolo
+      const f = w.barre ? cuadro(p.barre ? 'barrendero/barre' : `barrendero/caminar/${prev.dir}`, p.barre ? p.pausaT : p.now) // el barrendero: su títere con escoba
+        : cuadro(`${especie(v)}/${p.estado}/${p.estado === 'caido' ? 'frente' : prev.dir}`, p.estado === 'caido' ? p.now - (p.caeT ?? w.fallAt) : p.quieto ? 0 : p.now + desfase(w.id));
       if (hayCuadro(f)) {
+        if (w.barre) this._montonBarrendero(c, w, p, prev, ks); // el montón que empuja va en el piso, antes que él
         const D = this.SD; c.setTransform(1, 0, 0, 1, 0, 0);
-        dibujar(c, f, p.x * D, p.y * D, U * ks * D / TIT.meta.q.mono, prev.flip, false);
+        const sc = U * ks * D / TIT.meta.q.mono;
+        dibujar(c, f, p.x * D, p.y * D, sc, prev.flip, false);
         c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+        if (w.venda) { const h = cabeza(f, prev.flip); this._venda(c, p.x + h.x * sc / D, p.y + h.y * sc / D, 5.5 * TIT.meta.q.mono * sc / D, prev.dir === 'espalda' ? 0 : prev.flip ? -1 : 1); }
         if (w.lleva && p.now >= w.llevaDesde && p.estado !== 'caido') this._cosa(c, w.lleva, p.x + (prev.flip ? -4 : 4) * ks, p.y - 9 * ks, ks, prev.flip);
         return;
       }
@@ -774,6 +785,73 @@ export class Scene {
       c.save(); c.translate(p.x - sz / 2, p.y - sz); c.scale(ks / Math.ceil(ks), ks / Math.ceil(ks));
       drawSprite(c, v, p.estado, p.frame, 0, 0, Math.ceil(ks)); c.restore();
     } else drawSprite(c, v, p.estado, p.frame, Math.round(p.x - sz / 2), Math.round(p.y - sz), p.k);
+  }
+  // El montón que va empujando el barrendero (crece con lo que barrió), delante del cepillo de la escoba. Coordenadas lógicas.
+  _montonBarrendero(c, w, p, prev, ks) {
+    const n = w.monton.length; if (!n) return;
+    const sd = prev.flip ? -1 : 1, q = p.barre && p.pausa, r = Math.min(3.2, 1 + Math.sqrt(n) * 0.5) * ks;
+    const cx = q ? q.x + r * 0.6 : prev.dir === 'der' ? p.x + sd * (CEPILLO * ks + r + 0.6 * ks) : p.x + 1.3 * ks, cy = q ? q.y + 0.3 * ks : prev.dir === 'frente' ? p.y + 1.6 * ks : p.y;
+    const COL = { cascara: '#e2c13a', banana: '#f3d34a', avion: '#f4f2ec', bollo: '#e8e6de', rubik: '#d43b3b' };
+    c.fillStyle = 'rgba(30,24,40,.25)'; c.beginPath(); c.ellipse(cx, cy, r * 1.1, r * 0.35, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#8a7a5e'; c.beginPath(); c.ellipse(cx, cy - r * 0.15, r, r * 0.55, 0, Math.PI, 0); c.fill();
+    for (let i = 0; i < Math.min(n, 9); i++) { const a = Math.PI * (0.12 + 0.76 * ((i * 0.618) % 1)), d = r * (0.3 + 0.6 * ((i * 0.37) % 1));
+      c.fillStyle = COL[w.monton[i]] || '#cfc6b0'; c.fillRect(cx + Math.cos(a) * d - 0.5 * ks, cy - r * 0.15 - Math.sin(a) * d * 0.55 - 0.5 * ks, ks, ks * 0.8); }
+  }
+  // Los médicos con la camilla (eventos.js: rescatePos): corriendo o parados, vacía o con el mono acostado encima (otra
+  // capa horneada que encaja), o con la camilla en el piso y el mono caído al lado, mareado.
+  _drawRescate(c, w, p) {
+    const prev = this._wv.get(w) || { dir: 'frente', flip: false, x: p.x, y: p.y };
+    const dx = p.x - prev.x, dy = p.y - prev.y;
+    if (Math.hypot(dx, dy) > 0.05) { prev.dir = Math.abs(dy) > Math.abs(dx) * 0.8 ? (dy > 0 ? 'frente' : 'espalda') : 'der'; if (Math.abs(dx) > 0.03) prev.flip = dx < 0; }
+    prev.x = p.x; prev.y = p.y; this._wv.set(w, prev);
+    const ks = kSuave(p.y), D = this.SD, sc = U * ks * D / TIT.meta.q.mono, d = prev.dir, now = p.now;
+    const capas = p.estado === 'cae' ? [cuadro(`rescate/cae/${d}`, p.pausaT)]
+      : [cuadro(`rescate/${w.carga}${p.estado === 'quieto' ? 'q' : ''}/${d}`, now), w.carga === 'llena' ? cuadro(`${especie(w.variant ?? this.slots[w.id].variant)}/acostado/${d}`, 0) : null];
+    if (!capas.every(f => f == null || hayCuadro(f))) return;
+    this._sombra(c, p.x, p.y, 16 * ks, 3 * ks, 0.35);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    for (const f of capas) if (f != null) dibujar(c, f, p.x * D, p.y * D, sc, prev.flip, false);
+    if (p.estado === 'cae') { // el mono rodó de la camilla: en el piso, mareado, al lado
+      const f = cuadro(`${especie(w.variant ?? this.slots[w.id].variant)}/caido/frente`, p.pausaT);
+      if (hayCuadro(f)) dibujar(c, f, (p.x + (prev.flip ? -14 : 14) * ks) * D, (p.y + 4 * ks) * D, sc, prev.flip, false);
+    }
+    c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
+  }
+  // Venda blanca alrededor de la cabeza (centro x, y y radio r en px lógicos) con una mancha roja del lado de la cara
+  // (lado: +1 a la derecha, -1 a la izquierda, 0 de espaldas: no se ve).
+  _venda(c, x, y, r, lado = 1) {
+    // una franja recortada con el círculo de la cabeza: así queda envuelta (más angosta en los bordes que en el medio)
+    const R = r * 1.12, y0 = y - R * 0.62, y1 = y - R * 0.12, lw = Math.max(0.5, r * 0.09);
+    c.save(); c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.clip();
+    c.fillStyle = '#5b5a68'; c.fillRect(x - R, y0 - lw, 2 * R, y1 - y0 + 2 * lw);
+    c.fillStyle = '#f4f2ec'; c.fillRect(x - R, y0, 2 * R, y1 - y0);
+    c.fillStyle = 'rgba(150,150,168,.75)'; c.fillRect(x - R, y0 + (y1 - y0) * 0.55, 2 * R, Math.max(0.4, (y1 - y0) * 0.14)); // pliegue
+    c.fillStyle = '#ffffff'; c.fillRect(x - R * 0.6, y0 + (y1 - y0) * 0.15, R * 0.7, Math.max(0.4, (y1 - y0) * 0.16)); // brillo
+    if (lado) { c.fillStyle = '#d0342b'; c.beginPath(); c.arc(x + lado * R * 0.45, (y0 + y1) / 2, Math.max(0.6, (y1 - y0) * 0.26), 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    // el nudo con dos puntas, atrás (del lado contrario a la cara; de espaldas, al medio)
+    const nx = lado ? x - lado * R * 0.98 : x, ny = (y0 + y1) / 2, k = Math.max(0.8, r * 0.3), d = lado ? -lado : 1;
+    c.fillStyle = '#5b5a68'; c.fillRect(nx - k * 0.6 - 0.4, ny - k * 0.6 - 0.4, k * 1.2 + 0.8, k * 1.2 + 0.8);
+    c.fillStyle = '#f4f2ec'; c.fillRect(nx - k * 0.6, ny - k * 0.6, k * 1.2, k * 1.2);
+    c.strokeStyle = '#f4f2ec'; c.lineWidth = Math.max(0.6, k * 0.55); c.lineCap = 'round'; c.beginPath();
+    c.moveTo(nx, ny); c.lineTo(nx + d * k * 1.6, ny + k * 1.5); c.moveTo(nx, ny); c.lineTo(nx + d * k * 0.6, ny + k * 2.1); c.stroke(); c.lineCap = 'butt';
+  }
+  // Luces de la sirena: un rojo y un azul que giran y barren las paredes, la pantalla y el piso (sobre la capa de texto,
+  // por eso alcanzan a la pantalla grande; los globos van encima). a: intensidad 0–1.
+  _sirena(c, now, a) {
+    const D = this.D, gira = now / 380;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const [i, col] of [[0, '255,30,30'], [1, '40,100,255']]) {
+      // cada luz barre de punta a punta (paredes del costado, pantalla, pared del otro lado) y pega más fuerte de frente
+      const f = gira + i * Math.PI, x = (320 + Math.sin(f) * 360) * D, y = (70 + Math.cos(f) * 22) * D, fuerza = (0.45 + 0.55 * Math.max(0, Math.cos(f))) * a;
+      const g = c.createRadialGradient(x, y, 0, x, y, 230 * D);
+      g.addColorStop(0, `rgba(${col},${0.7 * fuerza})`); g.addColorStop(0.35, `rgba(${col},${0.34 * fuerza})`); g.addColorStop(1, `rgba(${col},0)`);
+      c.fillStyle = g; c.fillRect(0, 0, W * D, H * D);
+    }
+    // y un destello de toda la sala, rojo o azul, cada medio giro
+    const b = Math.max(0, Math.cos(gira * 2)) ** 6 * 0.12 * a;
+    if (b > 0.005) { c.fillStyle = Math.sin(gira) > 0 ? `rgba(255,40,40,${b})` : `rgba(50,100,255,${b})`; c.fillRect(0, 0, W * D, H * D); }
+    c.restore();
   }
   // Piedra de Paignton: la saca (último segundo de SSSS), la levanta y la baja sobre el teclado.
   _rock(c, s, mod, now) {
@@ -825,14 +903,37 @@ export class Scene {
     c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
   }
   // Algo que vuela (eventos.js: _vuela): de la mano del que tira a la cabeza del otro (o al piso) en arco; si pegó, cae.
+  // Los aviones (recortados del dibujo de Gemini, tools/aviones_gemini.py) van rotados según hacia dónde vuelan: el común
+  // casi recto, el súper por su ruta de loops (vueloSuper) con una estela.
   _vuela(c, p, now) {
     const pto = id => { const h = this._cabeza(id), s = this.slots[id]; return h ? { x: h.x, y: h.y, k: s.k } : { ...this.center(id), k: s.k }; };
     const a = typeof p.de === 'number' ? pto(p.de) : p.de, b = typeof p.a === 'number' ? pto(p.a) : p.a;
-    let x, y, k;
-    if (now < p.t1) { const u = (now - p.t0) / (p.t1 - p.t0), alto = 10 + Math.hypot(b.x - a.x, b.y - a.y) * 0.25;
-      x = a.x + (b.x - a.x) * u; y = a.y + (b.y - a.y) * u - alto * 4 * u * (1 - u); k = a.k + (b.k - a.k) * u; }
-    else { const u = Math.min(1, (now - p.t1) / Math.max(1, p.t2 - p.t1)); x = b.x + (p.piso.x - b.x) * u; y = b.y + (p.piso.y - b.y) * u * u; k = b.k + (p.piso.k - b.k) * u; }
-    this._cosa(c, p.obj, x, y, k, b.x < a.x);
+    const avion = p.obj === 'avion' || p.obj === 'avionSuper';
+    const en = t => {
+      if (t < p.t1) { const u = Math.max(0, (t - p.t0) / (p.t1 - p.t0));
+        if (p.ruta) return vueloSuper(p.ruta, a, b, u);
+        const d = Math.hypot(b.x - a.x, b.y - a.y), alto = avion ? 6 + d * 0.1 : 10 + d * 0.25; // el avión común va casi recto
+        return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - alto * 4 * u * (1 - u), k: a.k + (b.k - a.k) * u, dir: Math.sign(b.x - a.x) || 1 }; }
+      const u = Math.min(1, (t - p.t1) / Math.max(1, p.t2 - p.t1));
+      return { x: b.x + (p.piso.x - b.x) * u, y: b.y + (p.piso.y - b.y) * u * u, k: b.k + (p.piso.k - b.k) * u, dir: p.ruta ? vueloSuper(p.ruta, a, b, 0.999).dir : Math.sign(b.x - a.x) || 1 };
+    };
+    const q = en(now), im = p.obj === 'avionSuper' ? ARTE.avionSuper : p.obj === 'avion' ? ARTE.avionComun : null;
+    if (!im) { this._cosa(c, p.obj === 'avionSuper' ? 'avion' : p.obj, q.x, q.y, q.k, b.x < a.x); return; }
+    const r = en(now + 16), ang = Math.hypot(r.x - q.x, r.y - q.y) > 0.01 ? Math.atan2(r.y - q.y, r.x - q.x) : (q.dir > 0 ? 0.5 : Math.PI - 0.5);
+    if (p.ruta && now < p.t1) for (let i = 1; i <= 7; i++) { // estela
+      const e = en(now - i * 45); c.globalAlpha = 0.45 * (1 - i / 8); c.fillStyle = '#ffffff';
+      const z = Math.max(1, 1.2 * e.k * (1 - i / 10)); c.fillRect(e.x - z / 2, e.y - z / 2, z, z);
+    }
+    c.globalAlpha = 1;
+    this._avion(c, im, q.x, q.y, ang, q.dir, (p.ruta ? 16 : 9.5) * q.k, p.ruta ? AV_SUPER : AV_COMUN);
+  }
+  // Un avión con la nariz hacia ang (radianes, pantalla); dir: hacia dónde va su tramo (lo espeja en vez de ponerlo
+  // panza arriba, salvo en los loops del súper). base: ángulo de la nariz en el dibujo original.
+  _avion(c, im, x, y, ang, dir, largo, base) {
+    const espejo = dir > 0 !== Math.cos(base) > 0, nariz = espejo ? Math.PI - base : base;
+    const w = largo, h = w * im.height / im.width;
+    c.save(); c.translate(x, y); c.rotate(ang - nariz); if (espejo) c.scale(-1, 1);
+    c.drawImage(im, -w / 2, -h / 2, w, h); c.restore();
   }
   // La hoja que sale de la impresora (de a poco; trabada, tiembla a medio salir) y la luz: verde, o roja si se trabó.
   _imprime(c, p, now) {

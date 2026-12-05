@@ -4,6 +4,8 @@
 // interacciones por onInteraccion. El paneo estéreo sigue la X del mono. Funciona igual con un OfflineAudioContext
 // (para medir la envolvente y el pico de una gritadera; ver tools/render_audio.mjs).
 
+import { walkerPos } from './eventos.js';
+
 const KEY = 'randomMonkeys.audio';
 export function loadAudioPrefs(storage = globalThis.localStorage) {
   const d = { v: 1, activado: false, mute: false, vol: 0.7 };
@@ -69,7 +71,7 @@ const VOCES_CUE = new Set(['grito', 'shh', 'despertar', 'levantarse', 'bostezar'
 // Qué sonido de mono va con el texto de un globo (los monos no hablan: todos son sonidos). null: el evento ya suena solo.
 export function tipoGlobo(text, kind) {
   const t = (text || '').toUpperCase();
-  if (/SHH|ZZZ|COF|AAAHM|PLAF|^UF|CUIC|PRRRT/.test(t)) return null;      // shhh, ronquido, tos, bostezo, piedra, suspiro: sonido propio
+  if (/SHH|ZZZ|COF|AAAHM|PLAF|^UF|CUIC|PRRRT|IÚ|FIII|PUM/.test(t)) return null;      // shhh, ronquido, tos, bostezo, piedra, suspiro: sonido propio
   if (/ÑAM/.test(t)) return 'nam';
   if (/BUU/.test(t)) return 'abucheo';
   if (/JI JI/.test(t)) return 'risa';
@@ -222,6 +224,16 @@ export class Audio {
       case 'avalancha': for (let i = 0; i < 9; i++) this.tocar(i % 3 ? 'plastico' : 'caida', { id, gain: (i % 3 ? NIVEL.plastico * 0.45 : 0.35), rate: 0.7 + this.rnd() * 0.5, cuando: i * 0.07 }); break;
       case 'pollo': this._tono({ id, tipo: 'square', f: [1300, 2300, 1100], dur: 0.24, gain: 0.05, filtro: 3200, trino: 18 }); break;
       case 'pedo': this._tono({ id, tipo: 'sawtooth', f: [110, 70], dur: 0.75, gain: 0.12, filtro: 420, trino: 24 }); break;
+      // desmayo y rescate: golpe de la cara contra el teclado y un tono que se cae; sirena de dos tonos ("IÚ IÚ"); silbato
+      // del jefe (dos pitazos con trino); la camilla que se sube o se apoya; el choque contra una mesa
+      case 'desmayo': this.tocar('caida', { id, gain: NIVEL.caida * 0.7, rate: 1.2 }); this.clic(id, 2.5);
+        this._tono({ id, tipo: 'triangle', f: [620, 480, 160], dur: 0.7, cuando: 0.08, gain: 0.05, trino: 7 }); break;
+      case 'sirena': for (let i = 0; i < 2; i++) { this._tono({ id, tipo: 'square', f: [960, 980], dur: 0.32, cuando: i * 0.7, gain: 0.03, filtro: 2400 });
+        this._tono({ id, tipo: 'square', f: [760, 740], dur: 0.32, cuando: i * 0.7 + 0.35, gain: 0.03, filtro: 2400 }); } break;
+      case 'silbato': for (let i = 0; i < 2; i++) this._tono({ x: this.scene?.boss?.x ?? W / 2, tipo: 'sine', f: [2900, 3100, 2800], dur: 0.28, cuando: i * 0.38, gain: 0.05, trino: 38 }); break;
+      case 'barrer': { const xb = this._xWalker(id); this.tocar('papel', { x: xb, gain: NIVEL.papel * 0.45, rate: 0.55, dur: 0.3 }); this.tocar('papel', { x: xb, gain: NIVEL.papel * 0.35, rate: 0.62, dur: 0.25, cuando: 0.3 }); break; } // escobazos
+      case 'camilla': this.tocar('plastico', { x: this._xWalker(id), gain: NIVEL.plastico * 0.6, rate: 0.7 }); break;
+      case 'choque': this.tocar('caida', { x: this._xWalker(id), gain: NIVEL.caida }); this.tocar('plastico', { x: this._xWalker(id), gain: NIVEL.plastico * 0.7, rate: 0.6, cuando: 0.05 }); break;
       case 'apagon': this._apagon(true); break;
       case 'luz': this._apagon(false); break;
       case 'paignton': for (let i = 0; i < 5; i++) this.tocar('teclas', { id, offset: this.marcas[i % this.marcas.length] || 0, dur: 0.07, gain: NIVEL.teclas * 1.6, cuando: i * 0.11 }); break;
@@ -232,6 +244,8 @@ export class Audio {
       case 'aplauso': this.tocar('aplauso', { id, gain: NIVEL.aplauso }); break;
       case 'tirar': this.tocar('papel', { id, gain: NIVEL.papel }); break;
       case 'avionPega': this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 1.6, dur: 0.15 }); break;      // el avión le pega
+      case 'avionSuper': this.tocar('papel', { id, gain: NIVEL.papel, rate: 0.7 }); // el súper sale: un fuuu que sube y baja, y otro en el primer loop
+        this._tono({ id, tipo: 'sawtooth', f: [220, 520, 300], dur: 1.1, cuando: 0.05, gain: 0.03, filtro: 700, trino: 5 }); this._tono({ id, tipo: 'sawtooth', f: [260, 640, 240], dur: 1.0, cuando: 1.3, gain: 0.025, filtro: 800, trino: 5 }); break;
       case 'doblez': this.tocar('papel', { id, gain: NIVEL.papel * 0.6, rate: 1.25, dur: 0.3 }); break;         // un doblez más
       case 'giro': this.tocar('plastico', { id, gain: NIVEL.plastico * 0.35, rate: 1.7, dur: 0.09, varTono: 0.15 }); break; // clic del Rubik
       case 'rubikCae': this.tocar('plastico', { id, gain: NIVEL.plastico * 0.8, rate: 1.1 }); this.tocar('plastico', { id, gain: NIVEL.plastico * 0.4, rate: 1.4, cuando: 0.14 }); break;
@@ -258,7 +272,7 @@ export class Audio {
     else if (tool === 'molestar') { this.tocar('pinchazo', { id, gain: NIVEL.pinchazo }); this.tocar(this.bolsa.grito.sacar(), { id, gain: NIVEL.grito * 0.6, rate: 1.2, cuando: 0.1, bus: 'voces' }); }
     else if (tool === 'jefe') { this.tocar('carraspeo', { x: W / 2, gain: NIVEL.carraspeo, bus: 'voces' }); }
   }
-  _xWalker(id) { const w = this.eventos?.walkers?.find(v => v.id === id); return w ? w.pts[w.pts.length - 1].x : this.xMono(id); }
+  _xWalker(id) { const w = this.eventos?.walkers?.find(v => v.id === id); if (w?.barre) return walkerPos(w, performance.now()).x; return w ? w.pts[w.pts.length - 1].x : this.xMono(id); } // el barrendero: donde está ahora
   _roncar(id, on) {
     const r = this.ronquidos.get(id);
     if (on && !r) this.ronquidos.set(id, this.tocar('ronquido', { id, gain: NIVEL.ronquido, loop: true, varTono: 0.08, bus: 'voces' }));

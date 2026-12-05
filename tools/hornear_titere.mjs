@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
-const { puesto, jefe, objeto, OBJETOS3D, rasterizar, encuadre, aPantalla, CAM, ESPECIES } = await import('../js/titere3d.js');
+const { puesto, jefe, objeto, rescate, OBJETOS3D, rasterizar, encuadre, aPantalla, CAM, ESPECIES } = await import('../js/titere3d.js');
 const { MESA: MESA_SALA } = await import('../js/sala.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,6 +56,7 @@ const MESA = [
   ['rubik', 'rubik', rango(0, 160, 8)],
   ['rubikArmado', 'rubikArmado', rango(0, 150, 2)],
   ['pollo', 'pollo', rango(0, 150, 4)],
+  ['desmayo', 'desmayo', rango(0, 225, 3)], // se desmaya sobre el teclado (el último cuadro queda quieto)
 ];
 const BASE = new Set(['teclear', 'parado']);
 // los que caminan (resbalón, Quijote): por el pasillo, de frente, de espaldas o de costado
@@ -111,7 +112,18 @@ console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFix
 CAM.yaw = YAW.pasillo;
 for (const e of ESP) for (const [n, p, ts, ds] of PIE) for (const d of ds) { const ang = DIRS[d];
   anim(`${e}/${n}/${d}`, 'resto', ts, t => puesto(e, p, t, { ang, cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]); }
+// Rescate (desmayo): los médicos con la camilla corriendo (vacía o con el mono: ahí es un hueco), parados mientras lo
+// cargan, y la camilla que se les cae; el mono acostado de cada especie va en otra capa que encaja (titere3d.js: rescate)
+for (const d of Object.keys(DIRS)) {
+  for (const capa of ['vacia', 'llena']) anim(`rescate/${capa}/${d}`, 'resto', rango(0, 105, 4), t => rescate(capa, t, { dir: d }), Q.mono, [0, 0, 0]);
+  for (const capa of ['vaciaq', 'llenaq']) anim(`rescate/${capa}/${d}`, 'resto', [0], t => rescate(capa, t, { dir: d }), Q.mono, [0, 0, 0]);
+  anim(`rescate/cae/${d}`, 'resto', rango(0, 130, 3), t => rescate('cae', t, { dir: d }), Q.mono, [0, 0, 0]);
+  for (const e of ESP) anim(`${e}/acostado/${d}`, 'resto', [0], t => rescate('mono', t, { dir: d, esp: e }), Q.mono, [0, 0, 0]);
+}
 for (const [n, p, ts, o] of JEFE) anim('jefe/' + n, 'jefe', ts, t => jefe(p, t, o), Q.jefe, [0, 0, 0]);
+// El barrendero (enterito azul, gorra y escoba): camina en las tres direcciones y barre de costado
+for (const d of Object.keys(DIRS)) anim(`barrendero/caminar/${d}`, 'resto', rango(0, 70, 8), t => puesto('barrendero', 'bcaminar', t, { ang: DIRS[d], cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
+anim('barrendero/barre', 'resto', rango(0, 60, 10), t => puesto('barrendero', 'barrer', t, { ang: 0, cabeza: 0.45, mesa: false }), Q.mono, [0, 0, 0]);
 console.log('total:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
 
 // ---- empaquetado en estantes (por grupo; páginas de hasta 2048 × 4096) ----

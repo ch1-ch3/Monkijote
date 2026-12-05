@@ -48,7 +48,7 @@ const cache = new Map();
 export function armarGlobo(text, kind = 'normal') {
   const key = kind + '|' + text; let g = cache.get(key); if (g) return g;
   const E = ESTILO[kind] || ESTILO.normal, L = renglones(text), tw = Math.max(...L.map(anchoTexto)), th = L.length * 9 - 2;
-  const pico = kind === 'grito' || kind === 'golpe', mx = pico ? 12 : 6, my = pico ? 8 : 4;
+  const pico = kind === 'grito' || kind === 'golpe', mx = pico ? 9 : 5, my = pico ? 6 : 3;
   const bw = tw + 2 * mx, bh = th + 2 * my, cola = kind === 'zzz' ? 9 : 6, W = bw + 4, H = bh + cola + 3;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   const forma = (ox, oy) => { // el contorno del globo (sin la colita), corrido ox, oy
@@ -80,7 +80,8 @@ export function armarGlobo(text, kind = 'normal') {
   g = { cv, tx, ty, w: W, h: H }; cache.set(key, g); return g;
 }
 // Escala de píxel del globo según la profundidad k del que habla y los píxeles de dispositivo por píxel lógico D.
-export const escalaGlobo = (k, D) => Math.max(1, Math.min(Math.ceil(D * 1.6), Math.round(k * D * 0.55)));
+// Chicos (pedido del usuario, 2026-12-05): con muchos hablando a la vez tapaban la sala. Antes: tope D × 1,6 y k × D × 0,55.
+export const escalaGlobo = (k, D) => Math.max(1, Math.min(Math.ceil(D * 0.9), Math.round(k * D * 0.32)));
 // Aparece con un rebote corto (t: ms desde que salió) y se desvanece al final (resta: ms que le quedan).
 export function popGlobo(t, resta) {
   const e = t < 90 ? 0.55 + 0.6 * (t / 90) : t < 170 ? 1.15 - 0.15 * ((t - 90) / 80) : 1;
