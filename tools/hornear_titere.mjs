@@ -105,7 +105,7 @@ const ANCLA_MESA = [0, 0, 0];
 CAM.yaw = YAW.mesa;
 for (const [o, mira] of Object.entries(ORIENT)) {
   anim(`${o}/vacio`, 'base', [0], t => puesto('chimpance', 'vacio', t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
-  for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
+  for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira, tapa: 14 }), Q.mono, ANCLA_MESA, MUEBLE); // tapa: la mesa larga sigue hasta la punta (14 adelante)
 }
 for (const o of OBJETOS3D) anim('obj/' + o, 'jefe', [0], () => objeto(o, SOBRE_MESA.has(o.split('#')[0]) ? MESA_SALA.h : 0), Q.mono, [0, 0, 0]);
 console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');

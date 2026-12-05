@@ -619,7 +619,20 @@ export function puesto(esp, nombre, t, o = {}) {
   // escritorio: tramo de mesa larga (tapa gruesa, faldón y patas con travesaño), monitor y teclado
   if (P.escritorio && mesa) {
     const mad = rampa(MADERA), m2 = rampa(MADERA2), pt = rampa(PATA), hw = o.ancho ?? 7.6;
-    parte('mesa', mad, caja(W(17, 15, 0), ejes, [6, 1.1, hw]));
+    // la tapa entera de la mesa larga (de 11 a 31, como en la sala: js/sala.js MESA): al hornear tapa las rodillas y los
+    // pies que quedan debajo (si cubría solo la mitad del mono, se le veían las piernas encima de la mesa en la sala)
+    if (!o.tapa) parte('mesa', mad, caja(W(21, 15, 0), ejes, [10, 1.1, hw]));
+    else { // al hornear: la tapa hasta la punta (o.tapa a cada lado) con las esquinas redondeadas como en la sala (RR: js/scene.js)
+      const RR = 2.2, L2 = o.tapa - RR;
+      parte('mesa', mad, caja(W(21, 15, 0), ejes, [10, 1.1, L2]));
+      for (const sg of [-1, 1]) {
+        parte('mesa', mad, caja(W(21, 15, sg * (L2 + RR / 2)), ejes, [10 - RR, 1.1, RR / 2]));
+        for (const f of [11 + RR, 31 - RR]) parte('mesa', mad, eli(W(f, 15, sg * L2), ejes, [RR, 1.1, RR]));
+      }
+    }
+    // los faldones de los dos lados largos (en la sala, el del lado del pasillo tapa los muslos que entran bajo la mesa);
+    // van como 'mesa': al hornear no se pintan, solo tapan al mono con su color plano (el del faldón de la sala)
+    if (o.tapa) for (const f of [11.8, 30.2]) parte('mesa', m2, caja(W(f, 12.55, 0), ejes, [0.15, 1.35, o.tapa]));
     parte('faldon', m2, caja(W(17, 12.6, 0), ejes, [5.2, 1.4, hw - 0.3]));
     for (const s of [-hw + 0.8, hw - 0.8]) { parte('patas', pt, caja(W(11.8, 6.6, s), ejes, [0.55, 6.6, 0.55])); parte('patas', pt, caja(W(22.2, 6.6, s), ejes, [0.55, 6.6, 0.55])); }
     parte('patas', pt, caja(W(17, 2.6, hw - 0.8), ejes, [5.2, 0.4, 0.4]));
@@ -873,8 +886,8 @@ export function puesto(esp, nombre, t, o = {}) {
 // ---- rasterizado ----
 const ruido = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // partes: lista de puesto(); vista: { x0, y0, w, h } en unidades de pantalla; q = píxeles por unidad
-// ocultar: grupos (p. ej. la mesa) que no se pintan: donde tapan al mono quedan del color plano de esa parte (la escena
-// dibuja la misma mesa debajo, en perspectiva) y donde no hay nada detrás quedan transparentes.
+// ocultar: grupos (p. ej. la mesa) que no se pintan: tapan al mono y quedan transparentes (la escena dibuja la misma mesa
+// debajo, en perspectiva).
 export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
   const cam = camara(), W = Math.round(vista.w * q), H = Math.round(vista.h * q);
   const prof = new Float32Array(W * H).fill(Infinity), id = new Int32Array(W * H).fill(-1), nor = new Float32Array(W * H * 3);
@@ -901,11 +914,8 @@ export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
   const g = i => (i < 0 ? null : partes[i].g);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const k = y * W + x, i = id[k]; if (i < 0) continue;
-    if (ocultar && oc(i)) { // la mesa: plana (tapa con luz, el resto en su color) si tapa algo; si no, nada
-      if (detras[k] < 0) continue;
-      const c = partes[i].c, col = nor[k * 3 + 1] > 0.5 ? c.luz : c.base, o = k * 4;
-      d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; continue;
-    }
+    if (ocultar && oc(i)) continue; // la mesa: tapa al mono pero queda transparente (la escena dibuja la mesa de verdad
+    // debajo, en perspectiva; pintarla plana dejaba manchones claros donde las dos no coinciden, cerca de las esquinas)
     const P = partes[i], c = P.c;
     if (P.fantasma) continue; // tapa lo que está detrás pero no se pinta (el rescate se hornea en dos capas que encajan)
     let borde = 0;

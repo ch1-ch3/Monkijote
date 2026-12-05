@@ -33,7 +33,7 @@ export const REPONE_MS = 90000; // F10 (D50): a los 90 s de llevarse un teclado 
 // horneado), cuánto más hacia la pantalla se une al central, grosores y colores.
 const CABLE = { teclado: 16.8, une: 7, grosor: 0.6, precinto: 1.3, color: '#2b303b', colorP: '#0d0f13' };
 const SEP = 42;
-const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', borde: '#484357' };
+const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', pataLuz: '#b4bcc7', tapon: '#1c1d22', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
 export const PRI = { desmayo: 9, desmayado: 9, juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
 const NO_LABEL = new Set(['desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
@@ -145,24 +145,39 @@ export class Scene {
     const KV = altura(), P = (X, h, Z) => { const p = proy(X, h * KV, Z); return [p.x, p.y]; }; // alturas como las del horneado
     const top = MESA.h, bot = MESA.h - MESA.grosor, f0 = MESA.faldon[0], polys = [], lines = [];
     const q = (col, ...pts) => polys.push({ col, pts });
-    const patas = ini ? [z1 + 1.6] : fin ? [z2 - 2] : (i - T.f0) % 3 === 1 ? [Zc] : [];
-    for (const zp of patas) for (const xp of [xa + 1, xb - 1]) {
-      q(MUEBLE.pata, P(xp - 0.6, 0, zp), P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp), P(xp - 0.6, f0, zp));
-      lines.push([P(xp - 0.6, 0, zp), P(xp - 0.6, f0, zp)], [P(xp + 0.6, 0, zp), P(xp + 0.6, f0, zp)]);
+    const patas = ini ? [z1 + 2.2] : fin ? [z2 - 2.4] : (i - T.f0) % 3 === 1 ? [Zc] : [];
+    for (const zp of patas) for (const xp of [xa + 1.2, xb - 1.2]) { // patas de caño con su tapón de goma negro abajo
+      q(MUEBLE.pata, P(xp - 0.6, 0.9, zp), P(xp + 0.6, 0.9, zp), P(xp + 0.6, f0, zp), P(xp - 0.6, f0, zp));
+      q(MUEBLE.pataLuz, P(xp - 0.6, 0.9, zp), P(xp - 0.15, 0.9, zp), P(xp - 0.15, f0, zp), P(xp - 0.6, f0, zp)); // brillo del caño
+      q(MUEBLE.tapon, P(xp - 0.8, 0, zp), P(xp + 0.8, 0, zp), P(xp + 0.8, 1.1, zp), P(xp - 0.8, 1.1, zp));
+      lines.push([P(xp - 0.6, 1.1, zp), P(xp - 0.6, f0, zp)], [P(xp + 0.6, 1.1, zp), P(xp + 0.6, f0, zp)]);
     }
-    q(MUEBLE.faldon, P(xf, f0, z1 + 0.8), P(xf, f0, z2), P(xf, bot, z2), P(xf, bot, z1 + 0.8));
-    lines.push([P(xf, f0, z1 + 0.8), P(xf, f0, z2)]);
+    // la tapa con las esquinas redondeadas en las puntas; el canto (el espesor) da la vuelta por la punta y sigue por el
+    // costado que se ve (el del pasillo), con su línea arriba y abajo
+    const RR = Math.min(2.2, (xb - xa) / 4), arco = (cx, cz, a0, a1, n = 5) => Array.from({ length: n + 1 }, (_, k) => { const a = a0 + (a1 - a0) * k / n; return [cx + RR * Math.cos(a), cz + RR * Math.sin(a)]; });
+    const PI = Math.PI, adel = ini ? [...arco(xa + RR, z1 + RR, PI, 1.5 * PI), ...arco(xb - RR, z1 + RR, 1.5 * PI, 2 * PI)] : [[xa, z1], [xb, z1]];
+    const atras = fin ? [...arco(xb - RR, z2 - RR, 0, 0.5 * PI), ...arco(xa + RR, z2 - RR, 0.5 * PI, PI)] : [[xb, z2], [xa, z2]];
+    const borde = [...adel, ...atras]; // la vuelta entera (adelante de izquierda a derecha, atrás de derecha a izquierda)
+    // el canto que se ve: la punta de adelante (si hay) y el costado del pasillo hasta la esquina de atrás
+    let vis;
+    if (izq) vis = [...(ini ? adel : [[xb, z1]]), ...(fin ? arco(xb - RR, z2 - RR, 0, 0.5 * PI) : [[xb, z2]])];
+    else vis = [...(fin ? arco(xa + RR, z2 - RR, 0.5 * PI, PI) : [[xa, z2]]), ...(ini ? adel : [[xa, z1]])];
+    q(MUEBLE.faldon, P(xf, f0, ini ? z1 + 1.2 : z1), P(xf, f0, fin ? z2 - 1.2 : z2), P(xf, bot, fin ? z2 - 1.2 : z2), P(xf, bot, ini ? z1 + 1.2 : z1));
+    lines.push([P(xf, f0, ini ? z1 + 1.2 : z1), P(xf, f0, fin ? z2 - 1.2 : z2)]);
     if (ini) {
-      q(MUEBLE.faldon, P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8), P(xb - 0.8, bot, z1 + 0.8), P(xa + 0.8, bot, z1 + 0.8));
-      q(MUEBLE.canto, P(xa, bot, z1), P(xb, bot, z1), P(xb, top, z1), P(xa, top, z1));
-      lines.push([P(xa + 0.8, f0, z1 + 0.8), P(xb - 0.8, f0, z1 + 0.8)], [P(xa, bot, z1), P(xb, bot, z1)], [P(xa, bot, z1), P(xa, top, z1)], [P(xb, bot, z1), P(xb, top, z1)]);
+      q(MUEBLE.faldon, P(xa + 1.2, f0, z1 + 1.2), P(xb - 1.2, f0, z1 + 1.2), P(xb - 1.2, bot, z1 + 1.2), P(xa + 1.2, bot, z1 + 1.2));
+      lines.push([P(xa + 1.2, f0, z1 + 1.2), P(xb - 1.2, f0, z1 + 1.2)], [P(xa + 1.2, f0, z1 + 1.2), P(xa + 1.2, bot, z1 + 1.2)], [P(xb - 1.2, f0, z1 + 1.2), P(xb - 1.2, bot, z1 + 1.2)]);
     }
-    q(MUEBLE.canto, P(xs, bot, z1), P(xs, bot, z2), P(xs, top, z2), P(xs, top, z1));
-    lines.push([P(xs, bot, z1), P(xs, bot, z2)]);
-    q(T.insumos ? MUEBLE.tapaInsumos : MUEBLE.tapa, P(xa, top, z1), P(xb, top, z1), P(xb, top, z2), P(xa, top, z2));
-    lines.push([P(xa, top, z1), P(xa, top, z2)], [P(xb, top, z1), P(xb, top, z2)]);
-    if (ini) lines.push([P(xa, top, z1), P(xb, top, z1)]);
-    if (fin) lines.push([P(xa, top, z2 - 0.5), P(xb, top, z2 - 0.5)]);
+    for (let k = 0; k + 1 < vis.length; k++) { const [x0, z0] = vis[k], [x1, zz1] = vis[k + 1];
+      q(MUEBLE.canto, P(x0, bot, z0), P(x1, bot, zz1), P(x1, top, zz1), P(x0, top, z0)); }
+    const linea = (pts, h) => { for (let k = 0; k + 1 < pts.length; k++) lines.push([P(pts[k][0], h, pts[k][1]), P(pts[k + 1][0], h, pts[k + 1][1])]); };
+    linea(vis, bot);
+    if (ini) { const xo = izq ? xa : xb; lines.push([P(xo, bot, z1 + RR), P(xo, top, z1 + RR)]); } // la esquina de afuera, de canto
+    q(T.insumos ? MUEBLE.tapaInsumos : MUEBLE.tapa, ...borde.map(([x, z]) => P(x, top, z)));
+    // contorno de arriba: los costados largos y las puntas (entre tramos no: la tapa sigue de una fila a la otra)
+    linea([[xa, ini ? z1 + RR : z1], [xa, fin ? z2 - RR : z2]], top); linea([[xb, ini ? z1 + RR : z1], [xb, fin ? z2 - RR : z2]], top);
+    if (ini) linea(adel, top);
+    if (fin) linea(atras, top);
     // F10 (D50): nada inalámbrico. Un cable central por el medio de la mesa que va hacia la pantalla (y al final baja al
     // piso); cada teclado se le une con un cable corto en curva suave, y todo va agarrado con precintos negros.
     const cables = [], precintos = [];
