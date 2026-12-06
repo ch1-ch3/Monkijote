@@ -5,7 +5,7 @@ import { buildSlots } from '../js/scene.js';
 import { Eventos, PROGRAMADOR, CFG, TIPOS, NOMBRES } from '../js/eventos.js';
 import { STATES, FRAMES } from '../js/sprites.js';
 import { Jefe } from '../js/herramientas.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -135,6 +135,6 @@ const R = {};
   R.programador = { horas: 10, cuenta, bostezoPorHora: porHora, proporcion: real, esperado };
 }
 
-writeFileSync(new URL('../progreso/F7_tests_bostezo.json', import.meta.url), JSON.stringify(R, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F7_tests_bostezo.json', import.meta.url), JSON.stringify(R, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

@@ -5,7 +5,7 @@ import { TARGET } from '../js/law.js';
 import { SCR } from '../js/screen.js';
 import { WordDetector } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -118,7 +118,7 @@ const tabla = [];
     if (v3.lgEta > b3.lgEta) sube++; sumF += v3.lgEta - b3.lgEta;
   }
   console.log(`INFO 10 monos molestados (${tr} sorteos): el tiempo esperado sube en ${pct(sube / tr)} de los casos; factor medio ×${Math.pow(10, sumF / tr).toFixed(3)}`);
-  writeFileSync(new URL('../progreso/F3_molestar_ley.json', import.meta.url), JSON.stringify({ unMono: tabla, diezMonos: { sorteos: tr, subeTiempo: sube / tr, factorMedioTiempo: Math.pow(10, sumF / tr) } }, null, 1));
+  mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F3_molestar_ley.json', import.meta.url), JSON.stringify({ unMono: tabla, diezMonos: { sorteos: tr, subeTiempo: sube / tr, factorMedioTiempo: Math.pow(10, sumF / tr) } }, null, 1));
 }
 
 // 3) Distribución agregada que expone el motor = observada (χ²), con banana, molestar y jefe a la vez

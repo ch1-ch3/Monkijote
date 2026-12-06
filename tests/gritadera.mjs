@@ -4,7 +4,7 @@
 import { Engine } from '../js/engine.js';
 import { buildSlots } from '../js/scene.js';
 import { Eventos, CFG, elegirNivel } from '../js/eventos.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -87,6 +87,6 @@ for (const [nivel, L] of Object.entries(CFG.gritadera.niveles)) {
   resumen.pesos = { sorteo: cnt, evento: cntEv };
 }
 
-writeFileSync(new URL('../progreso/F6_gritadera.json', import.meta.url), JSON.stringify({ resumen, curvas }, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F6_gritadera.json', import.meta.url), JSON.stringify({ resumen, curvas }, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

@@ -19,6 +19,7 @@ export class WordsPanel {
     root.innerHTML = `
       <div class="w-body">
         <div class="w-row f2"><span class="k">Halladas</span><span class="v"><b data-w="total"></b> palabras de ≥4 letras</span></div>
+        <div class="w-row w-dim">Cuentan aunque estén pegadas a otras letras (CASA en XXCASAXX); si una contiene a otra, cuenta la más larga.</div>
         <div class="w-sec">Récord: la más larga</div>
         <div class="w-row"><b data-w="rec"></b></div>
         <div class="w-row w-dim" data-w="recHist"></div>

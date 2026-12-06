@@ -8,7 +8,7 @@ import { Eventos, CFG, PROGRAMADOR } from '../js/eventos.js';
 import { Jefe } from '../js/herramientas.js';
 import { WordDetector } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -98,6 +98,6 @@ for (const v of VEL) {
   ok(fila.bollosH > 0 && fila.bollosH <= 8, `${v}x: el bollo sale a veces, no todo el tiempo (${f1(fila.bollosH)}/h, entre >0 y 8)`);
   ok(fila.comunesH >= 40 && fila.comunesH <= 120, `${v}x: el programador sigue en ~30–90 s (${f1(fila.comunesH)} eventos comunes/h); no depende de la velocidad`);
 }
-writeFileSync(new URL('../progreso/F5_velocidad.json', import.meta.url), JSON.stringify({ horas: HORAS, ...res }, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F5_velocidad.json', import.meta.url), JSON.stringify({ horas: HORAS, ...res }, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

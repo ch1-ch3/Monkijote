@@ -16,6 +16,25 @@ export function sci(lg) {
   if (m >= 9.995) { m = 1; e++; }
   return `${es(m)}x10^${e}`;
 }
+// Ventanas deslizantes: cada letra cierra un intento (las L anteriores), así que con `letras` letras hay letras − L + 1.
+export const intentos = (letras, L) => Math.max(0, letras - L + 1);
+
+// Letras esperadas hasta ver `target` por primera vez en un flujo i.i.d. (correlación de Conway):
+// E[T] = Σ 1/P(prefijo_k) sobre los k en que el prefijo de largo k es también sufijo (siempre k = L).
+// Sin autosolapamiento da 1/P = N^L; «AA» con N = 2 da 2 + 4 = 6. Devuelve log10 para no desbordar.
+// lgp(ch) = log10 de la probabilidad de la tecla ch (por defecto, uniforme con N teclas).
+export function esperaLetrasLg(target, N, lgp = () => -Math.log10(N)) {
+  const L = target.length, pre = [0];
+  for (const ch of target) pre.push(pre[pre.length - 1] + lgp(ch));
+  let lg = -Infinity;
+  for (let k = 1; k <= L; k++) if (target.slice(0, k) === target.slice(L - k)) {
+    const t = -pre[k], hi = Math.max(lg, t);
+    lg = hi === -Infinity ? t : hi + Math.log10(Math.pow(10, lg - hi) + Math.pow(10, t - hi));
+  }
+  return lg;
+}
+export const esperaLetras = (target, N, lgp) => Math.pow(10, esperaLetrasLg(target, N, lgp));
+
 function duration(lgSec) {
   const s = Math.pow(10, lgSec);
   if (lgSec < 1.7) return `${es(s, 1)} s`;
@@ -48,11 +67,11 @@ export class LawPanel {
         <div class="law-sec">Escribir «<span class="law-text">${target}</span>»</div>
         ${F('L', '<b data-f="L"></b> letras')}
         ${F('P', '<span data-f="pform"></span> = <b data-f="ptext"></b>')}
-        ${F('Intentos', 'n = letras ÷ L = <b data-f="n"></b>')}
-        ${F('No escrito', 'X = (1 - P)^n = <b data-f="X"></b>')}
+        ${F('Intentos', 'n = letras - L + 1 = <b data-f="n"></b>')}
+        ${F('No escrito', 'X = prod (1 - P) = <b data-f="X"></b>')}
         ${F('Tiempo esp.', '1/(P · ritmo) = <b data-f="eta"></b>')}
         <div class="law-row" data-f="delta"></div>
-        <div class="law-row law-dim">Cada letra abre un intento: se esperan 1/P = N^L letras.</div>
+        <div class="law-row law-dim">Cada letra cierra un intento: las ventanas se pisan, pero con P tan chica (1 - P)^n aproxima muy bien. Cada intento usa la P de su momento. La frase no se repite a sí misma: se esperan justo 1/P = N^L letras.</div>
         <div class="law-sec">El absurdo</div>
         ${F('Letras', '<b data-f="letters"></b> <span class="law-dim">(todas las visitas: <span data-f="allLetters"></span>)</span>')}
         ${F('Mejor', '<b data-f="qbest"></b>')}
@@ -67,12 +86,17 @@ export class LawPanel {
     const st = this.engine.stats(), L = this.target.length;
     let lgP = 0;
     for (const ch of this.target) lgP += Math.log10(st.pEff[KEY_INDEX.get(ch)]); // -∞ si algún peso efectivo es 0
-    const P = Math.pow(10, lgP), attempts = Math.floor(st.letters / L);
-    const lnX = attempts * Math.log1p(-P), oneMinusX = -Math.expm1(lnX);
+    const P = Math.pow(10, lgP), attempts = intentos(st.letters, L);
+    // X acumulado: cada intento nuevo entra con la P de ese momento (molestar o la banana no reescriben el pasado)
+    const a = this._acc;
+    if (!a || attempts < a.n) this._acc = { n: attempts, lnX: attempts * Math.log1p(-P) };
+    else if (attempts > a.n) { a.lnX += (attempts - a.n) * Math.log1p(-P); a.n = attempts; }
+    const lnX = this._acc.lnX, oneMinusX = -Math.expm1(lnX);
     const rate = st.totalRate;
-    const lgEta = -lgP - Math.log10(rate); // D9, flujo continuo: cada letra abre un intento nuevo ⇒ letras esperadas ≈ 1/P = N^L (no L/P)
+    // D9, flujo continuo: letras esperadas por la correlación de Conway (= 1/P = N^L si la frase no se solapa)
+    const lgEta = isFinite(lgP) ? esperaLetrasLg(this.target, st.N, ch => Math.log10(st.pEff[KEY_INDEX.get(ch)])) - Math.log10(rate) : Infinity;
     // F3: lo mismo sin interacciones (uniforme y ritmos base), para comparar. F5: con la velocidad elegida (no es una interacción)
-    const rate0 = this.engine.totalSpeedRate ?? this.engine.totalBaseRate ?? rate, lgP0 = -L * Math.log10(st.N), lgEta0 = -lgP0 - Math.log10(rate0);
+    const rate0 = this.engine.totalSpeedRate ?? this.engine.totalBaseRate ?? rate, lgP0 = -L * Math.log10(st.N), lgEta0 = esperaLetrasLg(this.target, st.N) - Math.log10(rate0);
     return { st, L, lgP, P, attempts, lnX, X: Math.exp(lnX), lgOneMinusX: Math.log10(oneMinusX), rate,
       measured: this.engine.recentRate(now), lgEta, H: entropy(st.pEff), rate0, lgP0, lgEta0 };
   }

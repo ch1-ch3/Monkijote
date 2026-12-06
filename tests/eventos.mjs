@@ -10,7 +10,7 @@ import { Eventos, PROGRAMADOR, CFG, LISTA, walkerPos, GLOBO_EY } from '../js/eve
 import { TARGET } from '../js/law.js';
 import { WordDetector } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -306,6 +306,6 @@ const resumen = {};
   ok(fin.every(x => x.endsWith('limpio')), 'Cada evento termina sin modificadores colgados: ' + fin.join(' · '));
 }
 
-writeFileSync(new URL('../progreso/F7_tests_eventos.json', import.meta.url), JSON.stringify(resumen, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F7_tests_eventos.json', import.meta.url), JSON.stringify(resumen, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

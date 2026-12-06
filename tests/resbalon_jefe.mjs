@@ -9,7 +9,7 @@ import { Jefe } from '../js/herramientas.js';
 import { lawNumbers, banana } from '../js/interacciones.js';
 import { TARGET } from '../js/law.js';
 import { piso, kDeY, mundo, enPiso } from '../js/sala.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -215,6 +215,6 @@ function resbalon(w, opts = {}) {
   R.azar = { horas: H, resbalones: vistos.length, porHora: vistos.length / H, antojos: w.ev.historial.filter(h => h.name === 'antojo').length };
 }
 
-writeFileSync(new URL('../progreso/F12_tests_resbalon_jefe.json', import.meta.url), JSON.stringify(R, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F12_tests_resbalon_jefe.json', import.meta.url), JSON.stringify(R, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

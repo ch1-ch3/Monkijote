@@ -3,7 +3,7 @@
 import { Engine, KEYS, KEY_INDEX } from '../js/engine.js';
 import { WordDetector, MIN_LEN } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -120,6 +120,6 @@ for (const v of VELOCIDADES) {
     ok(Math.abs(z) < 3.5, `[${x.velocidad}×] ${hits(x)} palabras ≥4 en ${Math.round(letras(x))} letras; esperado ${esp.toFixed(0)} con la misma probabilidad por letra (z=${z.toFixed(2)}, límite 3,5)`);
   }
 }
-writeFileSync(new URL('../progreso/F5_tasa.json', import.meta.url), JSON.stringify({ horas: HORAS, resumen }, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F5_tasa.json', import.meta.url), JSON.stringify({ horas: HORAS, resumen }, null, 1));
 console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

@@ -7,7 +7,7 @@ import { WordDetector, PrefixTracker } from '../js/words.js';
 import { PALABRAS } from '../js/palabras.js';
 import { TARGET } from '../js/law.js';
 import { VARIANTS } from '../js/sprites.js';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 let fallos = 0;
 const ok = (c, msg) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + msg); if (!c) fallos++; };
@@ -236,6 +236,6 @@ function quijote(w, opts = {}) {
   R.frecuencia = { horas: H, n, mediaMin: media, entreMin: [Math.min(...entre), Math.max(...entre)] };
 }
 
-writeFileSync(new URL('../progreso/F11_tests_quijote.json', import.meta.url), JSON.stringify(R, null, 1));
+mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F11_tests_quijote.json', import.meta.url), JSON.stringify(R, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);
