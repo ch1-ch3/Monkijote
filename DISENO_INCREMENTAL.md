@@ -1,0 +1,187 @@
+# Random Monkeys — Diseño del modo incremental (v1 · 2026-12-06)
+
+Documento de diseño del cambio de planes (D54). Es el **punto intermedio** antes de tocar la sala: fija las reglas de
+rigor, los monos con su matemática, la gestión, las capas tipo Antimatter Dimensions y lo que ya se midió.
+Código: `js/incremental/modelo.js` (matemática pura), `tools/escalera_quijote.mjs`, `tools/simular_partida.mjs`.
+
+## 0. Horizonte
+Un juego incremental donde gestionás una granja de monos que teclean al azar para escribir el Quijote, empezando por
+«EN UN LUGAR DE LA MANCHA». Cada mejora cambia **probabilidades reales**, y el juego siempre muestra cuánto falta de
+verdad. A lo lejos: gente compitiendo por la mejor granja (§9).
+
+## 1. Las reglas de rigor (la constitución del juego)
+1. **Nunca una letra fija.** Toda letra o palabra sale de una distribución al azar. Las mejoras cambian esa
+   distribución (pesos, memoria, diccionario) o el ritmo, nunca el resultado.
+2. **La ley siempre dice la verdad.** La probabilidad de la frase, la tasa λ (apariciones esperadas por segundo) y el
+   tiempo esperado salen del estado real (como hoy en `js/law.js`). Si una mejora no cambia P, la ley lo muestra.
+3. **Castellano sí, el texto no.** Un mono puede saber cómo se escribe el castellano, pero no el Quijote. Tope de
+   memoria: 4 letras. **Única excepción, carísima: el Mono Cervantes** (§4.2), que aprendió de su propio libro, y la
+   ley lo marca aparte.
+4. **Simular a escala sin mentir.** Los monos de la sala teclean letras reales. El resto de la granja no se teclea uno
+   por uno: se sortea con las distribuciones exactas. El mejor comienzo nuevo en un paso dt es
+   `max{k : U < 1 − e^(−λ_k·dt)}` con un único U (ver un comienzo de largo k implica ver todos los más cortos: el sorteo
+   es exacto, no un promedio).
+5. **Todo número que se muestra sale del modelo** (`modelo.js`), y cada mono nuevo trae su fórmula y su test.
+
+Lo que **no** es trampa, aunque acerque mucho la frase: teclados con menos teclas, carteles, diccionarios filtrados,
+memoria de castellano y más monos. Todo eso es azar sesgado, y la ley lo mide.
+
+## 2. El bucle
+```
+monos teclean ──► palabras (≥2 letras) ──► plata ──► contratar / mejorar ──► más ritmo y mejor P
+      │                                                                          │
+      └──────────────► comienzos de la frase (hitos al azar) ◄────────────────────┘
+```
+- **Plata:** cada palabra del diccionario que aparece en una hoja (como tramo, como el detector actual) paga
+  `10^(largo−2)`: «EN» paga 1, «CASA» paga 100. Plata esperada por letra con 33 teclas parejas: 0,093.
+- **El pulso del juego: el mejor comienzo.** «E», «EN», «EN », «EN U»… Cada letra nueva es un hito al azar, más
+  difícil que el anterior. Es lo que se festeja en la sala y la métrica de la competencia.
+- **Índice Cervantes** = −log10(tiempo esperado de la línea, en años). Arranca en −28,9 con un chimpancé. Es el número
+  que el jugador empuja hacia arriba, como el exponente de Antimatter Dimensions.
+
+## 3. Hojas y sectores (donde está la estrategia)
+- Cada **sector** escribe **una hoja**. La próxima letra de la hoja es del mono m con probabilidad `r_m / R` (procesos
+  de Poisson superpuestos; es exacto). Por eso **mezclar monos diluye**: medido, 10 orangutanes con memoria 4 dan la
+  línea en 10^6,3 años, y si les agregás 100 chimpancés en la misma hoja, en **10^23,8 años**.
+- Los **aulladores** escriben palabras enteras: van en hojas de palabras y no se mezclan con los de letras.
+- Varios sectores suman tasas: el primer éxito llega con `λ_total = Σ λ_sector`.
+- **Monos de apoyo** (capuchino, macaco) no teclean: actúan sobre su sector. **Sinergia** = combinar distribuciones
+  (el cartel del macaco filtra el diccionario del aullador).
+- Decisión del jugador: qué sector caza la frase y qué sector gana plata. El teclado reducido acerca la frase, pero
+  corta la plata de las palabras con otras letras, y si le falta una sola tecla de la frase, P = 0.
+
+## 4. Los monos
+
+### 4.1 Los seis de la sala (especies del títere)
+| Mono | Rol | Poder (la matemática) | Problema de mono |
+|---|---|---|---|
+| **Chimpancé** | base | Teclea parejo las 33 teclas, 1/s. El mono del teorema. | Se distrae, duerme, bosteza (eventos actuales). |
+| **Mandril** | fuerza bruta | Ritmo ×4. Ideal para la plata, veneno para una hoja de caza (diluye). | «Más peligroso que mono con navaja»: rompe teclados; teclado roto = ritmo 0 hasta repararlo. |
+| **Capuchino** | economista | +50 % de plata en su sector. No toca P. Real: los capuchinos de Yale aprendieron a usar fichas como dinero (Chen y Santos, 2005). | Pide aumento; si no se lo das, hace huelga de brazos caídos. |
+| **Macaco** | cultura | Enseña el cartel con la frase. Cada mono del sector lo mira con probabilidad q y ahí elige entre las teclas o palabras de la frase. Con n macacos, q = 1 − 0,65^n. Real: los macacos de Kōjima aprendieron a lavar batatas copiándose. | El «mono número cien» (mito): ver §8. |
+| **Aullador** | dictador | Grita palabras enteras al azar del diccionario (4.819). Con un macaco al lado, el diccionario se filtra a las **194 palabras** escritas con las letras de la frase. Es la sinergia más fuerte medida. | Ruidoso: sus gritos pueden despertar o enojar al resto del sector. |
+| **Orangután** | bibliotecario | Recuerda las últimas k letras de la hoja y teclea según el castellano (k = 1 a 4, se compra). Lento: 0,5/s. Guiño: el Bibliotecario de Mundodisco («Ook»). | Se ofende si lo mezclan con chimpancés (la dilución se ve en la ley). |
+
+### 4.2 Legendarios (uno de cada uno, muy caros)
+- **Mono Cervantes.** Memoria de 4 letras **entrenada sobre el Quijote**: la excepción de la regla 3. Es la mejora más
+  grande del juego. Gags con historia real:
+  - **Manco de Lepanto:** teclea con una mano, a mitad de ritmo.
+  - **Cautivo en Argel** (1575–1580): evento al azar en el que lo capturan y hay que pagar el rescate. Los trinitarios
+    pagaron 500 escudos.
+  - **Preso en Sevilla:** a veces lo meten preso. Según la leyenda, ahí ideó el Quijote: mientras está preso, su
+    memoria vale más.
+  - **Avellaneda:** un mono rival publica un Quijote falso (el apócrifo de 1614) y te roba plata o te ensucia la hoja.
+- **Los tres monos sabios** (Nikkō):
+  - **No ve** teclea sin mirar: siempre exactamente parejo y nunca diluye un cartel.
+  - **No oye** es inmune a los gritos del aullador y del jefe.
+  - **No habla** es el chiste: no hace nada distinto, porque ningún mono habla (D41). La ley lo confirma.
+- **Mono astronauta (Ham, NASA 1961):** el ritmo más alto del juego, pero solo en ventanas cortas («lanzamientos»).
+- **Mono de tres cabezas** (Monkey Island): tres teclados, ×3 de ritmo; cada cabeza se distrae por su cuenta.
+
+## 5. Gestión: los monos siguen siendo monos
+- **Contratar** a un sector, **mover** de sector, **pausar** (licencia: no teclea y cobra la mitad) y **despedir**
+  (indemnización según los días trabajados; despedir a uno recién contratado es casi gratis). Pausar sirve para
+  probar combinaciones: la ley muestra al instante cómo cambia λ.
+- **Sueldos en bananas** por segundo. Sin bananas, el ritmo cae y aparecen los enojados.
+- **Problemas:** teclado roto, siesta, huelga, robo de banana, el jefe, enfermedad (los eventos actuales de la sala
+  pasan a tener costo). Todo problema es un cambio de ritmo o de distribución, y la ley lo muestra.
+- **Automatización (el juego escala):**
+  - **Repartidor de bananas:** reparte solo.
+  - **Técnico:** repara teclados.
+  - **Contrato fijo:** fija el ritmo de un mono pagando más; no se distrae, pero no recibe bananas extra.
+  - **Capataces:** contratan monos solos (§6).
+
+## 6. Capas tipo Antimatter Dimensions
+1. **Reclutadores (las «dimensiones»):** el capataz contrata chimpancés por segundo; el gerente contrata capataces;
+   el director, gerentes… Como en Antimatter Dimensions, cada nivel hace crecer al de abajo y los números explotan.
+   Medido: con capataces y gerentes la granja pasa de 80 a **1.300 millones de chimpancés en 14 días**.
+2. **Publicar (primer reinicio):** cuando sale la línea entera, publicás la primera edición. La granja se reinicia y
+   ganás **Ediciones** (multiplicadores permanentes). La meta sigue: la oración, el párrafo, el capítulo I…
+3. **Pierre Menard (segundo reinicio):** en el cuento de Borges, Menard escribe el Quijote palabra por palabra sin
+   copiarlo. Con este reinicio, tus monos reescriben lo que ya publicaste más rápido (desafíos con reglas raras).
+4. **El infinito, literal:** los números de JavaScript se desbordan en 1,8×10^308 (igual que la Infinity de
+   Antimatter Dimensions). Al llegar a 1,8×10^308 monos, la ley muestra el teorema: con infinitos monos y P > 0, la
+   frase sale con probabilidad 1 (Borel–Cantelli). Desde ahí se abre **la Biblioteca de Babel**.
+5. **El juego dentro del juego (en Babel):** en la pantalla de un mono descubrís que está jugando *Random Monkeys*,
+   con su propia granja. Su granja chiquita escribe las letras de ese mono. Y al final, tu granja era un texto
+   escrito por los monos de una granja más grande.
+
+Los números grandes ya se manejan como log10 en todo el modelo, así que el desborde no rompe nada antes de tiempo.
+
+## 7. Lo medido
+### 7.1 La escalera («EN UN LUGAR DE LA MANCHA», `node tools/escalera_quijote.mjs`)
+| Mejora | log10 letras esperadas |
+|---|---|
+| 33 teclas parejas | 36,4 |
+| Teclado con las 12 teclas de la frase | 25,9 |
+| Techo de cualquier teclado de letras sueltas (Gibbs) | 24,0 |
+| Memoria de 2 / 4 letras (estimado) | 20,2 / 14,4 |
+| Aullador, 4.787 palabras | 22,1 (en palabras) |
+| Aullador + cartel (190 palabras) | **13,7** |
+
+La oración completa («…de cuyo nombre no quiero acordarme,») queda en 10^36 aun con lo mejor: es la meta eterna.
+
+### 7.2 Combos por sector (100 monos, `modelo.js`)
+| Sector | Tiempo esperado de la línea | Plata/s |
+|---|---|---|
+| 100 chimpancés | 10^26,9 años | 9,3 |
+| 100 chimpancés + 5 macacos | 10^17,2 años | **61,4** |
+| 10 orangutanes k=4 solos | 10^6,3 años | 0 |
+| 10 orangutanes k=4 + 100 chimpancés | 10^23,8 años | 9,3 |
+| 100 aulladores + 5 macacos | 10^4,2 años | 0 |
+
+### 7.3 Simulador (`node tools/simular_partida.mjs 5 21`, jugador automático codicioso)
+- Primeras letras: «EN» en 1–5 min, «EN U» en 0,5–4 h, «EN UN LUGAR» en 5,5–7,3 h. **LUGAR sale de golpe** porque
+  el aullador grita la palabra entera: un premio gordo de verdad.
+- **La línea entera: 13,4 / 14,5 / 17,5 días en 3 de 5 partidas; las otras 2 no llegan en 21 días.** El azar pesa de
+  verdad (esperas exponenciales). Hay que pensarlo para la competencia (§9).
+
+### 7.4 Problemas que encontró el simulador (a corregir antes de la primera versión jugable)
+1. **Plata sin destino:** a los 9 días hay 10^18 de plata sin gastar. Los monos cazadores encarecen exponencialmente y
+   rinden lineal. Faltan sumideros y reclutadores por tipo.
+2. **El jugador automático nunca compra orangutanes:** con memoria 1 no se nota, y la 4 está lejos. Hay que acercar
+   la memoria (precios) o mostrar en la ley cuánto va a dar con más memoria.
+3. **El macaco multiplica ×6,6 la plata** como efecto secundario (concentra las teclas en las letras comunes de la
+   frase). Es matemática real, pero le roba el papel al capuchino. Ajustar.
+4. **Supuestos:** las entropías del orangután (3,3 / 2,8 / 2,4 / 2,0 bits por letra) son estimadas. Para que sea
+   riguroso, hay que medir n-gramas sobre el texto real del Quijote (Proyecto Gutenberg #2000, dominio público). Esa
+   descarga la autoriza el usuario.
+
+## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
+- **El mono número cien:** una mejora cara que según el mito (Kōjima, años 50) hace que todos aprendan de golpe. La
+  comprás, la ley muestra que P no cambió, y tenés un logro: «Te vendieron un mito». Enseña rigor y da risa.
+- **Aunque la mona se vista de seda…:** trajes y accesorios cosméticos para los monos. La ley: «mona se queda».
+- **Paignton, 2003:** evento real; los monos del zoológico escribieron casi solo la letra S y usaron el teclado de
+  baño. Teclado sucio = distribución concentrada en la S hasta limpiarlo.
+- **Selfie de Naruto (el macaco):** un mono escribe una palabra larga y reclama derechos de autor; pagás regalías o
+  vas a juicio. Basado en el juicio real (2015–2018).
+- **Informe para una academia (Kafka):** Pedro el Rojo, el mono que aprendió a hablar. Logro secreto: «Ningún mono
+  habló» (D41).
+- **El monolito (2001):** mejora del orangután; la sala se oscurece, suena un golpe de hueso y sube k.
+- **El jefe sigue siendo el jefe:** sus visitas suben el ritmo ×1,5 por miedo, como hoy en la ley.
+- **Huelga del sindicato simio:** si los sueldos quedan atrás, el sector para. Negociás con bananas o con un
+  capuchino.
+- **Logro «Fue el mejor de los tiempos»:** escribir un comienzo de otro libro famoso por casualidad (la ley calcula P
+  de ese texto también).
+
+## 9. Competencia (más adelante)
+- Tabla por **Índice Cervantes** (habilidad: qué tan bien armaste la granja) y por **mejor comienzo** (suerte más
+  habilidad). Mostrar las dos.
+- Si el azar corre en el navegador, se puede falsear: hace falta un servidor que verifique, o semillas con
+  repetición. Por eso el sorteo va con semilla desde el día uno (`rng.js` ya existe).
+- Temporadas: todos arrancan el mismo día con la misma frase objetivo.
+
+## 10. Riesgos y opinión del asesor
+- **Alcance:** esto ya no es una página de fin de semana, es otro producto. La sala (7.600 líneas, arte, eventos)
+  pasa a ser la **ventana a la granja**: muestra 100 monos de verdad de tu granja. La interfaz del juego (sectores,
+  compras, ley) es nueva y va primero. No meter arte nuevo hasta que el bucle divierta en una versión fea.
+- **El éxito de antes** (≥50 fps, destacada cada 10–60 s) sigue vigente para la sala; el del juego es otro: §11.
+- **Varianza:** dos partidas iguales pueden tardar 13 días o más de 21. Es honesto, pero frustra. Propuesta: festejar
+  los hitos intermedios y que la ley muestre «tuviste mala suerte: esto se esperaba hace 3 días» (con el número real).
+
+## 11. Primera versión jugable (propuesta de fase)
+- 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
+  pausar / despedir, mejor comienzo con festejo, ley con λ e Índice Cervantes, guardado en `localStorage` y progreso
+  sin conexión (calculado con la regla 4).
+- Criterio de salida: el simulador con los precios de esa versión da «EN UN» en menos de 1 h y «EN UN LUGAR» en
+  menos de 1 día; el usuario la juega 30 min y dice si engancha.
