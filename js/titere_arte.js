@@ -88,7 +88,9 @@ export function memoria() { let b = 0; for (const e of cache.values()) b += e.cv
 export function dibujar(ctx, f, ax, ay, sc, flip, quieto = true, sh = 0) {
   if (quieto) { const e = escalado(f, sc, flip, sh); if (e) { ctx.drawImage(e.cv, Math.round(ax) + e.X, Math.round(ay) + e.Y); return; } ax = Math.round(ax); ay = Math.round(ay); }
   const [p, x, y, w, h, ox, oy] = TIT.meta.cuadros[f];
-  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  // 'medium' y no 'high': con 'high' el primer dibujo directo de una página en la sala frena 100–450 ms (la primera vez
+  // que aparece el jefe en la sesión); con 'medium' no, y se ve igual (comparado con capturas ampliadas).
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   ctx.transform(flip ? -1 : 1, sh, 0, 1, ax, ay);
   ctx.drawImage(TIT.pag[p], x, y, w, h, ox * sc, oy * sc, w * sc, h * sc);
   ctx.restore();
