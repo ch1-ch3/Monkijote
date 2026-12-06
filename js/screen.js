@@ -28,6 +28,9 @@ export function grid(D, f) {
   const cols = Math.max(1, Math.floor((w - 4 * f) / (MW * f))), rows = Math.max(1, Math.floor((bottom - ty) / (MH * f)));
   return { D, f, x0, y0, w, h: bottom - y0, ty: ty - y0, tx: 2 * f, cols, rows };
 }
+// F13: número chico para cada color (las firmas de celda son enteros)
+const COLORES = new Map();
+function colorId(c) { let i = COLORES.get(c); if (i === undefined) { i = COLORES.size; COLORES.set(c, i); } return i; }
 // Valores de referencia (escala ×2, 1280×720) para las pruebas sin navegador.
 { const g = grid(2, 1); SCR.cols = g.cols; SCR.rows = g.rows; }
 
@@ -45,6 +48,9 @@ export class Screen {
     if (typeof document === 'undefined') return;
     if (!this.cv) { this.cv = document.createElement('canvas'); this.c = this.cv.getContext('2d'); }
     this.cv.width = this.g.w; this.cv.height = this.g.h; this.c.imageSmoothingEnabled = false; this.shown = '';
+    // F13: búfer de letras (circular por filas) y firma de lo dibujado en cada celda; con la escala nueva, todo de cero
+    if (!this.bv) { this.bv = document.createElement('canvas'); this.bc = this.bv.getContext('2d'); }
+    this.bv.width = this.g.w; this.bv.height = this.g.h; this.bc.imageSmoothingEnabled = false; this.firmas = null;
   }
   get cols() { return this.g.cols; }
   get rows() { return this.g.rows; }
@@ -78,6 +84,11 @@ export class Screen {
 
   // Redibuja el canvas interno solo si cambió algo. Devuelve el canvas (en píxeles de dispositivo).
   // F4: tint (Map monoId → color) resalta las letras de los monos en un evento (ZZZ del dormido, SSS de Paignton).
+  // F13: las letras viven en un búfer aparte (this.bv) donde cada fila absoluta R ocupa el renglón R % rows (búfer
+  // circular): al subir una fila no se mueve nada. De cada celda se guarda una firma (letra, marca, color) y solo se
+  // redibujan las que cambiaron (letra nueva, golpe → texto → viejo, marcas, tinte). Cada celda pinta solo su rectángulo,
+  // así que el resultado es el mismo, píxel por píxel, que limpiar y redibujar todo. Después se compone: el búfer en
+  // orden (dos copias) y encima el cursor, el hover y el Quijote, como antes.
   update(hover, now = performance.now(), tint = null, tintVer = 0) {
     const g = this.g, f = g.f, cw = MW * f, ch = MH * f, eng = this.engine;
     const n = this._layout(), base = this.first * g.cols;
@@ -90,20 +101,44 @@ export class Screen {
     const key = n + '|' + this.markVer + '|' + (hover ? hover.r + ',' + hover.c : '') + '|' + tintVer + '|' + golpe + '|' + blink + '|' + qKey;
     if (key === this.shown) return this.cv;
     this.shown = key;
-    const c = this.c; c.clearRect(0, 0, g.w, g.h);
-    // letras
-    const cells = new Uint8Array(g.rows * g.cols), oy = g.ty, ox = g.tx;
-    for (const m of this.marks) for (let i = Math.max(m.a, base); i <= m.b && i - base < cells.length; i++) cells[i - base] = Math.max(cells[i - base], m.kind);
-    for (let r = 0; r < g.rows; r++) for (let col = 0; col < g.cols; col++) {
-      const i = this.indexAt(r, col); if (i < 0) continue;
-      const age = n - 1 - i, forz = eng.forcedAt ? eng.forcedAt(i) : false, mk = forz ? 0 : cells[r * g.cols + col]; // F11: una forzada nunca es parte de una palabra
-      const k = eng.keyAt(i); if (k === SPACE && !mk) continue; // espacio: nada que dibujar
-      const x = ox + col * cw, y = oy + r * ch;
-      if (mk) { c.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; c.fillRect(x, y, cw, ch); }
-      let color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
-      if (tint && tint.size && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
-      if (k !== SPACE) drawMini(c, KEYS[k], color, f, x, y);
+    const N = g.rows * g.cols, oy = g.ty, ox = g.tx;
+    if (!this.firmas || this.firmas.length !== N) { this.firmas = new Int32Array(N); this.celdas = new Uint8Array(N); }
+    const firmas = this.firmas, cells = this.celdas, b = this.bc; cells.fill(0);
+    for (const m of this.marks) for (let i = Math.max(m.a, base); i <= m.b && i - base < N; i++) cells[i - base] = Math.max(cells[i - base], m.kind);
+    const tintOn = tint && tint.size;
+    for (let r = 0; r < g.rows; r++) {
+      const slot = (this.first + r) % g.rows, y = oy + slot * ch;
+      for (let col = 0; col < g.cols; col++) {
+        const i = this.indexAt(r, col);
+        let firma = 0, k = 0, mk = 0, color = '';
+        if (i >= 0) {
+          const age = n - 1 - i, forz = eng.forcedAt ? eng.forcedAt(i) : false;
+          mk = forz ? 0 : cells[r * g.cols + col]; // F11: una forzada nunca es parte de una palabra
+          k = eng.keyAt(i);
+          if (k !== SPACE || mk) { // espacio sin marca: nada que dibujar
+            color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
+            if (tintOn && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
+            firma = 1 + (k | mk << 8 | colorId(color) << 10);
+          }
+        }
+        const j = slot * g.cols + col;
+        if (firmas[j] === firma) continue;
+        firmas[j] = firma;
+        const x = ox + col * cw;
+        if (b) {
+          b.clearRect(x, y, cw, ch);
+          if (!firma) continue;
+          if (mk) { b.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; b.fillRect(x, y, cw, ch); }
+          if (k !== SPACE) drawMini(b, KEYS[k], color, f, x, y);
+        }
+      }
     }
+    if (!b) return this.cv;
+    // composición: renglones del búfer en orden (el de la fila de arriba primero), luego cursor, hover y Quijote
+    const c = this.c; c.clearRect(0, 0, g.w, g.h);
+    const s0 = this.first % g.rows, alto = g.rows * ch;
+    if (s0 < g.rows) c.drawImage(this.bv, 0, oy + s0 * ch, g.w, alto - s0 * ch, 0, oy, g.w, alto - s0 * ch);
+    if (s0 > 0) c.drawImage(this.bv, 0, oy, g.w, s0 * ch, 0, oy + alto - s0 * ch, g.w, s0 * ch);
     // cursor de bloque en la celda de la próxima letra
     if (blink) {
       const r = Math.floor(n / g.cols) - this.first, col = n % g.cols;
