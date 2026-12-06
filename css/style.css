@@ -157,6 +157,21 @@ b, strong { font-weight: normal; }
 #debug .dbg-ev button { all: unset; cursor: pointer; padding: 0 calc(var(--u) * 4); border: var(--u) solid var(--c-led); color: var(--c-led); }
 #debug .dbg-ev button:hover { background: var(--c-ledOsc, #1f4a30); }
 #debug .dbg-ev .dbg-msg { color: var(--c-banana); }
+#debug .dbg-medir { all: unset; cursor: pointer; padding: 0 calc(var(--u) * 4); border: var(--u) solid var(--c-banana); color: var(--c-banana); margin-bottom: calc(var(--u) * 2); }
+#debug .dbg-medir:hover { background: #3a3420; }
+#debug .dbg-medir:disabled { opacity: .5; cursor: default; }
+
+/* ---- F9: medidor de fps (?medir o D → Medir 60 s). Mientras mide, un cartelito arriba; al final, el recuadro copiable. ---- */
+#medidor { position: absolute; left: 50%; top: calc(var(--k) * 4px); transform: translateX(-50%); z-index: 6; max-width: calc(100% - var(--u) * 16);
+  background: rgba(14, 19, 26, .96); color: #fff; border: calc(var(--u) * 2) solid var(--c-banana); padding: calc(var(--u) * 4) calc(var(--u) * 8); }
+#medidor[hidden] { display: none; }
+#medidor.med-final { top: 50%; transform: translate(-50%, -50%); }
+#medidor .med-txt { margin: 0; font: inherit; font-size: calc(var(--fs) * 1.25); line-height: calc(var(--lh) * 1.25); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+#medidor .med-botones { display: flex; gap: calc(var(--u) * 6); margin-top: calc(var(--u) * 4); }
+#medidor:not(.med-final) .med-botones { display: none; }
+#medidor button { all: unset; cursor: pointer; padding: calc(var(--u) * 1) calc(var(--u) * 6); border: var(--u) solid var(--c-banana); color: var(--c-banana); }
+#medidor button[hidden] { display: none; }
+#medidor button:hover { background: #3a3420; color: #fff; }
 
 /* ---- MODO PRUEBA (temporal, js/prueba.js): botonera para disparar eventos. Se borra con el modo prueba. ---- */
 /* debajo de las pestañas; cerrado es una solapa del ancho de las pestañas (así no tapa la pantalla) */

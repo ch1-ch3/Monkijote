@@ -18,6 +18,7 @@ import { Paneles, BitacoraPanel, creditos, loadUI, saveUI } from './paneles.js';
 import { Audio, ControlesAudio, loadAudioPrefs, saveAudioPrefs } from './audio.js';
 import { PanelPrueba, modoPrueba } from './prueba.js';
 import { botonPantalla } from './pantalla.js';
+import { Medidor } from './medidor.js';
 
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;
@@ -169,6 +170,9 @@ function resize() {
 }
 addEventListener('resize', resize); globalThis.visualViewport?.addEventListener('resize', resize); resize();
 botonPantalla(document.getElementById('arriba'));
+// F9: medidor de fps de 60 s (D → «Medir 60 s», o solo con ?medir en la dirección)
+const medidor = new Medidor(stage, debug, () => ({ W, H, k, hudW: hud.width, hudH: hud.height }),
+  () => engine.count / Math.max(1, (screen.rows - 1) * screen.cols)); // espera a que la pantalla grande esté llena
 matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', resize);
 
 // Mouse: tooltip con el mono autor de la letra; pausa la pantalla mientras se mira
@@ -247,4 +251,4 @@ law.update(performance.now()); status(performance.now());
 requestAnimationFrame(loop);
 
 window.RM = { engine, scene, screen, law, debug, KEYS, detector, quijote, wordsPanel, state, save, tools, hallazgos, INTER, eventos,
-  paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba };
+  paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba, medidor };
