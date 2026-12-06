@@ -43,8 +43,15 @@ export class Screen {
     this.quijote = null; // F11: { autor, k, L, texto, fase } mientras un mono escribe el Quijote (lo pone scene.js)
     this.cv = null; this.setScale(2, 1);
   }
-  setScale(D, f) {
-    this.g = grid(D, f);
+  setScale(D, f) { this.g = grid(D, f); this._lienzos(); }
+  // Vista grande (vista.js): grilla propia para un lienzo de hasta w×h px con letras a escala f (más grandes que en el
+  // monitor; por eso otro ancho de fila y más filas). El dibujo es el mismo update() de siempre.
+  setVista(w, h, f) {
+    const tx = 2 * f, ty = 2 * f, cols = Math.max(1, Math.floor((w - 2 * tx) / (MW * f))), rows = Math.max(1, Math.floor((h - ty - 2 * f) / (MH * f)));
+    this.g = { D: 1, f, x0: 0, y0: 0, w: 2 * tx + cols * MW * f, h: ty + rows * MH * f + 2 * f, ty, tx, cols, rows };
+    this._lienzos();
+  }
+  _lienzos() {
     if (typeof document === 'undefined') return;
     if (!this.cv) { this.cv = document.createElement('canvas'); this.c = this.cv.getContext('2d'); }
     this.cv.width = this.g.w; this.cv.height = this.g.h; this.c.imageSmoothingEnabled = false; this.shown = '';
@@ -75,8 +82,10 @@ export class Screen {
     return i >= 0 && i < this.count && this.engine.available(i) ? i : -1;
   }
   // Celda bajo un punto en píxeles lógicos de la escena.
-  cellAtPixel(px, py) {
-    const g = this.g, dx = px * g.D - g.x0 - g.tx, dy = py * g.D - g.y0 - g.ty;
+  cellAtPixel(px, py) { const g = this.g; return this.cellAtCanvas(px * g.D - g.x0, py * g.D - g.y0); }
+  // Celda bajo un punto en píxeles del canvas de la pantalla (x, y desde su esquina), o null.
+  cellAtCanvas(x, y) {
+    const g = this.g, dx = x - g.tx, dy = y - g.ty;
     const c = Math.floor(dx / (MW * g.f)), r = Math.floor(dy / (MH * g.f));
     if (dx < 0 || dy < 0 || c >= g.cols || r >= g.rows) return null;
     return { r, c, index: this.indexAt(r, c) };
@@ -90,9 +99,11 @@ export class Screen {
   // así que el resultado es el mismo, píxel por píxel, que limpiar y redibujar todo. Después se compone: el búfer en
   // orden (dos copias) y encima el cursor, el hover y el Quijote, como antes.
   update(hover, now = performance.now(), tint = null, tintVer = 0) {
+    const src = this.espejo; // vista grande: marcas, pausa por hover y Quijote son los del monitor
+    if (src) { this.marks = src.marks; this.markVer = src.markVer; this.frozen = src.frozen; this.frozenCount = src.frozenCount; this.quijote = src.quijote; }
     const g = this.g, f = g.f, cw = MW * f, ch = MH * f, eng = this.engine;
     const n = this._layout(), base = this.first * g.cols;
-    for (const m of this.marks) if (!m.gone && m.a < base) { m.gone = true; this.visible.push(now - m.t0); if (this.visible.length > 500) this.visible.shift(); }
+    if (!src) for (const m of this.marks) if (!m.gone && m.a < base) { m.gone = true; this.visible.push(now - m.t0); if (this.visible.length > 500) this.visible.shift(); }
     // golpe: cuántas de las últimas letras siguen "recién tecleadas" (cambia el dibujo cuando se apagan)
     let golpe = 0;
     if (!this.frozen) for (let i = n - 1; i >= 0 && n - i <= 64 && eng.available(i) && now - eng.tBuf[i % eng.cap] < GOLPE_MS; i--) golpe++;
@@ -161,13 +172,15 @@ export class Screen {
     const cab = cortado
       ? (q.via === 'companero' && q.fase === 'frenado' ? `EL #${q.avisador + 1} DELATÓ AL #${q.autor + 1} Y FUE A BUSCAR AL JEFE` : q.via === 'companero' ? 'NO ES AL AZAR: EL JEFE SE LO LLEVA' : 'NO ES AL AZAR: EL JEFE LO CORTÓ') + ` · ${q.k}/${q.L}`
       : `MONO #${q.autor + 1} ESCRIBE EL QUIJOTE · ${q.k}/${q.L} LETRAS SIN ERRORES`;
-    const h = (lineas.length + 1) * ch + 4 * f, top = g.ty + Math.max(0, Math.floor((g.h - g.ty - h) / 2));
+    // si el encabezado no entra en una línea (vista grande en el celu, letras muy grandes), va en dos, cortado en el «·»
+    const cabs = [...cab].length <= cols ? [cab] : cab.split(' · ').map((x, i, a) => i < a.length - 1 ? x + ' ·' : x), nc = cabs.length;
+    const h = (lineas.length + nc) * ch + 4 * f, top = g.ty + Math.max(0, Math.floor((g.h - g.ty - h) / 2));
     c.fillStyle = 'rgba(0,0,0,.72)'; c.fillRect(0, g.ty, g.w, g.h - g.ty);          // el flujo sigue, atenuado
     c.fillStyle = '#140a1f'; c.fillRect(g.tx + cw, top - 2 * f, g.w - 2 * g.tx - 2 * cw, h + 2 * f);
     c.strokeStyle = cortado ? CORTE_COLOR : QUIJOTE_COLOR; c.lineWidth = f; c.strokeRect(g.tx + cw + f / 2, top - 2 * f + f / 2, g.w - 2 * g.tx - 2 * cw - f, h + f);
-    drawText(c, cab, g.tx + 2 * cw, top, cortado ? CORTE_COLOR : PAL.led, f);
-    lineas.forEach((l, i) => drawText(c, l, g.tx + 2 * cw, top + (i + 1) * ch + 2 * f, QUIJOTE_COLOR, f));
-    if (!cortado && blink) { const last = lineas[lineas.length - 1].length; c.fillStyle = QUIJOTE_COLOR; c.fillRect(g.tx + 2 * cw + last * cw, top + lineas.length * ch + 4 * f, cw, ch - 3 * f); }
+    cabs.forEach((x, i) => drawText(c, x, g.tx + 2 * cw, top + i * ch, cortado ? CORTE_COLOR : PAL.led, f));
+    lineas.forEach((l, i) => drawText(c, l, g.tx + 2 * cw, top + (i + nc) * ch + 2 * f, QUIJOTE_COLOR, f));
+    if (!cortado && blink) { const last = lineas[lineas.length - 1].length; c.fillStyle = QUIJOTE_COLOR; c.fillRect(g.tx + 2 * cw + last * cw, top + (lineas.length + nc - 1) * ch + 4 * f, cw, ch - 3 * f); }
   }
 }
 

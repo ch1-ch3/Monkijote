@@ -19,6 +19,7 @@ import { Audio, ControlesAudio, loadAudioPrefs, saveAudioPrefs } from './audio.j
 import { PanelPrueba, modoPrueba } from './prueba.js';
 import { botonPantalla } from './pantalla.js';
 import { Medidor } from './medidor.js';
+import { VistaGrande } from './vista.js';
 
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;
@@ -170,6 +171,8 @@ function resize() {
 }
 addEventListener('resize', resize); globalThis.visualViewport?.addEventListener('resize', resize); resize();
 botonPantalla(document.getElementById('arriba'));
+// Vista grande del monitor: botón abajo a la derecha del marco (Esc o tocar afuera para volver)
+const vista = new VistaGrande(stage, screen, scene);
 // F9: medidor de fps de 60 s (D → «Medir 60 s», o solo con ?medir en la dirección)
 const medidor = new Medidor(stage, debug, () => ({ W, H, k, hudW: hud.width, hudH: hud.height }),
   () => engine.count / Math.max(1, (screen.rows - 1) * screen.cols)); // espera a que la pantalla grande esté llena
@@ -243,6 +246,7 @@ function cuadro(now) {
   if (paneles.abierto === 'palabras' && wordsPanel.dirty && now - wordsT > 250) { wordsT = now; wordsPanel.render(); }
   if (paneles.abierto === 'bitacora') bitacora.render();
   scene.render(now);
+  vista.cuadro(now, eventos);
   prueba?.update(now);
   debug.frame(dt, now);
   if (paneles.abierto === 'ley' && now - lawT > 250) { lawT = now; law.update(now); }
@@ -251,4 +255,4 @@ law.update(performance.now()); status(performance.now());
 requestAnimationFrame(loop);
 
 window.RM = { engine, scene, screen, law, debug, KEYS, detector, quijote, wordsPanel, state, save, tools, hallazgos, INTER, eventos,
-  paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba, medidor };
+  paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba, medidor, vista };

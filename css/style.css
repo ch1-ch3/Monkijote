@@ -112,15 +112,15 @@ b, strong { font-weight: normal; }
 
 /* ---- Barra de abajo: herramientas y velocidad (franja libre, y > 344) ---- */
 #tools { position: absolute; left: calc(var(--k) * 4px); bottom: calc(var(--k) * 2px); display: flex; align-items: center; gap: calc(var(--u) * 6); z-index: 4; }
-#tools button, #arriba button { all: unset; box-sizing: border-box; white-space: nowrap; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
+#tools button, #arriba button, .vg-abrir, .vg-cerrar { all: unset; box-sizing: border-box; white-space: nowrap; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
   height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 5); cursor: pointer;
   background: linear-gradient(#f4f5f7, #dfe2e7); color: #2a2433; border: var(--u) solid #484357; border-radius: calc(var(--u) * 4);
   border-bottom-width: calc(var(--u) * 4); box-shadow: inset 0 var(--u) 0 #fff, var(--u) var(--u) 0 rgba(30, 24, 40, .25); overflow: hidden; }
-#tools button:hover, #arriba button:hover { background: linear-gradient(#ffffff, #eceef2); }
-#tools button:active, #arriba button:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
-#tools button[aria-pressed="true"], #arriba button[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button:hover, #arriba button:hover, .vg-abrir:hover, .vg-cerrar:hover { background: linear-gradient(#ffffff, #eceef2); }
+#tools button:active, #arriba button:active, .vg-abrir:active, .vg-cerrar:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button[aria-pressed="true"], #arriba button[aria-pressed="true"], .vg-abrir[aria-pressed="true"], .vg-cerrar[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
 #tools button:disabled { cursor: not-allowed; color: #8a8494; background: #c9ccd3; }
-#tools button canvas, #arriba button canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
+#tools button canvas, #arriba button canvas, .vg-abrir canvas, .vg-cerrar canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
 #tools .cd { position: absolute; left: 0; bottom: 0; height: calc(var(--u) * 2); background: #2f8a4a; }
 #tools .kbd { color: #8a8494; }
 #tools button[aria-pressed="true"] .kbd { color: #6e5410; }
@@ -203,4 +203,20 @@ b, strong { font-weight: normal; }
 @media (pointer: coarse) { /* en el celu, del tamaño de un dedo */
   #arriba button { width: 34px; height: 30px; justify-content: center; padding: 0; border-width: 1px 1px 3px; }
   #arriba button canvas { width: 16px; height: 16px; }
+}
+
+/* ---- Vista grande del monitor (js/vista.js): botón abajo a la derecha del marco y la pantalla en toda la ventana ---- */
+.vg-abrir { position: absolute !important; right: calc(var(--k) * 113px); top: calc(var(--k) * 104px); z-index: 4;
+  height: calc(var(--u) * 18) !important; padding: 0 calc(var(--u) * 3) !important; }
+.vg-abrir canvas { width: calc(var(--u) * 12) !important; height: calc(var(--u) * 12) !important; }
+#vista { position: fixed; inset: 0; z-index: 20; background: rgba(8, 10, 14, .94); --u: 1px; font-size: 16px; line-height: 18px; color: var(--c-texto); }
+#vista[hidden] { display: none; }
+#vista > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; cursor: crosshair; }
+.vg-cerrar { position: absolute !important; height: 22px !important; padding: 0 4px !important; }
+.vg-tip { position: fixed; pointer-events: none; background: var(--c-banana); color: var(--c-etiquetaTexto); padding: 0 6px;
+  border: 1px solid var(--c-etiquetaTexto); white-space: nowrap; z-index: 21; }
+.vg-tip[hidden] { display: none; }
+@media (pointer: coarse) {
+  .vg-abrir, .vg-cerrar { width: 34px; height: 30px !important; justify-content: center; padding: 0 !important; border-width: 1px 1px 3px !important; }
+  .vg-abrir canvas, .vg-cerrar canvas { width: 16px !important; height: 16px !important; }
 }
