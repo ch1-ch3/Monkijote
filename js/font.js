@@ -74,3 +74,37 @@ export function drawText(ctx, text, x, y, color, f = 1) {
   return i * GW * f;
 }
 export const textWidth = (text, f = 1) => [...vga(text)].length * GW * f;
+
+// Fuente chica para el flujo de la pantalla grande: glifos de 5×7 en celdas de 6×8 (como un cartel de LCD), dibujada en
+// píxeles reales a escala entera f. Solo las 32 teclas de los monos (engine.js: KEYS); entran ~2,6 veces más letras que con la VGA.
+export const MW = 6, MH = 8;
+const MINI = {
+  A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110',
+  D: '11110 10001 10001 10001 10001 10001 11110', E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000',
+  G: '01110 10001 10000 10111 10001 10001 01111', H: '10001 10001 10001 11111 10001 10001 10001', I: '01110 00100 00100 00100 00100 00100 01110',
+  J: '00111 00010 00010 00010 00010 10010 01100', K: '10001 10010 10100 11000 10100 10010 10001', L: '10000 10000 10000 10000 10000 10000 11111',
+  M: '10001 11011 10101 10101 10001 10001 10001', N: '10001 10001 11001 10101 10011 10001 10001', O: '01110 10001 10001 10001 10001 10001 01110',
+  P: '11110 10001 10001 11110 10000 10000 10000', Q: '01110 10001 10001 10001 10101 10010 01101', R: '11110 10001 10001 11110 10100 10010 10001',
+  S: '01111 10000 10000 01110 00001 00001 11110', T: '11111 00100 00100 00100 00100 00100 00100', U: '10001 10001 10001 10001 10001 10001 01110',
+  V: '10001 10001 10001 10001 10001 01010 00100', W: '10001 10001 10001 10101 10101 10101 01010', X: '10001 10001 01010 00100 01010 10001 10001',
+  Y: '10001 10001 01010 00100 00100 00100 00100', Z: '11111 00001 00010 00100 01000 10000 11111', 'Ñ': '01101 10010 00000 11001 10101 10011 10001',
+  '.': '00000 00000 00000 00000 00000 01100 01100', ',': '00000 00000 00000 00000 01100 00100 01000', '?': '01110 10001 00001 00010 00100 00000 00100',
+  '!': '00100 00100 00100 00100 00100 00000 00100', '¿': '00100 00000 00100 01000 10000 10001 01110',
+};
+const MINI_IDX = new Map(Object.keys(MINI).map((c, i) => [c, i])), miniAtlases = new Map();
+function miniAtlas(color, f) {
+  const key = color + '|' + f;
+  let cv = miniAtlases.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = MINI_IDX.size * MW * f; cv.height = MH * f;
+    const c = cv.getContext('2d'); c.fillStyle = color;
+    for (const [ch, i] of MINI_IDX) MINI[ch].split(' ').forEach((fila, y) => { for (let x = 0; x < 5; x++) if (fila[x] === '1') c.fillRect((i * MW + x) * f, y * f, f, f); });
+    miniAtlases.set(key, cv);
+  }
+  return cv;
+}
+// Una tecla (6f × 8f) con su esquina en (x, y). Lo que no está en la fuente chica sale con '?'.
+export function drawMini(ctx, ch, color, f, x, y) {
+  let i = MINI_IDX.get(ch); if (i === undefined) i = MINI_IDX.get('?');
+  ctx.drawImage(miniAtlas(color, f), i * MW * f, 0, MW * f, MH * f, x, y, MW * f, MH * f);
+}

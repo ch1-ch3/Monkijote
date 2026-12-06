@@ -6,7 +6,8 @@ import { PAL } from './paleta.js';
 import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos, vueloSuper } from './eventos.js';
 import { ARTE } from './arte.js';
-import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro } from './titere_arte.js';
+import { SCR, STRIP } from './screen.js';
+import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro, precalentar } from './titere_arte.js';
 import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA, PARED, Z_FONDO, CASILLERO, CASILLEROS, MATAFUEGOS } from './sala.js';
 
 export const W = 640, H = 360;
@@ -45,7 +46,17 @@ export const escalaTexto = D => (D >= 4 ? Math.floor(D / 2) : 1);
 // (k = 1 en y ≈ 130, k = 2 en y ≈ 230, k = 3 en y ≈ 330), pero sin saltos entre filas.
 export const kSuave = y => Math.max(0.85, Math.min(3.5, (y - 30) / 100));
 const FONDO_ALTO = 118;
-const MONITOR = { x: 95 };                            // marco de la pantalla grande, centrada (screen.js: SCR, STRIP)
+// Monitor grande colgado en la pared del fondo (rincones en x 95 y 545): el marco (4 px) rodea el vidrio (screen.js:
+// SCR, STRIP) y alrededor queda una franja de pared de 7 px a los costados y 4 arriba, para que se vea que está colgado.
+const MONITOR = { x0: SCR.x - 5, y0: SCR.y - 5, x1: SCR.x + SCR.w + 5, y1: STRIP.y + STRIP.h + 4 };
+// Tonos de la pared del fondo: azul grisáceo como la sala, un poco más oscuro que las laterales para que se despegue (y del monitor).
+export const TONOS_FONDO = {
+  azul: { arriba: '#b4c0d0', medio: '#a9b6c8', abajo: '#9dabbf', junta: 'rgba(52,60,84,.22)', luz: 'rgba(240,246,255,.45)', zocalo: '#6f6b80', zocaloLuz: '#9692a8' },
+  arena: { arriba: '#dcc8a4', medio: '#d1b98f', abajo: '#c2a77c', junta: 'rgba(110,80,45,.22)', luz: 'rgba(255,248,230,.5)', zocalo: '#7a6650', zocaloLuz: '#a08a70' },
+  salvia: { arriba: '#bccbb2', medio: '#afc0a5', abajo: '#a0b396', junta: 'rgba(45,66,45,.22)', luz: 'rgba(240,255,235,.45)', zocalo: '#5f6e5a', zocaloLuz: '#87977f' },
+  terracota: { arriba: '#d9ab8e', medio: '#cd9c7e', abajo: '#bd8b6c', junta: 'rgba(110,50,30,.22)', luz: 'rgba(255,236,222,.45)', zocalo: '#74493a', zocaloLuz: '#9a6c5a' },
+};
+export const PARED_FONDO = { ...TONOS_FONDO.azul };
 const RELOJ = { z: 500, h: 76, r: 11 };              // reloj en la pared izquierda
 const CUADRO = { z0: 505, z1: 560, h0: 54, h1: 96 };  // cuadro en la pared derecha (z0: el borde de adelante) // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
 // F10 (D46): títere 3D horneado. U: px lógicos por unidad del títere por cada k (silla + mesa ≈ 31 u ≈ 18 px por k).
@@ -71,6 +82,7 @@ export class Scene {
     this._wv = new WeakMap(); // F10 (D46): hacia dónde camina cada mono que se levantó
     this.mon = this.slots.map(() => ({ last: -1e9, phase: 0 }));
     this.hoverMonkey = -1; this.hoverCell = null;
+    this.ritmos = false;    // carteles de ritmo de todos los monos (con el debug, tecla D); si no, solo el del mouse
     this.strip = null;      // franja de hallazgos (Hallazgos), la pone main.js
     this.peels = [];        // cáscaras en el piso: {x, y, k}
     this.vuelan = [];       // cáscaras en el aire (de la mano al piso)
@@ -97,6 +109,23 @@ export class Scene {
     if (this.cv.width === w && this.cv.height === h && this.SD === D) return;
     this.SD = D; this.cv.width = w; this.cv.height = h; this.ctx.imageSmoothingEnabled = false;
     this.bg = this._buildBackground(D);
+    this.precalentar(true);
+  }
+  // Precalienta (titere_arte.js) los cuadros de cada mono a la escala de su fila: teclear (lo de siempre), su grito (la
+  // gritadera de sala entera los pide todos a la vez) y parado (el descanso de la gritadera, a x0,3 casi no teclean).
+  // vaciar: cambió la escala, los cuadros viejos ya no sirven. Las páginas que no bajaron todavía se saltean.
+  precalentar(vaciar = false) {
+    if (!TIT.meta) return;
+    const D = this.SD, sh = inclinacion(), vistos = new Set(), lista = [];
+    const poner = (s, a) => {
+      const an = TIT.meta.anims[`${especie(s.variant)}/${s.cara ? 'c' : 'e'}/${a}`]; if (!an) return;
+      const sc = U * s.k * D / TIT.meta.q.mono, flip = this._flip(s);
+      for (const f0 of an.seq) for (const f of [f0, TIT.meta.bajo?.[f0]]) { if (f == null) continue; const k = f + '|' + sc + '|' + flip; if (!vistos.has(k)) { vistos.add(k); lista.push([f, sc, flip, sh]); } } // con su capa de abajo
+    };
+    for (const s of this.slots) poner(s, 'teclear');
+    for (const s of this.slots) poner(s, 'gritar#' + estiloDe(s.id, 4));
+    for (const s of this.slots) poner(s, 'parado');
+    precalentar(lista, vaciar);
   }
   // F10: el arte cargó después de armar el fondo: se rearma
   arteListo() { this.bg = this._buildBackground(this.SD); }
@@ -127,7 +156,8 @@ export class Scene {
   _filas() {
     const filas = [], fila = Z => Math.max(0, Math.min(FILAS - 1, Math.round((Z - zFila(0)) / PASO))); // fila a la que pertenece una Z
     for (let i = FILAS - 1; i >= 0; i--) {
-      const mesas = MESAS.filter(M => i < M.n).map(M => this._tramo({ xa: M.A + MESA.desde, xb: M.A + MESA.hasta, f0: 0, f1: M.n - 1, punta: PUNTA.adelante, cola: PUNTA.atras, A: M.A }, i));
+      // las cuatro mesas terminan parejas al fondo (las de afuera tienen un lugar menos: el último tramo queda libre)
+      const mesas = MESAS.map(M => this._tramo({ xa: M.A + MESA.desde, xb: M.A + MESA.hasta, f0: 0, f1: FILAS - 1, punta: PUNTA.adelante, cola: PUNTA.atras, A: M.A }, i));
       for (const M of INSUMOS) if (i >= M.f0 && i <= M.f1) mesas.push(this._tramo({ ...M, punta: PUNTA.insumos, cola: PUNTA.insumos, insumos: true }, i));
       // de afuera hacia el pasillo del medio: monos y cosas (las de las mesas de insumos van después de su tramo)
       const cosas = [...this.slots.filter(s => s.fila === i).map(s => ({ s, X: s.wx })), ...OBJETOS.filter(o => fila(o.Z) === i).map(o => ({ o, X: o.X }))];
@@ -220,14 +250,11 @@ export class Scene {
     const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
     this._piso(c, D, FONDO_ALTO);
     this._pared(c, D);
-    // cables
-    c.strokeStyle = '#2a3345'; c.lineWidth = 1;
-    for (const [x1, x2] of [[300, 250], [345, 410], [296, 190]]) { c.beginPath(); c.moveTo(x1, 330); c.quadraticCurveTo((x1 + x2) / 2, 350, x2, H); c.stroke(); }
     // (sin bananas de arranque: el piso empieza limpio; las cáscaras las tiran los monos y las barre el barrendero)
     // F10 (D49): sombra de las mesas largas y de cada silla en el piso (no se mueven: van en el fondo)
     const P = (X, Z) => { const p = piso(X, Z); return [p.x, p.y]; };
     for (const M of MESAS) {
-      const za = zFila(0) - 15, zb = zFila(M.n - 1) + 15;
+      const za = zFila(0) - 15, zb = zFila(FILAS - 1) + 15; // todas las mesas llegan hasta la fila del fondo
       for (const [d, a] of [[2, 0.10], [0, 0.10]]) {
         const xa = M.A + MESA.desde - d, xb = M.A + MESA.hasta + d;
         c.fillStyle = `rgba(28,36,52,${a})`; c.beginPath(); c.moveTo(...P(xa, za - d)); c.lineTo(...P(xb, za - d)); c.lineTo(...P(xb, zb + d)); c.lineTo(...P(xa, zb + d)); c.fill();
@@ -245,22 +272,22 @@ export class Scene {
   // izquierda como los títeres, el monitor grande centrado con su marco y, a los costados, las paredes laterales con la
   // hilera de casilleros en la misma perspectiva de la sala (como los gabinetes de racks del arte de referencia).
   _pared(c, D) {
-    const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); }, B = MUEBLE.borde, Y = FONDO_ALTO, M = MONITOR;
+    const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); }, B = MUEBLE.borde, Y = FONDO_ALTO, M = MONITOR, T = PARED_FONDO;
     let g = c.createLinearGradient(0, 0, 0, Y);
-    g.addColorStop(0, '#d6dbe2'); g.addColorStop(0.7, '#cbd1da'); g.addColorStop(1, '#bcc3ce');
+    g.addColorStop(0, T.arriba); g.addColorStop(0.7, T.medio); g.addColorStop(1, T.abajo);
     R(0, 0, W, Y, g);
-    for (let x = 16; x < W; x += 52) { R(x, 0, 1, 84, 'rgba(72,67,87,.16)'); R(x + 1, 0, 1, 84, 'rgba(255,255,255,.35)'); } // juntas de los paneles
-    R(0, 84, W, 26, '#b3bac6'); R(0, 84, W, 1, '#e8ecf1'); R(0, 85, W, 2, '#c4cad4'); R(0, 87, W, 1, 'rgba(72,67,87,.35)'); // friso
-    for (let x = 6; x < W; x += 30) { R(x, 91, 26, 16, '#aab2bf'); R(x, 91, 26, 1, 'rgba(72,67,87,.25)'); R(x, 106, 26, 1, '#c3c9d3'); }
-    R(0, Y - 7, W, 7, '#6f6b80'); R(0, Y - 7, W, 1, '#9692a8'); R(0, Y - 8, W, 1, B);           // zócalo
-    // monitor grande: marco grueso (luz arriba a la izquierda), sombra en la pared, vidrio verde fósforo
-    const x0 = M.x;
-    R(x0 + 4, 3, 442, 107, 'rgba(56,52,70,.28)');
-    R(x0, -2, 446, 110, '#1d1b26');
-    R(x0 + 1, -1, 444, 108, '#3a3848'); R(x0 + 1, -1, 444, 2, '#5c5970'); R(x0 + 1, -1, 2, 108, '#504d63'); R(x0 + 1, 105, 444, 2, '#2a2835'); R(x0 + 443, -1, 2, 108, '#2a2835');
-    R(x0 + 4, 2, 436, 91, '#050a07'); R(x0 + 5, 3, 434, 89, '#0b1a12');
-    R(x0 + 4, 93, 436, 11, '#050a07'); R(x0 + 4, 94, 436, 10, '#170e05');
-    R(x0 + 212, 105, 20, 1, '#5c5970'); R(x0 + 434, 105, 2, 1, '#5fe08f');                     // chapita y luz de encendido
+    for (let x = 95 + 30; x < 545; x += 39) { R(x, 0, 1, Y - 8, T.junta); R(x + 1, 0, 1, Y - 8, T.luz); } // juntas de los paneles
+    R(0, Y - 7, W, 7, T.zocalo); R(0, Y - 7, W, 1, T.zocaloLuz); R(0, Y - 8, W, 1, B);                   // zócalo
+    // monitor colgado: dos soportes a la pared, sombra corrida abajo a la derecha (luz de arriba a la izquierda)
+    const { x0, y0, x1, y1 } = M, w = x1 - x0, h = y1 - y0;
+    R(x0 + 4, y0 + 4, w, h, 'rgba(46,32,20,.30)'); R(x0 + 2, y0 + 2, w, h, 'rgba(46,32,20,.18)');
+    for (const sx of [x0 + 60, x1 - 66]) { R(sx, y0 - 3, 6, 3, '#4a4658'); R(sx, y0 - 3, 6, 1, '#6c6880'); }
+    R(x0, y0, w, h, '#16141d');                                                                     // contorno
+    R(x0 + 1, y0 + 1, w - 2, h - 2, '#3a3848'); R(x0 + 1, y0 + 1, w - 2, 1, '#5c5970'); R(x0 + 1, y0 + 1, 1, h - 2, '#504d63');
+    R(x0 + 1, y1 - 2, w - 2, 1, '#2a2835'); R(x1 - 2, y0 + 1, 1, h - 2, '#2a2835');
+    R(SCR.x - 1, SCR.y - 1, SCR.w + 2, STRIP.y + STRIP.h - SCR.y + 1, '#050a07');                   // vidrio
+    R(SCR.x, SCR.y, SCR.w, SCR.h, '#0b1a12'); R(STRIP.x, STRIP.y, STRIP.w, STRIP.h, '#170e05');
+    R(Math.round((x0 + x1) / 2) - 10, y1 - 3, 20, 1, '#5c5970'); R(x1 - 8, y1 - 3, 2, 1, '#5fe08f');   // chapita y luz de encendido
     for (const lado of [-1, 1]) this._paredLado(c, D, lado);
   }
   // Pared lateral (plano X = lado·PARED): del rincón con el fondo hasta salir de cuadro, zócalo y casilleros.
@@ -273,7 +300,7 @@ export class Scene {
     const quad = (pts, fill, stroke = B) => { c.beginPath(); c.moveTo(...pts[0]); for (const q of pts.slice(1)) c.lineTo(...q); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
     const plano = (X, za, zb, ha, hb) => [P(X, ha, za), P(X, ha, zb), P(X, hb, zb), P(X, hb, za)];
     quad(plano(XW, Z_FONDO, zn, 0, 5), '#6f6b80', null); quad(plano(XW, Z_FONDO, zn, 5, 5.6), '#9692a8', null); // zócalo
-    c.strokeStyle = 'rgba(72,67,87,.35)'; c.lineWidth = lw; c.beginPath(); c.moveTo(esq[0], 0); c.lineTo(esq[0], esq[1]); c.stroke(); // rincón
+    c.strokeStyle = 'rgba(72,67,87,.6)'; c.lineWidth = lw; c.beginPath(); c.moveTo(esq[0], 0); c.lineTo(esq[0], esq[1]); c.stroke(); // rincón
     // casilleros: del fondo hacia adelante (los de adelante tapan a los de atrás)
     const K = CASILLERO, XF = lado * (PARED - K.fondo), H = K.alto, luz = lado > 0;
     const COL = luz ? { frente: '#78a2c6', puerta: '#86afd2', top: '#b3cde3', lado: '#5577a0', oscuro: '#2c3448' } : { frente: '#5a7fa3', puerta: '#6489ad', top: '#a3bfd8', lado: '#7fa6c9', oscuro: '#232a3a' };
@@ -579,10 +606,12 @@ export class Scene {
     if (!hayCuadro(f)) f = cuadro(`${esp}/${o}/teclear`, 0, this.mon[s.id].phase);
     return f;
   }
-  _dibujarMono(c, s, now) {
+  // abajo: solo la capa de lo que queda debajo de la mesa (piernas), que va antes de la mesa de su fila
+  _dibujarMono(c, s, now, abajo = false) {
     const D = this.SD, flip = this._flip(s), f = this._cuadroMono(s, now);
     const ax = s.ax * D, ay = s.ay * D, sc = U * s.k * D / TIT.meta.q.mono;
     const sh = inclinacion();
+    if (abajo) { const fb = TIT.meta.bajo[f]; if (fb != null && hayCuadro(fb)) dibujar(c, fb, ax, ay, sc, flip, true, sh); return; }
     dibujar(c, f, ax, ay, sc, flip, true, sh);
     this.cab[s.id] = { f, ax, ay, sc, flip, sh, q: TIT.meta.q.mono };
   }
@@ -616,6 +645,10 @@ export class Scene {
 
   render(now) {
     const c = this.ctx, eng = this.engine, ev = this.eventos, D = this.SD, arte = ARTE.listo, tit = TIT.listo;
+    // el rugido del jefe: la sala tiembla medio segundo (se corre todo, la capa de texto también)
+    { const tr = ev?.rugido != null ? now - ev.rugido : Infinity, amp = tr >= 0 && tr < 550 ? 2.2 * (1 - tr / 550) : 0;
+      const tf = amp ? `translate(${(Math.sin(now * 0.09) * amp).toFixed(2)}px, ${(Math.cos(now * 0.13) * amp * 0.6).toFixed(2)}px)` : '';
+      if (this.cv.style && this.cv.style.transform !== tf) { this.cv.style.transform = tf; if (this.hud) this.hud.style.transform = tf; } }
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0); nuevoCuadro();
     c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = false;
     this._decorado(c, now);
@@ -636,6 +669,7 @@ export class Scene {
     const labels = this.labels = [], rocks = [];
     for (const F of this.filas) {
       while (ai < actors.length && actors[ai].y < F.ay) actors[ai++].draw();
+      if (tit && TIT.meta.bajo) { c.setTransform(1, 0, 0, 1, 0, 0); for (const s of F.monos) this._dibujarMono(c, s, now, true); c.setTransform(D, 0, 0, D, 0, 0); }
       for (const m of F.mesas) this._mesa(c, m);
       for (const { s, o } of F.cosas) {
       if (o) { if (tit) { c.setTransform(1, 0, 0, 1, 0, 0); this._dibujarObjeto(c, o, now); c.setTransform(D, 0, 0, D, 0, 0); } continue; }
@@ -646,7 +680,8 @@ export class Scene {
       } else { this.cab[s.id] = null; if (!TIT.cargando) drawSprite(c, s.variant, st, fr, s.x, s.y, s.k); } // mientras baja el títere, sin el arte de prueba
       const m = eng.monkeys[s.id];
       if (m.mods.length) {
-        if (m.rate !== m.baseRate * (eng.speed || 1) && m.mods.some(x => x.from <= now && now < x.until && !NO_LABEL.has(x.type))) labels.push(s);
+        // el cartel de ritmo (x0,3, x2…): solo el del mono bajo el mouse, o todos con el debug (con muchos tapaban la sala)
+        if ((this.ritmos || s.id === this.hoverMonkey) && m.rate !== m.baseRate * (eng.speed || 1) && m.mods.some(x => x.from <= now && now < x.until && !NO_LABEL.has(x.type))) labels.push(s);
         const r = m.mods.find(x => (x.type === 'roto' && now - x.from < EV.paignton.golpeMs && now >= x.from) || (x.type === 'paignton' && x.until - now < 1200 && now >= x.from));
         if (r) rocks.push({ s, x: r, now });
       }
@@ -663,7 +698,7 @@ export class Scene {
     if (ev) for (const p of ev.props) if (p.kind === 'bollo') { const b = bolloPos(p, now); drawProp(c, 'bollo', b.frame, Math.round(b.x - 8 * b.k), Math.round(b.y - 8 * b.k), b.k); }
     const dark = this.dark = this._isDark(now);
     if (dark) {
-      c.fillStyle = '#05070c'; c.fillRect(MONITOR.x + 4, 2, 436, 89); c.fillRect(MONITOR.x + 3, 93, 438, 11); // la pantalla se apaga
+      c.fillStyle = '#05070c'; c.fillRect(SCR.x - 1, SCR.y - 1, SCR.w + 2, STRIP.y + STRIP.h - SCR.y + 1); // la pantalla se apaga
       c.fillStyle = 'rgba(2,4,9,.94)'; c.fillRect(0, 0, W, H);
       for (const s of this.slots) {
         const st = this.drawn[s.id]; if (st === 'vacio' || st === 'dormir') continue;
@@ -695,7 +730,7 @@ export class Scene {
       this.screen.quijote = ev && ev.quijotePantalla ? ev.quijotePantalla() : null; // F11: el Quijote, grande en la pantalla
       c.drawImage(this.screen.update(this.hoverCell, now, tint, ev ? ev.ver : 0), g.x0, g.y0);
       c.drawImage(this._vidrio(g, f), g.x0, g.y0);
-      if (this.strip) { const s = this.strip; c.drawImage(s.update(now, this.screen.frozen), s.x0, s.y0); }
+      if (this.strip) { const s = this.strip; c.drawImage(s.update(now, this.screen.frozen, this.screen.status), s.x0, s.y0); }
       // multiplicador de ritmo real sobre cada mono con modificadores (sale del motor; la velocidad global no cuenta)
       for (const s of this.labels || []) {
         const m = eng.monkeys[s.id], ref = m.baseRate * (eng.speed || 1), mul = m.rate / ref, sz = CELL * s.k;
@@ -718,7 +753,7 @@ export class Scene {
     const key = g.w + 'x' + g.h + 'x' + f;
     if (this._vid && this._vid.key === key) return this._vid.cv;
     const cv = document.createElement('canvas'); cv.width = g.w; cv.height = g.h; const c = cv.getContext('2d');
-    c.fillStyle = 'rgba(0,0,0,.22)'; const p = Math.max(2, f * 2);
+    c.fillStyle = 'rgba(0,0,0,.12)'; const p = Math.max(2, f * 2); // suaves: con la fuente chica, más marcadas cortaban las letras
     for (let y = 0; y < g.h; y += p) c.fillRect(0, y + p - Math.max(1, f), g.w, Math.max(1, f));
     let gr = c.createLinearGradient(0, 0, g.w * 0.45, g.h * 1.4);
     gr.addColorStop(0, 'rgba(220,255,230,.10)'); gr.addColorStop(0.35, 'rgba(220,255,230,.04)'); gr.addColorStop(0.36, 'rgba(220,255,230,0)'); gr.addColorStop(1, 'rgba(220,255,230,0)');
@@ -731,6 +766,7 @@ export class Scene {
 
   _drawBoss(c, now) {
     const b = this.boss, ks = kSuave(b.y);
+    if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(ks)) return; // posición rota: ese cuadro no se dibuja
     if (TIT.listo && this._drawBossTitere(c, b, ks, now)) { /* F10 (D46): el jefe títere */ }
     else {
       const sz = CELL * b.k;

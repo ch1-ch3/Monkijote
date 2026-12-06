@@ -75,27 +75,52 @@ const JEFE = [
 const SOBRE_MESA = new Set(['teclados', 'resma', 'impresora', 'rubik', 'avion', 'laptop']);
 
 // ---- rasterizado de un cuadro: recorta lo transparente y guarda dónde cae el ancla y la cabeza ----
-function cuadro(L, q, ancla, ocultar = null) {
-  if (ocultar) L = Object.assign(L.filter(p => !QUITAR.has(p.g)), { cabeza: L.cabeza });
-  const v = encuadre(L, 1.5), img = rasterizar(L, v, q, [], ocultar), { width: W, height: H, data: d } = img;
+// separar: los monos de las mesas salen en dos capas, arriba y abajo (lo que queda debajo de la tapa: piernas, pies); la
+// sala dibuja abajo, la mesa en su perspectiva y arriba. Devuelve [arriba, abajo] (abajo: null si no tiene nada).
+// Qué va en la capa de abajo (la que la mesa de la sala tapa por su borde). La cámara de la sala está en el medio:
+// - separar.cara (los que miran al pasillo): su mesa queda entre ellos y la cámara, así que tapa todo lo que está más
+//   bajo que la tapa (piernas, cadera, silla), aunque no esté justo debajo;
+// - los de espaldas quedan entre la cámara y su mesa: solo va abajo lo que está debajo de la tapa (de 11 en adelante).
+function cuadro(L, q, ancla, ocultar = null, separar = false) {
+  const marco = L.mesaMarco;
+  if (ocultar) L = Object.assign(L.filter(p => !QUITAR.has(p.g) && !(separar && p.g === 'mesa')), { cabeza: L.cabeza });
+  const v = encuadre(L, 1.5);
+  if (separar && marco) {
+    const { base, F } = marco, debajo = P => P[1] < MESA_SALA.h && (separar.cara || (P[0] - base[0]) * F[0] + (P[2] - base[2]) * F[2] > MESA_SALA.desde - 0.2);
+    const [a, b] = rasterizar(L, v, q, [], null, debajo), ab = recorte(b, v, q, ancla, null);
+    return [recorte(a, v, q, ancla, L.cabeza), ab.vacio ? null : ab];
+  }
+  return recorte(rasterizar(L, v, q, [], ocultar), v, q, ancla, L.cabeza);
+}
+function recorte(img, v, q, ancla, cabeza) {
+  const { width: W, height: H, data: d } = img;
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0) { x0 = y0 = 0; x1 = y1 = 0; }
+  const vacio = x1 < 0;
+  if (vacio) { x0 = y0 = 0; x1 = y1 = 0; }
   const w = x1 - x0 + 1, h = y1 - y0 + 1, px = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) px.set(d.subarray(((y + y0) * W + x0) * 4, ((y + y0) * W + x1 + 1) * 4), y * w * 4);
   const [ax, ay] = aPantalla(ancla), org = [(v.x0 - ax) * q + x0, (v.y0 - ay) * q + y0];
-  const cab = L.cabeza ? aPantalla(L.cabeza).map((c, i) => Math.round((c - [ax, ay][i]) * q * 10) / 10) : null;
-  return { w, h, px, ox: Math.round(org[0]), oy: Math.round(org[1]), cab };
+  const cab = cabeza ? aPantalla(cabeza).map((c, i) => Math.round((c - [ax, ay][i]) * q * 10) / 10) : null;
+  return { w, h, px, ox: Math.round(org[0]), oy: Math.round(org[1]), cab, vacio };
 }
 
 const cuadros = [], porHash = new Map(), anims = {};
-function agregar(grupo, c) {
-  const k = createHash('sha1').update(c.px).update(`${c.w},${c.h},${c.ox},${c.oy}`).digest('hex');
+function agregar(grupo, c, sal = '') {
+  const k = createHash('sha1').update(c.px).update(`${c.w},${c.h},${c.ox},${c.oy}|${sal}`).digest('hex');
   if (porHash.has(k)) return porHash.get(k);
   cuadros.push({ ...c, grupo }); porHash.set(k, cuadros.length - 1); return cuadros.length - 1;
 }
-function anim(nombre, grupo, tiempos, hacer, q, ancla, ocultar = null) {
-  const seq = tiempos.map(t => agregar(grupo, cuadro(hacer(t), q, ancla, ocultar)));
+const bajo = {}; // cuadro de arriba → su capa de abajo (los monos de las mesas)
+function anim(nombre, grupo, tiempos, hacer, q, ancla, ocultar = null, separar = false) {
+  const seq = tiempos.map(t => {
+    const c = cuadro(hacer(t), q, ancla, ocultar, separar);
+    if (!Array.isArray(c)) return agregar(grupo, c);
+    // la capa de arriba sólo se reusa si también coincide la de abajo (en «romper» el torso queda quieto y las piernas patean)
+    if (!c[1]) return agregar(grupo, c[0]);
+    const b = agregar(grupo, c[1]), f = agregar(grupo, c[0], 'b' + b); bajo[f] = b;
+    return f;
+  });
   anims[nombre] = { paso: tiempos.length > 1 ? tiempos[1] - tiempos[0] : 0, seq };
 }
 
@@ -104,8 +129,8 @@ const t0 = Date.now();
 const ANCLA_MESA = [0, 0, 0];
 CAM.yaw = YAW.mesa;
 for (const [o, mira] of Object.entries(ORIENT)) {
-  anim(`${o}/vacio`, 'base', [0], t => puesto('chimpance', 'vacio', t, { mira }), Q.mono, ANCLA_MESA, MUEBLE);
-  for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira, tapa: 14 }), Q.mono, ANCLA_MESA, MUEBLE); // tapa: la mesa larga sigue hasta la punta (14 adelante)
+  anim(`${o}/vacio`, 'base', [0], t => puesto('chimpance', 'vacio', t, { mira }), Q.mono, ANCLA_MESA, MUEBLE, { cara: o === 'c' });
+  for (const e of ESP) for (const [n, p, ts] of MESA) anim(`${e}/${o}/${n}`, BASE.has(n) ? 'base' : 'resto', ts, t => puesto(e, p, t, { mira }), Q.mono, ANCLA_MESA, MUEBLE, { cara: o === 'c' }); // en dos capas: la mesa de la sala tapa las piernas por su borde
 }
 for (const o of OBJETOS3D) anim('obj/' + o, 'jefe', [0], () => objeto(o, SOBRE_MESA.has(o.split('#')[0]) ? MESA_SALA.h : 0), Q.mono, [0, 0, 0]);
 console.log('mesa:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
@@ -168,7 +193,7 @@ const meta = {
   paginas: paginas.map(p => ({ src: p.src, grupo: p.grupo, w: p.w, h: p.h })),
   // cada cuadro: [página, x, y, ancho, alto, x del ancla, y del ancla, cabeza x, cabeza y] (px horneados; ancla = 0,0)
   cuadros: cuadros.map((c, i) => [ubic[i][0], c.x, c.y, c.w, c.h, c.ox, c.oy, ...(c.cab || [0, 0])]),
-  anims,
+  anims, bajo,
 };
 writeFileSync(path.join(OUT, 'titere.json'), JSON.stringify(meta));
 let tot = 0; for (const f of readdirSync(OUT)) { const s = (await import('node:fs')).statSync(path.join(OUT, f)).size; tot += s; console.log(f.padEnd(18), (s / 1024).toFixed(0).padStart(6), 'KB'); }

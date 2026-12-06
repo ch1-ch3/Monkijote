@@ -618,6 +618,7 @@ export function puesto(esp, nombre, t, o = {}) {
   }
   // escritorio: tramo de mesa larga (tapa gruesa, faldón y patas con travesaño), monitor y teclado
   if (P.escritorio && mesa) {
+    L.mesaMarco = { base, F }; // al hornear: para separar lo que queda debajo de la mesa (capa de abajo, ver rasterizar)
     const mad = rampa(MADERA), m2 = rampa(MADERA2), pt = rampa(PATA), hw = o.ancho ?? 7.6;
     // la tapa entera de la mesa larga (de 11 a 31, como en la sala: js/sala.js MESA): al hornear tapa las rodillas y los
     // pies que quedan debajo (si cubría solo la mitad del mono, se le veían las piernas encima de la mesa en la sala)
@@ -888,7 +889,10 @@ const ruido = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ 
 // partes: lista de puesto(); vista: { x0, y0, w, h } en unidades de pantalla; q = píxeles por unidad
 // ocultar: grupos (p. ej. la mesa) que no se pintan: tapan al mono y quedan transparentes (la escena dibuja la misma mesa
 // debajo, en perspectiva).
-export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
+// separar(P): con esto devuelve dos capas, [arriba, abajo]: van a 'abajo' los píxeles cuyo punto P (en el mundo) cumple
+// separar (lo que queda debajo de la tapa de la mesa). La sala dibuja abajo, después la mesa en su perspectiva y después
+// arriba: así la mesa tapa las piernas justo por su borde, sin depender de la cámara del horneado.
+export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null, separar = null) {
   const cam = camara(), W = Math.round(vista.w * q), H = Math.round(vista.h * q);
   const prof = new Float32Array(W * H).fill(Infinity), id = new Int32Array(W * H).fill(-1), nor = new Float32Array(W * H * 3);
   const oc = i => ocultar && ocultar.has(partes[i].g), detras = ocultar ? new Int32Array(W * H).fill(-1) : null, prof2 = ocultar ? new Float32Array(W * H).fill(Infinity) : null;
@@ -903,7 +907,7 @@ export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
       if (h && ocultar && !oc(i) && h.t < prof2[y * W + x]) { prof2[y * W + x] = h.t; detras[y * W + x] = i; }
     }
   }
-  const d = new Uint8ClampedArray(W * H * 4);
+  const d = new Uint8ClampedArray(W * H * 4), d2 = separar ? new Uint8ClampedArray(W * H * 4) : null;
   // sombras en el piso (elipses suaves debajo de cada puesto)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (id[y * W + x] >= 0) continue;
@@ -933,9 +937,10 @@ export function rasterizar(partes, vista, q = 2, sombras = [], ocultar = null) {
       if (P.pelo && col !== c.luz && (x + 2 * y) % 5 === 0 && ruido(x, y) < 0.5) col = mix(col, c.osc, 0.7);
       if (P.rayas && x % 3 === 0) col = mix(col, [190, 196, 214], 0.18); // rayas finas del traje
     }
-    const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+    const dd = separar && separar(ad(O0(vista.x0 + (x + 0.5) / q, vista.y0 + (y + 0.5) / q), mu(cam.D, prof[k])), P) ? d2 : d;
+    const o = k * 4; dd[o] = col[0]; dd[o + 1] = col[1]; dd[o + 2] = col[2]; dd[o + 3] = 255;
   }
-  return new ImageData(d, W, H);
+  return separar ? [new ImageData(d, W, H), new ImageData(d2, W, H)] : new ImageData(d, W, H);
 }
 // Proyección de un punto del mundo a la pantalla (en unidades), para encuadrar.
 export function aPantalla(p) { const cam = camara(); return [dt(p, cam.R), -dt(p, cam.U)]; }

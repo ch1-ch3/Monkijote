@@ -25,6 +25,9 @@ export const CREDITOS = [
   ['Shhh del jefe', 'male shh 1 (Pixabay)', 'u_xg7ssi08yr', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/male-shh-1-369627/'],
   ['Shhh de los monos', 'shh sound effect (Pixabay)', 'feedthestraycats', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/shh-sound-effect-354531/'],
   ['Shhh corto', 'ssssh short (Pixabay)', 'hjortronkakadua', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/ssssh-short-356690/'],
+  ['Rugido del jefe', 'gorilla roar (Pixabay)', 'flutie8211', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/gorilla-roar-523007/'],
+  ['Grito del jefe', 'gorillaschrei (Pixabay)', 'freesound_community', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/gorillaschrei-101222/'],
+  ['"Uh uh" de mono', 'monkey sound (Pixabay)', 'homemade_sfx', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/monkey-sound-295406/'],
   ['"Hoo" de chimpancé (al despertar)', 'Chimpanzee Alarm Call Production…, pone.0076674 S4', 'Schel, Townsend, Machanda, Zuberbühler, Slocombe', 'CC BY 2.5', 'https://commons.wikimedia.org/wiki/File:Chimpanzee-Alarm-Call-Production-Meets-Key-Criteria-for-Intentionality-pone.0076674.s004.oga'],
   // F7b: bostezos, toses y el "ahem" del jefe, también elegidos por el usuario en Pixabay.
   ['Bostezos', 'yawning sound effect (Pixabay)', 'pwlpl', 'Licencia de Pixabay', 'https://pixabay.com/sound-effects/yawning-sound-effect-521103/'],
@@ -45,12 +48,12 @@ export const CREDITOS = [
 const NIVEL = {
   grito: 0.4, uhuh: 0.6, hoo: 0.75, shh: 1.1, teclas: 0.22, mordida: 0.9, piedra: 0.9, plastico: 0.7, pinchazo: 0.6,
   tecladoNuevo: 0.6, bolloPega: 0.7, apagon: 0.9, luzClac: 0.8, luzFoco: 0.6, caida: 0.9, aplauso: 0.6, papel: 0.7,
-  ronquido: 0.35, suspiro: 0.2, bostezo: 0.2, pasos: 0.55, carraspeo: 0.6, tos: 0.45, chirrido: 0.35,
+  ronquido: 0.35, suspiro: 0.2, bostezo: 0.2, pasos: 0.55, carraspeo: 0.6, tos: 0.45, chirrido: 0.35, rugido: 1.1,
 };
 // F7 (D29): variantes del usuario. Se reparten con una "bolsa" (todas salen una vez antes de repetir, y nunca la misma
 // dos veces seguidas), así la gritadera no repite el mismo grito.
 export const GRITOS = ['grito1', 'grito2', 'grito3', 'grito4', 'grito5', 'grito6', 'grito7', 'grito8', 'grito9', 'grito10'];
-export const UHUH = ['uhuh1', 'uhuh2', 'uhuh3'];
+export const UHUH = ['uhuh1', 'uhuh2', 'uhuh3', 'uhuh4']; // uhuh4: el mono que sumó el usuario (2026-12-05)
 export const SHH_MONO = ['shh2', 'shh3', 'shh4'];   // shh1 (voz de hombre) es el del jefe
 export const BOSTEZOS = ['bostezo1', 'bostezo2', 'bostezo3', 'bostezo4', 'bostezo5']; // F7b
 export const TOSES = ['tos1', 'tos2', 'tos3', 'tos4'];
@@ -67,7 +70,7 @@ export class Bolsa {
 }
 const W = 640;
 // Cues que ya son la voz del mono (el globo que sale con ellos no suena dos veces).
-const VOCES_CUE = new Set(['grito', 'shh', 'despertar', 'levantarse', 'bostezar', 'bostezo', 'tos', 'uhuh', 'suspiro', 'dormido']);
+const VOCES_CUE = new Set(['rugido', 'grito', 'shh', 'despertar', 'levantarse', 'bostezar', 'bostezo', 'tos', 'uhuh', 'suspiro', 'dormido']);
 // Qué sonido de mono va con el texto de un globo (los monos no hablan: todos son sonidos). null: el evento ya suena solo.
 export function tipoGlobo(text, kind) {
   const t = (text || '').toUpperCase();
@@ -193,6 +196,7 @@ export class Audio {
     try {
       const jefe = quien === 'jefe', x = jefe ? (this.scene?.boss?.x ?? W / 2) : typeof b.who === 'object' ? this._xWalker(quien) : null, id = jefe || x != null ? null : quien;
       const o = { id, x, bus: 'voces', varTono: 0.1 };
+      if (jefe && tipo === 'grito') { this._duck(this.tocar('rugido2', { ...o, gain: NIVEL.rugido * 0.85 })); return; } // el jefe reta: grito de gorila
       if (jefe) { o.rate = 0.78; o.dur = tipo === 'grito' ? 0.42 : 0.5; }            // el jefe: más grave y cortito
       if (tipo === 'grito') this.tocar(this.bolsa.grito.sacar(), { ...o, gain: NIVEL.grito * (jefe ? 1.2 : 0.8), rate: o.rate ?? 1.05, dur: o.dur ?? 0.45 });
       else if (tipo === 'uhuh') this._duck(this.tocar(this.bolsa.uhuh.sacar(), { ...o, gain: NIVEL.uhuh * 0.8, rate: o.rate ?? 1.05, dur: o.dur ?? 0.7 }));
@@ -208,6 +212,9 @@ export class Audio {
     const x = id === 'jefe' ? (this.scene?.boss?.x ?? W / 2) : null;
     switch (nombre) {
       case 'grito': this.grito(id); break;
+      // el jefe reta a la sala (corta la guerra de aviones): rugido de gorila y todo lo demás baja mientras suena
+      case 'rugido': { const v = this.tocar('rugido1', { x, gain: NIVEL.rugido, bus: 'voces' }); this._duck(v);
+        if (v) { const d = v.s.buffer.duration; for (const b of ['efectos', 'camas']) { const g = this.bus[b].gain, v0 = g.value; g.setTargetAtTime(v0 * 0.25, this.t, 0.03); g.setTargetAtTime(v0, this.t + d, 0.4); } } break; }
       case 'shh': this._duck(this.tocar(id === 'jefe' ? 'shh1' : this.bolsa.shh.sacar(), { id: id === 'jefe' ? null : id, x, gain: NIVEL.shh, bus: 'voces' })); break;
       case 'dormido': this._roncar(id, true); break;
       case 'ey': this.tocar('carraspeo', { x: this.scene?.boss?.x ?? this.xMono(id), gain: NIVEL.carraspeo * 1.2, bus: 'voces' }); break; // F7: el jefe lo despierta

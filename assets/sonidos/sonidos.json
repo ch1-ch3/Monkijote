@@ -404,5 +404,29 @@
   "loop": false,
   "pico": 0.686,
   "rms": 0.1093
+ },
+ "rugido1": {
+  "archivo": "rugido1.ogg",
+  "dur": 2.181,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.735,
+  "rms": 0.1479
+ },
+ "rugido2": {
+  "archivo": "rugido2.ogg",
+  "dur": 0.896,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.661,
+  "rms": 0.1504
+ },
+ "uhuh4": {
+  "archivo": "uhuh4.ogg",
+  "dur": 1.37,
+  "tipo": "voz",
+  "loop": false,
+  "pico": 0.594,
+  "rms": 0.1554
  }
 }

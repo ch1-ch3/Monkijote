@@ -11,7 +11,7 @@ export class Debug {
     this.fpsEl.className = 'dbg-fps'; this.tbl.className = 'dbg-tbl';
     root.append(this.fpsEl, this.tbl);
   }
-  toggle() { this.on = !this.on; this.root.hidden = !this.on; }
+  toggle() { this.on = !this.on; this.root.hidden = !this.on; this.alCambiar?.(this.on); }
 
   // F4: menú para disparar cada evento a mano. fire(nombre) devuelve true si arrancó.
   eventMenu(nombres, fire, info = () => '') {

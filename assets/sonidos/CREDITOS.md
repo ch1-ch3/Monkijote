@@ -17,6 +17,9 @@ Fuentes aprobadas por el usuario (propuesta A de `entregables/F6_sonidos_candida
 | shh1 (el del jefe) | u_xg7ssi08yr-male-shh-1-369627.mp3 | u_xg7ssi08yr | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/male-shh-1-369627/ |
 | shh2, shh3 | feedthestraycats-shh-sound-effect-354531.mp3 | feedthestraycats | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/shh-sound-effect-354531/ |
 | shh4 | hjortronkakadua-ssssh-short-356690.mp3 | hjortronkakadua | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/ssssh-short-356690/ |
+| rugido1 (el jefe reta en los eventos grandes) | flutie8211-gorilla-roar-523007.mp3 (tramo 1,2–3,4 s) | flutie8211 | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/gorilla-roar-523007/ |
+| rugido2 (grito del jefe) | freesound_community-gorillaschrei-101222.mp3 (tramo 0,15–1,05 s) | freesound_community | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/gorillaschrei-101222/ |
+| uhuh4 | homemade_sfx-monkey-sound-295406.mp3 | homemade_sfx | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/monkey-sound-295406/ |
 
 | bostezo1 | pwlpl-yawning-sound-effect-521103.mp3 | pwlpl | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/yawning-sound-effect-521103/ |
 | bostezo2 | dragon-studio-male-yawn-376884.mp3 | dragon-studio | Licencia de contenido de Pixabay | https://pixabay.com/sound-effects/male-yawn-376884/ |

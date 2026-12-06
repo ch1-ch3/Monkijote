@@ -40,8 +40,8 @@ TIT.meta = meta; TIT.pag = meta.paginas.map(() => ({})); TIT.listo = true;
   ok(!faltan.length, `Atlas: jefe (caminar, llevar × 3 direcciones, parado, reta, comer) y los que caminan (6 especies × caminar × 3 direcciones y caído) están` + (faltan.length ? ': faltan ' + faltan.join(', ') : ''));
   const malos = meta.cuadros.filter(([p, x, y, w, h]) => !meta.paginas[p] || x < 0 || y < 0 || x + w > meta.paginas[p].w || y + h > meta.paginas[p].h || w < 1 || h < 1);
   ok(!malos.length, `Atlas: los ${meta.cuadros.length} cuadros caen dentro de sus ${meta.paginas.length} páginas`);
-  const usados = new Set(Object.values(meta.anims).flatMap(a => a.seq)), pasos = Object.values(meta.anims).reduce((s, a) => s + a.seq.length, 0);
-  ok(usados.size === meta.cuadros.length, `Atlas: ${pasos} pasos de animación usan ${meta.cuadros.length} cuadros distintos (los repetidos, una sola vez)`);
+  const usados = new Set([...Object.values(meta.anims).flatMap(a => a.seq), ...Object.values(meta.bajo || {})]), pasos = Object.values(meta.anims).reduce((s, a) => s + a.seq.length, 0);
+  ok(usados.size === meta.cuadros.length, `Atlas: ${pasos} pasos de animación usan ${meta.cuadros.length} cuadros distintos, contando la capa de abajo de la mesa (los repetidos, una sola vez)`);
 }
 // 3) especies por lugar
 {

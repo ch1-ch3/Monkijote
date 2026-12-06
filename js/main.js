@@ -11,7 +11,7 @@ import * as INTER from './interacciones.js';
 import { Eventos, NOMBRES } from './eventos.js';
 import { MAX_PEELS } from './scene.js';
 import { cargarArte } from './arte.js';
-import { cargarTitere } from './titere_arte.js';
+import { cargarTitere, TIT } from './titere_arte.js';
 import { aplicarCSS, PAL } from './paleta.js';
 import { cargarFuente, vga, faltantes } from './font.js';
 import { Paneles, BitacoraPanel, creditos, loadUI, saveUI } from './paneles.js';
@@ -23,7 +23,7 @@ import { botonPantalla } from './pantalla.js';
 const MODO_PRUEBA = true;
 
 // F10 (D46): monos y jefe títere 3D (horneados en assets/titere): arranca a bajar ya, en paralelo con la fuente.
-cargarTitere();
+const titere = cargarTitere();
 // F5: paleta como variables CSS y fuente VGA lista antes de armar el atlas de glifos.
 aplicarCSS();
 const fuenteOk = await cargarFuente().catch(() => false);
@@ -39,8 +39,11 @@ const ui = loadUI();
 const engine = new Engine({ now: performance.now(), speed: ui.velocidad });
 const screen = new Screen(engine);
 const scene = new Scene(canvas, engine, screen);
+// precalienta los cuadros escalados de los monos (con lo base, y de nuevo cuando bajó todo el títere)
+titere.then(() => { scene.precalentar(); return TIT.cargado; }).then(() => scene.precalentar());
 const hallazgos = new Hallazgos(); scene.strip = hallazgos;
 const debug = new Debug(document.getElementById('debug'), engine);
+debug.alCambiar = on => { scene.ritmos = on; }; // con el debug, el cartel de ritmo sobre todos los monos
 // F4: eventos al azar (las cáscaras son las de la escena: las bananas y el resbalón comparten piso)
 const eventos = new Eventos(engine, { slots: scene.slots, now: performance.now(), getBoss: () => scene.boss, getPeels: () => scene.peels,
   addPeel: (x, y, k) => { const p = { x, y, k }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
@@ -209,7 +212,16 @@ function status(now) {
 }
 
 let prev = performance.now(), lawT = 0, wordsT = 0, stT = 0;
+// Si un cuadro tira un error, el siguiente se pide igual (antes la animación quedaba tildada para siempre).
+let errores = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
+  try { cuadro(now); } catch (e) {
+    if (errores++ < 5) console.error('Error en un cuadro (la sala sigue):', e);
+    for (const c of [scene.ctx, scene.hc]) if (c?.reset) { c.reset(); c.imageSmoothingEnabled = false; } // sin save() colgados ni transformaciones raras
+  }
+}
+function cuadro(now) {
   const dt = now - prev; prev = now;
   eventos.update(now);
   const letras = engine.update(now);
@@ -230,7 +242,6 @@ function loop(now) {
   prueba?.update(now);
   debug.frame(dt, now);
   if (paneles.abierto === 'ley' && now - lawT > 250) { lawT = now; law.update(now); }
-  requestAnimationFrame(loop);
 }
 law.update(performance.now()); status(performance.now());
 requestAnimationFrame(loop);

@@ -36,17 +36,16 @@ export const especie = v => TIT.meta.especies[v % TIT.meta.especies.length];
 // corrido para que el ancla caiga en un píxel entero. Así el escritorio queda quieto entre cuadros y se copia 1:1.
 // sh: inclinación vertical (dy por cada dx horneado, antes de espejar): F10 (D49) endereza el eje de la mesa del horneado
 // (cámara girada) para que quede horizontal como en la perspectiva de la sala.
-const cache = new Map(); const MAXC = 1500;
+const cache = new Map(); const MAXC = 2000; // el precalentado ocupa ~1200 (12 cuadros × 100 monos)
 // F10 (D49): cuántos cuadros nuevos se escalan por cuadro de pantalla (con 13 tamaños de fila, una gritadera de toda la
 // sala pide cientos a la vez); los que no entran se dibujan directo de la página hasta el cuadro siguiente.
 export const PRESUPUESTO = { porCuadro: 8, quedan: 8 };
 export const nuevoCuadro = () => { PRESUPUESTO.quedan = PRESUPUESTO.porCuadro; };
-function escalado(f, sc, flip, sh = 0) {
+function escalado(f, sc, flip, sh = 0, forzar = false) {
   const key = f * 4096 + Math.round(sc * 512) * 2 + (flip ? 1 : 0) + Math.round(sh * 1000) * 1e9;
   let e = cache.get(key);
-  if (e) { cache.delete(key); cache.set(key, e); return e; } // el más usado queda al final
-  if (PRESUPUESTO.quedan <= 0) return null;
-  PRESUPUESTO.quedan--;
+  if (e) { if (!forzar) { cache.delete(key); cache.set(key, e); } return e; } // el más usado queda al final
+  if (!forzar) { if (PRESUPUESTO.quedan <= 0) return null; PRESUPUESTO.quedan--; }
   const [p, x, y, w, h, ox, oy] = TIT.meta.cuadros[f];
   const u0 = ox * sc, u1 = (ox + w) * sc, v0 = oy * sc, v1 = (oy + h) * sc, s = flip ? -1 : 1;
   const l = Math.min(s * u0, s * u1), r = Math.max(s * u0, s * u1), t = v0 + Math.min(sh * u0, sh * u1), b = v1 + Math.max(sh * u0, sh * u1);
@@ -59,6 +58,31 @@ function escalado(f, sc, flip, sh = 0) {
   if (cache.size > MAXC) cache.delete(cache.keys().next().value);
   return e;
 }
+// Precalentado: escala de antemano, en los ratos libres del navegador, los cuadros que van a pedir los eventos de sala
+// entera (si no, la gritadera escala cientos de golpe y la animación se traba 40–80 ms). trabajos: [f, sc, flip, sh].
+// Una lista nueva reemplaza la anterior (cambió la escala); vaciar: tira los cuadros viejos (otra escala, no sirven).
+// Tope de memoria del precalentado (~17 MB en 1280×720; en 4K serían ~70): pasado el tope, el resto se escala al usarse.
+let cola = [], pendiente = false, bytes = 0; const TOPE = 40 * 1048576;
+const ocioso = globalThis.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 500 }) : fn => setTimeout(() => fn({ timeRemaining: () => 8, didTimeout: false }), 30);
+function trabajar(dl) {
+  const t0 = performance.now(); // con timeout vencido timeRemaining() da 0: igual hace un poco (≤ 4 ms)
+  while (cola.length && (dl.timeRemaining() > 2 || (dl.didTimeout && performance.now() - t0 < 4))) {
+    const [f, sc, flip, sh] = cola.pop();
+    if (!TIT.pag[TIT.meta.cuadros[f][0]]) continue;
+    const n = cache.size, e = escalado(f, sc, flip, sh, true);
+    if (cache.size > n) bytes += e.cv.width * e.cv.height * 4;
+    if (bytes > TOPE) cola = [];
+  }
+  pendiente = cola.length > 0; if (pendiente) ocioso(trabajar);
+}
+export function precalentar(trabajos, vaciar = false) {
+  if (vaciar) { cache.clear(); bytes = 0; }
+  cola = trabajos.slice(0, MAXC - 300).reverse(); // pop() saca del final: así sale primero lo primero de la lista
+  if (!pendiente && cola.length) { pendiente = true; ocioso(trabajar); }
+}
+export const precalentando = () => cola.length;
+// Cuántos cuadros escalados hay guardados y cuánta memoria ocupan (bytes RGBA, aprox.).
+export function memoria() { let b = 0; for (const e of cache.values()) b += e.cv.width * e.cv.height * 4; return { n: cache.size, mb: +(b / 1048576).toFixed(1) }; }
 // Dibuja el cuadro f con el ancla en (ax, ay) (píxeles del dispositivo). quieto: copia de la caché (monos sentados);
 // si no, directo de la página con la escala que toque (los que caminan y el jefe cambian de tamaño a cada paso).
 export function dibujar(ctx, f, ax, ay, sc, flip, quieto = true, sh = 0) {

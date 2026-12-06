@@ -65,7 +65,7 @@ export const CFG = {
   // otro vecino (pSuma). Con jefe: a los jefeTras tiros alguien lo llama sin querer (el ruido) y viene a cortarla; los
   // tiros siguen hasta que llega (tope: maxTiros; después esperan con el avión en la mano). Sin jefe, se apaga sola.
   avion: { maxTiros: [10, 16], pResponde: 0.85, pSuma: 0.45, pensarMs: [500, 1300], tirarMs: 800, soltarMs: 430, velVuelo: 0.16,
-    caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 1800, topeMs: 45000, finSinJefeMs: 1500,
+    caerMs: 380, golpeMs: 450, jefeTras: [5, 8], retoMs: 2600, topeMs: 45000, finSinJefeMs: 1500,
     // Niveles (pedido del usuario): la guerra puede crecer hasta ocupar toda la sala. radio: hasta dónde tiran y de dónde
     // se suma gente (en lugares; Infinity = cualquiera de la sala); suman: cuántos se pueden sumar por golpe.
     niveles: {
@@ -1299,8 +1299,12 @@ export class Eventos {
   jefeCortaGuerra(id, now = this.last) {
     const inst = this.activo('avion'); if (!inst || inst.fase !== 'jefe') return false;
     inst.fase = 'cortada'; inst.cortadaEn = now;
-    this._bubble(inst, 'jefe', this._pick(['¡UUH UUH! ¡GRRR!', '¡AH AH AH! ¡GRRR!']), now, now + this.cfg.avion.retoMs, 'grito', true);
-    for (const v of inst.tags.keys()) if (this.rnd() < 0.5) this._bubble(inst, v, 'uh...', now + 500 + this.rnd() * 500, now + 1700);
+    // rugido de gorila: la sala tiembla, todos se encogen del susto (no teclean) y después, callados, vuelven al teclado
+    const reto = this.cfg.avion.retoMs;
+    this.rugido = now; this.cue('rugido', 'jefe');
+    this._bubble(inst, 'jefe', this._pick(['¡GRRRAAAAH!', '¡UUAAARGH!', '¡GRRROOAAH!']), now, now + reto, 'grito', true);
+    for (const v of inst.tags.keys()) this._mod(inst, v, { type: 'susto', rateMul: 0, from: now, until: now + reto * 0.7 });
+    for (const v of inst.tags.keys()) if (this.rnd() < 0.5) this._bubble(inst, v, 'uh...', now + reto * 0.7 + this.rnd() * 400, now + reto + 300);
     this._log(now, `El jefe cortó la guerra de aviones (${inst.tiros} aviones, ${inst.tags.size} monos)`, `El jefe corta la guerra: ${inst.tiros} aviones`);
     this._at(now + this.cfg.avion.retoMs, inst, t => this._finGuerra(inst, t, true));
     return true;

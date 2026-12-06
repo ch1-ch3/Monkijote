@@ -50,7 +50,9 @@ export function armarGlobo(text, kind = 'normal') {
   const E = ESTILO[kind] || ESTILO.normal, L = renglones(text), tw = Math.max(...L.map(anchoTexto)), th = L.length * 9 - 2;
   const pico = kind === 'grito' || kind === 'golpe', mx = pico ? 9 : 5, my = pico ? 6 : 3;
   const bw = tw + 2 * mx, bh = th + 2 * my, cola = kind === 'zzz' ? 9 : 6, W = bw + 4, H = bh + cola + 3;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  // willReadFrequently: lienzo en memoria (no en la GPU); si no, el getImageData de abajo frena la GPU 100+ ms en la gritadera
+  const c = cv.getContext('2d', { willReadFrequently: true });
   const forma = (ox, oy) => { // el contorno del globo (sin la colita), corrido ox, oy
     c.beginPath();
     if (kind === 'normal') c.roundRect(ox + 0.5, oy + 0.5, bw - 1, bh - 1, Math.min(5, bh / 2 - 1));

@@ -36,7 +36,12 @@ export class PanelPrueba {
     this.eventos = eventos; this.info = info; this.msg = ''; this.msgHasta = 0; this.ult = 0;
     const box = document.createElement('div'); box.id = 'prueba'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Probar eventos');
     const head = document.createElement('div'); head.className = 'pr-head';
-    head.innerHTML = '<span class="pr-tit">Probar eventos</span>';
+    // plegable: cerrado es una solapa más debajo de las pestañas y no tapa la pantalla (se recuerda abierto/cerrado)
+    this.bTit = document.createElement('button'); this.bTit.type = 'button'; this.bTit.className = 'pr-tit';
+    this.bTit.title = 'Mostrar u ocultar la botonera de prueba';
+    let abierto = false; try { abierto = localStorage.getItem('rm.prueba.abierto') === '1'; } catch { /* sin almacenamiento */ }
+    this.bTit.addEventListener('click', () => { this.abrir(this.box.classList.contains('pr-cerrado')); });
+    head.append(this.bTit);
     this.bAuto = document.createElement('button'); this.bAuto.type = 'button'; this.bAuto.className = 'pr-auto';
     this.bAuto.title = 'Pausar o reanudar los eventos que salen solos (para mirar uno sin que se cruce otro)';
     this.bAuto.addEventListener('click', () => { eventos.auto = !eventos.auto; this.render(); });
@@ -59,7 +64,13 @@ export class PanelPrueba {
     for (const [nivel, label, title] of GRITADERA) boton(label, 'Gritadera: ' + title, 'gritadera', { nivel }, 'pr-grit');
     this.estado = document.createElement('div'); this.estado.className = 'pr-estado';
     box.append(head, grid, this.estado); root.append(box); this.box = box;
+    this.abrir(abierto, false);
     this.render();
+  }
+  abrir(on, guardar = true) {
+    this.box.classList.toggle('pr-cerrado', !on);
+    this.bTit.textContent = (on ? '▾ ' : '▸ ') + 'Probar eventos'; this.bTit.setAttribute('aria-expanded', String(on));
+    if (guardar) try { localStorage.setItem('rm.prueba.abierto', on ? '1' : '0'); } catch { /* sin almacenamiento */ }
   }
   render() {
     this.bAuto.textContent = this.eventos.auto ? 'Al azar: sí' : 'Al azar: no';

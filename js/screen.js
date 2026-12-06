@@ -5,7 +5,7 @@
 // la recién tecleada brilla un instante (golpe) y un cursor de bloque parpadea en la celda siguiente, como en el CMD.
 // No hay animación que adelante ni atrase letras: lo que se ve es exactamente engine.count.
 // Debajo, la franja de "hallazgos": cada palabra queda unos segundos con sus autores.
-import { drawGlyph, drawText, GW, GH } from './font.js';
+import { drawText, drawMini, GW, GH, MW, MH } from './font.js';
 import { KEYS, KEY_INDEX } from './engine.js';
 import { PAL } from './paleta.js';
 const SPACE = KEY_INDEX.get(' ');
@@ -16,18 +16,17 @@ export const FOSF = { texto: '#7cf29a', viejo: '#3f8f5a', golpe: '#eaffee', titu
 export const AMBAR = { texto: '#ffb347', tenue: '#a8702c', etiqueta: '#ffb347', etiquetaTexto: '#1a0f04', borde: '#5a3a14' };
 
 // Zonas en píxeles lógicos de la escena (640×360). La grilla de letras depende de la escala real (setScale).
-export const SCR = { x: 100, y: 3, w: 434, h: 89, cols: 0, rows: 0 };
-export const STRIP = { x: 99, y: 94, w: 436, h: 10 };
-export const TITULO = 'RANDOM MONKEYS - FLUJO DE TECLAS';
+export const SCR = { x: 107, y: 9, w: 426, h: 83, cols: 0, rows: 0 }; // monitor colgado con pared alrededor (scene.js: MONITOR)
+export const STRIP = { x: 106, y: 94, w: 428, h: 10 };
 export const GOLPE_MS = 60;     // la letra recién tecleada se ve más brillante ~1–4 cuadros
 export const CURSOR_MS = 530;   // parpadeo del cursor (el del CMD)
 
 // Grilla para D píxeles de dispositivo por píxel lógico y glifos a escala f.
 export function grid(D, f) {
   const x0 = Math.round(SCR.x * D), y0 = Math.round(SCR.y * D), w = Math.round(SCR.w * D), bottom = Math.round((SCR.y + SCR.h) * D);
-  const lh = GH * f + 4 * f, ty = y0 + lh + 2 * f;           // fila de la etiqueta y arranque del texto
-  const cols = Math.max(1, Math.floor((w - 4 * f) / (GW * f))), rows = Math.max(1, Math.floor((bottom - ty) / (GH * f)));
-  return { D, f, x0, y0, w, h: bottom - y0, lh, ty: ty - y0, tx: 2 * f, cols, rows };
+  const ty = y0 + 2 * f;                                     // sin título: las letras (fuente chica, font.js) desde arriba
+  const cols = Math.max(1, Math.floor((w - 4 * f) / (MW * f))), rows = Math.max(1, Math.floor((bottom - ty) / (MH * f)));
+  return { D, f, x0, y0, w, h: bottom - y0, ty: ty - y0, tx: 2 * f, cols, rows };
 }
 // Valores de referencia (escala ×2, 1280×720) para las pruebas sin navegador.
 { const g = grid(2, 1); SCR.cols = g.cols; SCR.rows = g.rows; }
@@ -37,7 +36,7 @@ export class Screen {
     this.engine = engine;
     this.shown = ''; this.marks = []; this.markVer = 0; this.frozen = false; this.frozenCount = 0; this.first = 0;
     this.visible = []; // F3: cuánto estuvo a la vista cada destacado (ms), del resaltado a salir por arriba
-    this.status = '';  // texto de estado (verde LED) en la fila de la etiqueta; lo pone main.js
+    this.status = '';  // texto de estado (velocidad y letras/s); lo pone main.js y se ve en la franja de hallazgos
     this.quijote = null; // F11: { autor, k, L, texto, fase } mientras un mono escribe el Quijote (lo pone scene.js)
     this.cv = null; this.setScale(2, 1);
   }
@@ -72,7 +71,7 @@ export class Screen {
   // Celda bajo un punto en píxeles lógicos de la escena.
   cellAtPixel(px, py) {
     const g = this.g, dx = px * g.D - g.x0 - g.tx, dy = py * g.D - g.y0 - g.ty;
-    const c = Math.floor(dx / (GW * g.f)), r = Math.floor(dy / (GH * g.f));
+    const c = Math.floor(dx / (MW * g.f)), r = Math.floor(dy / (MH * g.f));
     if (dx < 0 || dy < 0 || c >= g.cols || r >= g.rows) return null;
     return { r, c, index: this.indexAt(r, c) };
   }
@@ -80,7 +79,7 @@ export class Screen {
   // Redibuja el canvas interno solo si cambió algo. Devuelve el canvas (en píxeles de dispositivo).
   // F4: tint (Map monoId → color) resalta las letras de los monos en un evento (ZZZ del dormido, SSS de Paignton).
   update(hover, now = performance.now(), tint = null, tintVer = 0) {
-    const g = this.g, f = g.f, cw = GW * f, ch = GH * f, eng = this.engine;
+    const g = this.g, f = g.f, cw = MW * f, ch = MH * f, eng = this.engine;
     const n = this._layout(), base = this.first * g.cols;
     for (const m of this.marks) if (!m.gone && m.a < base) { m.gone = true; this.visible.push(now - m.t0); if (this.visible.length > 500) this.visible.shift(); }
     // golpe: cuántas de las últimas letras siguen "recién tecleadas" (cambia el dibujo cuando se apagan)
@@ -88,19 +87,10 @@ export class Screen {
     if (!this.frozen) for (let i = n - 1; i >= 0 && n - i <= 64 && eng.available(i) && now - eng.tBuf[i % eng.cap] < GOLPE_MS; i--) golpe++;
     const blink = this.frozen ? 1 : Math.floor(now / CURSOR_MS) & 1 ? 0 : 1;
     const q = this.quijote, qKey = q ? q.k + q.fase : '';
-    const key = n + '|' + this.markVer + '|' + (hover ? hover.r + ',' + hover.c : '') + '|' + tintVer + '|' + golpe + '|' + blink + '|' + this.status + '|' + qKey;
+    const key = n + '|' + this.markVer + '|' + (hover ? hover.r + ',' + hover.c : '') + '|' + tintVer + '|' + golpe + '|' + blink + '|' + qKey;
     if (key === this.shown) return this.cv;
     this.shown = key;
     const c = this.c; c.clearRect(0, 0, g.w, g.h);
-    // etiqueta blanca con texto oscuro (como los carteles de la imagen de referencia) y estado en verde LED
-    const lw = (TITULO.length + 2) * cw;
-    c.fillStyle = FOSF.titulo; c.fillRect(g.tx, f, lw, ch + 2 * f);
-    drawText(c, TITULO, g.tx + cw, 2 * f, FOSF.tituloTexto, f);
-    c.fillStyle = FOSF.viejo; c.fillRect(g.tx + lw + cw, f + ch / 2 + f, g.w - 2 * g.tx - lw - cw, f);
-    if (this.status) {
-      const st = this.status.length * cw, sx = g.w - g.tx - st;
-      if (sx > g.tx + lw + cw) { c.fillStyle = '#0b1a12'; c.fillRect(sx - cw, f, st + 2 * cw, ch + 2 * f); drawText(c, this.status, sx, 2 * f, FOSF.texto, f); }
-    }
     // letras
     const cells = new Uint8Array(g.rows * g.cols), oy = g.ty, ox = g.tx;
     for (const m of this.marks) for (let i = Math.max(m.a, base); i <= m.b && i - base < cells.length; i++) cells[i - base] = Math.max(cells[i - base], m.kind);
@@ -112,12 +102,12 @@ export class Screen {
       if (mk) { c.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; c.fillRect(x, y, cw, ch); }
       let color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
       if (tint && tint.size && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
-      if (k !== SPACE) drawGlyph(c, KEYS[k], color, f, x, y);
+      if (k !== SPACE) drawMini(c, KEYS[k], color, f, x, y);
     }
     // cursor de bloque en la celda de la próxima letra
     if (blink) {
       const r = Math.floor(n / g.cols) - this.first, col = n % g.cols;
-      if (r >= 0 && r < g.rows) { c.fillStyle = PAL.led; c.fillRect(ox + col * cw, oy + r * ch + 2 * f, cw, ch - 3 * f); }
+      if (r >= 0 && r < g.rows) { c.fillStyle = PAL.led; c.fillRect(ox + col * cw, oy + r * ch, cw - f, ch - f); }
     }
     if (hover && hover.index >= 0) {
       c.strokeStyle = PAL.banana; c.lineWidth = f;
@@ -128,7 +118,7 @@ export class Screen {
   }
   // F11: el Quijote en un recuadro sobre el flujo (que sigue corriendo atenuado detrás), letra por letra.
   _quijote(c, q, blink) {
-    const g = this.g, f = g.f, cw = GW * f, ch = GH * f, cols = g.cols - 4;
+    const g = this.g, f = g.f, cw = GW * f, ch = GH * f, cols = Math.floor(g.w / cw) - 4; // el Quijote, con la VGA
     const lineas = []; let lin = '';
     for (const w of q.texto.split(' ')) { const cand = lin ? lin + ' ' + w : w; if (cand.length > cols && lin) { lineas.push(lin); lin = w; } else lin = cand; }
     lineas.push(lin);
@@ -166,14 +156,15 @@ export class Hallazgos {
     this.ver++;
   }
   _drop(i, now) { this.lived.push(now - this.items[i].t0); if (this.lived.length > 500) this.lived.shift(); this.items.splice(i, 1); this.ver++; }
-  update(now, paused) {
-    const cw = GW * this.f;
+  // status: velocidad y letras/s de la pantalla (antes iba en el título), a la derecha
+  update(now, paused, status = '') {
+    const cw = GW * this.f, cola = (paused ? '■ PAUSA  ' : '') + status;
     // las viejas se van solas; si no entran todas, sale la más vieja
     for (let i = this.items.length - 1; i >= 0; i--) if (now - this.items[i].t0 > this.maxMs) this._drop(i, now);
-    const avail = Math.floor(this.w / cw) - 12 - (paused ? 7 : 0);
+    const avail = Math.floor(this.w / cw) - 12 - (cola ? cola.length + 2 : 0);
     let used = 0, fit = 0; for (const it of this.items) { if (used + it.chars > avail) break; used += it.chars; fit++; }
     while (this.items.length > fit) this._drop(this.items.length - 1, now);
-    const key = this.ver + '|' + paused;
+    const key = this.ver + '|' + cola;
     if (key === this.shown) return this.cv;
     this.shown = key;
     const c = this.c, f = this.f, y = Math.max(0, Math.floor((this.h - GH * f) / 2));
@@ -190,7 +181,12 @@ export class Hallazgos {
     // puntos del cartel LED: una grilla oscura encima, como los diodos
     c.fillStyle = 'rgba(23,14,5,.45)';
     for (let yy = 0; yy < this.h; yy += Math.max(2, f * 2)) c.fillRect(0, yy, this.w, Math.max(1, f >> 1 || 1));
-    if (paused) drawText(c, '■ PAUSA', this.w - 7 * cw, y, PAL.banana, f);
+    if (cola) {
+      const x0 = this.w - (cola.length + 1) * cw;
+      c.fillStyle = '#170e05'; c.fillRect(x0 - cw, 0, this.w - x0 + cw, this.h);
+      if (paused) drawText(c, '■ PAUSA', x0, y, PAL.banana, f);
+      drawText(c, status, x0 + (paused ? 9 * cw : 0), y, AMBAR.tenue, f);
+    }
     return this.cv;
   }
 }

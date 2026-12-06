@@ -36,7 +36,9 @@ const kDe = kDeY; // F10 (D49): perspectiva continua (js/sala.js)
 const CERCA = { x: 60, z: 36 };
 export const TECLADO = { agarraMs: 800, darMs: 900, retaMs: 1500 }; // F10 (D50): agarra el repuesto, se lo da, lo reta  // unidades del mundo: de un pasillo llega a los dos monos de cada lado; ±1 fila
 // Recorrida del usuario: entra por adelante, sube por el pasillo hasta el fondo y vuelve (más lento al fondo).
-const yPatrulla = s => { const u = s < 0.5 ? s * 2 : (1 - s) * 2; return 372 - 252 * Math.pow(u, 0.8); };
+// s se acota a [0, 1]: con s < 0 (el botón anota la hora del clic y el cuadro siguiente puede traer una hora unos ms
+// anterior) la potencia daba NaN, la sombra del jefe tiraba un error y la animación se tildaba.
+const yPatrulla = s => { s = Math.min(1, Math.max(0, s || 0)); const u = s < 0.5 ? s * 2 : (1 - s) * 2; return 372 - 252 * Math.pow(u, 0.8); };
 // s de la ida de la recorrida que pasa por la altura y (para retomarla desde ahí)
 const sPatrulla = y => Math.min(0.5, Math.max(0, Math.pow(Math.max(0, (372 - y) / 252), 1 / 0.8) / 2));
 // Tramos rectos en el piso, a vel px/s cuando k = 1 (parejo en el mundo: más lento en pantalla cuanto más al fondo).

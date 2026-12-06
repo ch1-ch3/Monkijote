@@ -69,6 +69,10 @@ const SPEC = {
   tos4: { src: U + 'lexieva-female-cough-149493.mp3', cortes: [[10.05, 11.7]], tipo: 'voz' },
   pasos: { src: B + 'man-footsteps-on-the-wooden-floor-s0165.ogg', cortes: [[0.9, 4.75]], tipo: 'golpe' },
   carraspeo: { src: U + 'freesound_community-ahem-1-47603.mp3', tipo: 'voz' }, // F7b: "ahem" del usuario (el del jefe)
+  // Rugidos del jefe cuando reta (gorila) y un mono más para la bolsa de los "uh uh" (MP3 de Pixabay del usuario, 2026-12-05).
+  rugido1: { src: U + 'flutie8211-gorilla-roar-523007.mp3', cortes: [[1.2, 3.4]], tipo: 'voz' },     // rugido grave: reta a la sala
+  rugido2: { src: U + 'freesound_community-gorillaschrei-101222.mp3', cortes: [[0.15, 1.05]], tipo: 'voz' }, // grito corto: reta a uno
+  uhuh4: { src: U + 'homemade_sfx-monkey-sound-295406.mp3', tipo: 'voz' },
   zumbido: { src: B + 'computer-1-ventilation-s0125.ogg', cortes: [[0, 9.9]], tipo: 'cama', loop: 1.0, kbps: 32 },
 };
 if (process.env.RONQUIDO) SPEC.ronquido.cortes = JSON.parse(process.env.RONQUIDO);

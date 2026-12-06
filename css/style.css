@@ -159,7 +159,8 @@ b, strong { font-weight: normal; }
 #debug .dbg-ev .dbg-msg { color: var(--c-banana); }
 
 /* ---- MODO PRUEBA (temporal, js/prueba.js): botonera para disparar eventos. Se borra con el modo prueba. ---- */
-#prueba { position: absolute; right: calc(var(--k) * 96px); top: calc(var(--k) * 4px); width: calc(var(--k) * 160px);
+/* debajo de las pestañas; cerrado es una solapa del ancho de las pestañas (así no tapa la pantalla) */
+#prueba { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 96); width: calc(var(--k) * 160px);
   box-sizing: border-box; z-index: 2; padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2);
   background: rgba(21, 27, 36, .93); border: calc(var(--u) * 2) dashed var(--c-naranja); }
 #prueba .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: calc(var(--u) * 2); }
@@ -170,6 +171,10 @@ b, strong { font-weight: normal; }
   border: calc(var(--u) * 2) solid var(--c-borde); }
 #prueba button:hover { background: var(--c-hover); border-color: var(--c-bordeClaro); color: #fff; }
 #prueba button:active { background: var(--c-naranja); color: var(--c-etiquetaTexto); }
+#prueba button.pr-tit { all: unset; cursor: pointer; color: var(--c-naranja); text-transform: uppercase; white-space: nowrap; }
+#prueba.pr-cerrado { width: calc(var(--k) * 88px); }
+#prueba.pr-cerrado .pr-grid, #prueba.pr-cerrado .pr-estado, #prueba.pr-cerrado .pr-auto { display: none; }
+#prueba.pr-cerrado .pr-head { margin-bottom: 0; }
 #prueba button:focus-visible { outline: calc(var(--u) * 2) solid var(--c-led); outline-offset: calc(var(--u) * 1); }
 #prueba .pr-lab { grid-column: span 2; align-self: center; color: #ff7a7f; padding-left: calc(var(--u) * 2); }
 #prueba .pr-grit { border-color: #8a2a30; }
