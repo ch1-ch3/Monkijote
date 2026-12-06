@@ -48,7 +48,7 @@ const debug = new Debug(document.getElementById('debug'), engine);
 debug.alCambiar = on => { scene.ritmos = on; }; // con el debug, el cartel de ritmo sobre todos los monos
 // F4: eventos al azar (las cáscaras son las de la escena: las bananas y el resbalón comparten piso)
 const eventos = new Eventos(engine, { slots: scene.slots, now: performance.now(), getBoss: () => scene.boss, getPeels: () => scene.peels,
-  addPeel: (x, y, k) => { const p = { x, y, k }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
+  addPeel: (x, y, k, dueno = null) => { const p = { x, y, k, dueno }; scene.peels.push(p); if (scene.peels.length > MAX_PEELS) scene.peels.shift(); return p; },
   removePeel: p => { const i = scene.peels.indexOf(p); if (i >= 0) scene.peels.splice(i, 1); } });
 scene.eventos = eventos;
 cargarArte().then(ok => { if (ok) scene.arteListo(); }); // F10: pared de Gemini (si no carga, queda la de prueba)

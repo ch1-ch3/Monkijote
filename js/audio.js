@@ -247,7 +247,7 @@ export class Audio {
       case 'piedra': this.tocar('piedra', { id, gain: NIVEL.piedra }); this.tocar('plastico', { id, gain: NIVEL.plastico, cuando: 0.01 }); break;
       case 'teclado': this.tocar('tecladoNuevo', { id, gain: NIVEL.tecladoNuevo }); this.clic(id, 2); break;
       case 'levantarse': this._duck(this.tocar('hoo', { id, gain: NIVEL.hoo * 0.8, rate: 1.1, bus: 'voces' })); break;
-      case 'resbalon': { const xw = this._xWalker(id); this.chirrido(xw); this.tocar('caida', { x: xw, gain: NIVEL.caida, cuando: 0.16 }); break; }
+      case 'resbalon': { const xw = id === 'jefe' ? x : this._xWalker(id); this.chirrido(xw); this.tocar('caida', { x: xw, gain: NIVEL.caida, cuando: 0.16 }); break; } // F12: también se resbala el jefe
       case 'aplauso': this.tocar('aplauso', { id, gain: NIVEL.aplauso }); break;
       case 'tirar': this.tocar('papel', { id, gain: NIVEL.papel }); break;
       case 'avionPega': this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 1.6, dur: 0.15 }); break;      // el avión le pega

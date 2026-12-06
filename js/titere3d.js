@@ -226,7 +226,8 @@ const BRAZO = [7.5, 7.3];
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
 export const ESTILOS = { aplaudir: 4, gritar: 4, pantalla: 3, jcomer: 2 };
 // Poses del jefe (de pie, sin silla ni mesa). La dirección (de frente, de espaldas, de costado) la da jefe(..., { dir }).
-export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1', 'jteclado', 'jdar'];
+export const JPOSES = ['jcaminar', 'jparado', 'reta', 'llevar', 'jcomer#0', 'jcomer#1', 'jteclado', 'jdar', 'jcaido', 'jlevanta', 'jruge'];
+export const JLEVANTA_MS = 900, JRUGE_SUBE_MS = 280; // F12: lo que tarda en levantarse del piso y en subir los brazos para rugir
 function pose(nombre, t, estilo) {
   const [base, est] = nombre.split('#'); nombre = base; estilo = estilo ?? (+est || 0); const estS = est ?? '';
   const p = { cadera: [20, 27.2], pieA: [28, 36.8], pieF: [29.9, 37], cuello: [22.4, 16.6], cabezaD: [1.8, -5.3], inclina: 0, boca: 'cerrada', ojos: 'abiertos',
@@ -479,6 +480,23 @@ function pose(nombre, t, estilo) {
       p.cuello = agarra ? [24.4, 14.2] : [22, 12.6]; p.cabezaD = [2, -5.1]; p.inclina = agarra ? 0.35 : 0.06;
       const en = agarra ? [31.6, 24.4] : [32.2, 18.6]; p.teclado = 'mano'; p.tecladoEn = en; p.tecladoInc = agarra ? 0 : -0.25; p.manoA = en; p.manoF = en; p.lat = [-5.6, 5.6];
       p.ojos = 'enojados'; p.boca = agarra ? 'cerrada' : 'dientes'; break; }
+    // F12: se resbaló con una cáscara. Las mismas piezas que el mono caído: boca arriba, mareado y con estrellas, una
+    // pierna doblada y la otra que se sacude; el maletín quedó tirado en el piso, al lado.
+    case 'jcaido': { const s = f2(300); p.escritorio = false; p.silla = null; p.cadera = [26, 37.2]; p.cuello = [15.6, 36.2]; p.cabezaD = [-5, -0.6]; p.inclina = -1.45; p.gira = 0.7;
+      p.pieA = [35.6, 40]; p.pieF = [42.2 - s * 0.4, 38.2 - s * 0.9]; p.pieDir = [[2.6, 0.2], [0.7, -2.5]];
+      p.manoA = [14 - s * 0.6, 33.5 - s * 0.8]; p.manoF = [21 + s * 0.6, 37.6]; p.lat = [-5.5, 7.5]; p.abreA = -1; p.abreF = 1;
+      p.ojos = 'mareados'; p.boca = 'abierta'; p.cola = 'suelo'; p.estrellas = true; p.maletinPiso = [47, 2.5]; break; }
+    // F12: se levanta del piso (de jcaido a jparado en JLEVANTA_MS): se sienta, apoya un pie y se para, ya enojado.
+    case 'jlevanta': { const u = Math.min(1, Math.max(0, t / JLEVANTA_MS)), e = u * u * (3 - 2 * u), A = pose('jcaido', 0), B = pose('jparado', 0);
+      const mz = (a, b) => Array.isArray(a) ? a.map((x, i) => mz(x, b[i])) : a + (b - a) * e;
+      Object.assign(p, B); for (const k of ['cadera', 'cuello', 'cabezaD', 'inclina', 'gira', 'pieA', 'pieF', 'manoA', 'manoF', 'lat']) p[k] = mz(A[k] ?? 0, B[k] ?? 0);
+      p.pieDir = e < 0.5 ? A.pieDir : null; p.ojos = e < 0.35 ? 'mareados' : 'enojados'; p.boca = e < 0.6 ? 'abierta' : 'dientes'; p.maletinPiso = A.maletinPiso; break; }
+    // F12: ruge de furia como un gorila: sube los brazos bien abiertos con los puños cerrados, la cabeza para atrás, la
+    // boca bien abierta, y tiembla. El maletín sigue en el piso.
+    case 'jruge': { const s = f2(90), u = Math.min(1, t / JRUGE_SUBE_MS), e = u * u * (3 - 2 * u), q = (a, b) => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [17.6, 40]; p.pieF = [22.8, 40]; p.cuello = [20.4 - e * 0.6, 12.2 - e * 0.3]; p.cabezaD = [1.2, -5.5];
+      p.inclina = -0.08 - e * 0.14; p.manoA = q([24.2, 17.4], [20.2, 3.4 + s * 0.7]); p.manoF = q([24.4, 17.8], [21, 3.2 - s * 0.7]); p.lat = [-1.7 - e * 8.3, 1.7 + e * 8.3];
+      p.ojos = 'enojados'; p.boca = e > 0.4 ? 'grito' : 'dientes'; p.cola = 'arriba'; p.maletinPiso = [47, 2.5]; break; }
     case 'reta': { // reta a un mono: se inclina hacia él, lo señala con el brazo estirado y le grita; la otra mano en la cintura
       const s = f2(450); p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [18.4, 40]; p.pieF = [22.4, 40];
       p.cuello = [22.2, 12.6]; p.cabezaD = [2, -5.1]; p.inclina = -0.05; p.gira = -0.1;
@@ -866,6 +884,11 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('maletin', cu, caja(c0, ejes, [3, 2.1, 0.85]));
       parte('maletin', rampa('#4d2f16'), cap(ad(h, mu(F, -0.9)), ad(h, mu(F, 0.9)), 0.4));
       for (const k of [-1.6, 1.6]) parte('maletin', rampa('#d9b24a'), caja(ad(c0, ad(mu(F, k), mu(Y, 1.4))), ejes, [0.35, 0.35, 0.95]));
+    }
+    if (P.maletinPiso) { // F12: el maletín tirado en el piso (acostado), al lado del jefe: [adelante, costado]
+      const [f, sd] = P.maletinPiso, c0 = W(f - 20, 0.9, sd), cu = rampa(E.maletin || '#7a4c26');
+      parte('maletin', cu, caja(c0, ejes, [3, 0.85, 2.1]));
+      for (const k of [-1.6, 1.6]) parte('maletin', rampa('#d9b24a'), caja(ad(c0, ad(mu(F, k), mu(Y, 0.9))), ejes, [0.35, 0.12, 0.35]));
     }
     if (P.burbuja) { // burbuja de dibujito: sale de la nariz y crece hacia adelante y abajo
       // (con la cara contra la mesa, sale hacia el costado que da a la cámara y un poco hacia arriba)

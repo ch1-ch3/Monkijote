@@ -295,7 +295,7 @@ const resumen = {};
   const w = mundo(19); run(w, 1000);
   const fin = [];
   for (const name of LISTA) {
-    const inst = w.ev.disparar(name, w.t, name === 'critico' ? { palabra: 'PRUEBA' } : {});
+    const inst = w.ev.disparar(name, w.t, name === 'critico' ? { palabra: 'PRUEBA' } : name === 'resbalonJefe' ? { preparar: true } : {}); // F12: sin cáscaras, primero un mono come una banana
     if (!inst) { fin.push(name + ': no arrancó'); continue; }
     // el dormido no tiene fin fijo (lo despierta el jefe) y el bostezo se alarga con cada contagio: se corre hasta que termina
     while ((!inst.done || w.scene.boss || w.ev.activos.length) && w.t < inst.t0 + 120000) run(w, w.t + 500, { step: 50 }); // y que el jefe ya se haya ido

@@ -9,7 +9,7 @@ import { BANANA } from './interacciones.js';
 // ---- Programador: frecuencias (S8: se ajustan acá) ----
 export const PROGRAMADOR = {
   intervalo: [30000, 90000],          // un evento común cada 30–90 s (promedio 60 s)
-  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5, impresora: 1.5, casillero: 2, antojo: 2.5 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
+  pesos: { dormido: 3, grito: 3, bostezo: 3, resbalon: 2, paignton: 1.5, apagon: 1.5, robo: 1, avion: 1.5, papel: 1.5, rubik: 1.5, impresora: 1.5, casillero: 2, antojo: 2.5, resbalonJefe: 1 }, // F7: bostezo con el peso del grito; F10: robo de banana, aviones, papel y Rubik
   gritadera: [8 * 60000, 12 * 60000], // la gritadera en cadena tiene su propio reloj: 1 cada 8–12 min
   tos: [40000, 100000],               // F7b: tos suelta de ambiente, con reloj propio (no le quita lugar a los otros)
   quijote: [20 * 60000, 40 * 60000],  // F11 (S16): el Quijote, con reloj propio: 1 cada 20–40 min (si no se puede, reintenta)
@@ -41,6 +41,10 @@ export const CFG = {
     },
   },
   resbalon: { vel: 30, caidaMs: 1800 },                               // vel: px/s a escala 1
+  // F12: el jefe pisa una cáscara que tiene dueño, se cae (caidaMs en el piso), se levanta (levantaMs), ruge (rugeMs),
+  // va al lugar del que la tiró y lo echa (como en el Quijote: pausaMs al lado y se lo lleva). rien: vecinos que se ríen.
+  // topeMs: si el jefe no llegó a salir en ese tiempo (ocupado), se cancela y nadie se va.
+  resbalonJefe: { caidaMs: 2600, levantaMs: 900, rugeMs: 1700, pausaMs: 1500, rien: [2, 3], topeMs: 60000 },
   // F11 (D37): un mono escribe sin errores el comienzo del Quijote (S15: mayúsculas, sin tildes, las 33 teclas) a ~3
   // teclas/s (S14). El jefe llega cuando va entre el 40 y el 60 % (corte), lo echa y entra un mono con otro pelaje.
   quijote: {
@@ -114,7 +118,7 @@ export const NOMBRES = {
   dormido: 'Mono dormido', apagon: 'Corte de luz', paignton: 'Paignton', grito: 'Grito + shhh', bostezo: 'Bostezo contagioso', tos: 'Tos',
   gritadera: 'Gritadera en cadena', resbalon: 'Resbalón', critico: 'Mono crítico: aplauso', bollo: 'Mono crítico: bollo',
   quijote: 'Quijote', robo: 'El jefe roba una banana', avion: 'Guerra de aviones', papel: 'Papel: 7 dobleces', rubik: 'Cubo de Rubik', impresora: 'Impresora', casillero: 'Casillero',
-  desmayo: 'Desmayo y rescate', antojo: 'Antojo de banana', barrendero: 'Mono barrendero',
+  desmayo: 'Desmayo y rescate', antojo: 'Antojo de banana', barrendero: 'Mono barrendero', resbalonJefe: 'El jefe se resbala',
 };
 export const LISTA = Object.keys(NOMBRES);
 const GLOBALES = new Set(['apagon', 'gritadera']);
@@ -129,6 +133,9 @@ export const TIPOS = {
 };
 const CON_POSE = new Set(['avion', 'papel', 'rubik', 'impresora', 'casillero', 'desmayo']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
 const MAX_TIRADOS = 30;
+// F12: la cáscara (o el punto del piso, con k = 0) cae donde se ve bien: no en las puntas de la fila de adelante, que quedan al borde del cuadro
+const seVe = (p, k = p.k) => { const x = p.x + 3.5 * k, y = p.y + 1.5 * k; return x >= 60 && x <= 580 && y > 125; };
+const FUERA = new Set(['caminar', 'desmayo', 'desmayado', 'comer', 'merienda', 'quijote']); // F12: con estos no está (o no queda) en su lugar
 // Los monos no hablan (usuario, 2026-12-03): todos los globos son sonidos de mono, también los del jefe.
 export const GLOBO_JEFE_QUIJOTE = '¡UH UH! ¡AH AH!', GLOBO_EY = '¡AH AH!';
 export const TINTA_QUIJOTE = '#d59bff'; // F11: color de las letras forzadas en la pantalla
@@ -274,7 +281,7 @@ export class Eventos {
     this.engine = engine; this.slots = slots; this.rnd = rng; this.clock = clock; this.prog = prog; this.cfg = cfg; this.auto = auto;
     this.peels = [];
     this.getPeels = getPeels || (() => this.peels);
-    this.addPeel = addPeel || ((x, y, k) => { const p = { x, y, k }; this.peels.push(p); return p; });
+    this.addPeel = addPeel || ((x, y, k, dueno = null) => { const p = { x, y, k, dueno }; this.peels.push(p); return p; }); // F12: dueno
     this.removePeel = removePeel || (p => { const i = this.peels.indexOf(p); if (i >= 0) this.peels.splice(i, 1); });
     this.getBoss = getBoss;
     this.vec = vecinos(slots, cfg.gritadera.radio);
@@ -746,7 +753,7 @@ export class Eventos {
   _resbalon(now, { id } = {}) {
     id = this._libre(now, id, s => s.k >= 1.6); if (id == null) return null; // de las filas de adelante (se ve bien)
     const c = this.cfg.resbalon, s = this.slots[id];
-    let peel = this._pick(this.getPeels().filter(p => p.y > 125));
+    let peel = this._pick(this.getPeels().filter(p => p.y > 125 && !p.reservada)); // F12: la que va a pisar el jefe, no
     if (!peel) { const y = Math.round(150 + this.rnd() * 185), k = kAt(y), m = piso((this.rnd() - 0.5) * 16, zDeY(y)); peel = this.addPeel(Math.round(m.x - 3 * k), y, k); }
     const PP = { x: peel.x + 3 * peel.k, y: peel.y + 2 * peel.k };
     const { pts, cum } = caminar(enLugar(s), enPiso(PP), now, c.vel);
@@ -865,7 +872,7 @@ export class Eventos {
   // de los pies de cada una.
   basura() {
     const out = [];
-    for (const p of this.getPeels()) out.push({ peel: p, x: p.x + 3.5 * p.k, y: p.y + 1.5 * p.k, tipo: 'cascara' });
+    for (const p of this.getPeels()) if (!p.reservada) out.push({ peel: p, x: p.x + 3.5 * p.k, y: p.y + 1.5 * p.k, tipo: 'cascara' });
     for (const o of this.tirados) out.push({ tirado: o, x: o.x, y: o.y, tipo: o.obj });
     return out;
   }
@@ -995,13 +1002,8 @@ export class Eventos {
     for (const [v, tag] of inst.mirones) { this.engine.removeModifiers(v, { tag }); this.taken.delete(v); }
     inst.ids = inst.ids.filter(x => !inst.mirones.has(x));
     this.bubbles = this.bubbles.filter(b => !(b.inst === inst && inst.mirones.has(b.who)));
-    const s = this.slots[id], a = caminar(enLugar(s), enPiso(r.pts[0]), 0, this.cfg.quijote.vel), dt0 = a.cum[a.cum.length - 1];
-    const pts = [...a.pts, ...r.pts.slice(1)], cum = [...a.cum];
-    for (let i = 1; i < r.pts.length; i++) cum.push(dt0 + r.cum[i] - r.cum[0]);
-    const w = { inst, id, pts, cum, t0: r.t0 ?? now, fallAt: Infinity, fallEnd: Infinity, end: (r.t0 ?? now) + cum[cum.length - 1], variant: s.variant, quijote: 'sale' };
-    this.walkers.push(w);
+    this.echarMono(inst, id, r, now, this.cfg.quijote.vel);
     this._log(now, `El jefe echa al ${mono(id)} de la sala (no llegó a terminar el Quijote)`, `El jefe echa a #${id + 1}`);
-    this._at(w.end, inst, t => this._quijoteFuera(inst, w, t));
     return true;
   }
   // Un compañero (el que mira más cerca) lo delata en la letra del corte con sonidos de mono. Después corre a la puerta
@@ -1030,30 +1032,152 @@ export class Eventos {
       this.engine.removeModifiers(v, { type: 'caminar' }); this.taken.delete(v); inst.ids = inst.ids.filter(x => x !== v);
     });
   }
-  _quijoteFuera(inst, w, t) {
+  // ---- F12 (D54): echar a un mono y que entre otro con otro pelaje (lo usan el Quijote y el resbalón del jefe) ----
+  // El jefe arranca hacia la salida por la ruta r ({ pts, cum, t0 }) y el mono id va detrás, al mismo paso (vel: px/s a
+  // escala 1 hasta alcanzar la ruta). Al salir, a los esperaNuevoMs entra uno con otro pelaje y se sienta en su lugar;
+  // ahí termina inst. Sus cáscaras del piso quedan sin dueño (el que las tiró ya no está).
+  echarMono(inst, id, r, now = this.last, vel = this.cfg.quijote.vel) {
+    const s = this.slots[id], a = caminar(enLugar(s), enPiso(r.pts[0]), 0, vel), dt0 = a.cum[a.cum.length - 1];
+    const pts = [...a.pts, ...r.pts.slice(1)], cum = [...a.cum];
+    for (let i = 1; i < r.pts.length; i++) cum.push(dt0 + r.cum[i] - r.cum[0]);
+    inst.echado = id; if (inst.variante0 == null) inst.variante0 = s.variant;
+    const w = { inst, id, pts, cum, t0: r.t0 ?? now, fallAt: Infinity, fallEnd: Infinity, end: (r.t0 ?? now) + cum[cum.length - 1], variant: s.variant, quijote: 'sale' };
+    this.walkers.push(w);
+    for (const p of this.getPeels()) if (p.dueno === id) p.dueno = null;
+    this._at(w.end, inst, t => this._monoFuera(inst, w, t));
+    return w;
+  }
+  _monoFuera(inst, w, t) {
     this.walkers = this.walkers.filter(x => x !== w);
     inst.fase = 'espera';
-    this._at(t + this._u(this.cfg.quijote.esperaNuevoMs), inst, tt => this._quijoteEntra(inst, tt));
+    this._at(t + this._u(this.cfg.quijote.esperaNuevoMs), inst, tt => this._monoEntra(inst, tt));
   }
   // Entra un mono con otro pelaje desde la salida y camina hasta el escritorio vacío.
-  _quijoteEntra(inst, t) {
-    const id = inst.escritor, s = this.slots[id];
+  _monoEntra(inst, t) {
+    const id = inst.echado, s = this.slots[id];
     let nv = Math.floor(this.rnd() * (VARIANTS - 1)); if (nv >= inst.variante0) nv++;
     inst.fase = 'entra'; inst.variante = nv;
     const r = caminar(enPiso(ENTRADA), enLugar(s), t, this.cfg.quijote.velNuevo);
     const w = { inst, id, pts: r.pts, cum: r.cum, t0: t, fallAt: Infinity, fallEnd: Infinity, end: t + r.cum[r.cum.length - 1], variant: nv, quijote: 'entra' };
     this.walkers.push(w);
     this.cue('entra', id);
-    this._at(w.end, inst, tt => this._quijoteSienta(inst, tt));
+    this._at(w.end, inst, tt => this._monoSienta(inst, tt));
   }
-  _quijoteSienta(inst, t) {
-    const id = inst.escritor;
+  _monoSienta(inst, t) {
+    const id = inst.echado;
     this.slots[id].variant = inst.variante; // el lugar queda con el pelaje nuevo
+    // el ×0 de «fuera» vence justo ahora (en el motor): quitarlo lo cortaba con el reloj del cuadro anterior y se colaba una letra
+    for (const x of this.engine.monkeys[id].mods) if (x.type === 'caminar' && x.until > t) this.engine.addModifier(id, { type: x.type, tag: x.tag, rateMul: x.rateMul, from: x.from, until: t, now: t });
     this._end(inst, t);
     this._bubble(null, id, '¡UH AH!', t, t + 1300, 'normal', true);
     this._log(t, `Entró un mono nuevo y se sentó en el lugar #${id + 1}: teclea al azar, como todos`, `Mono nuevo en el lugar #${id + 1}`);
     this.cue('sentarse', id);
     this.onPelaje(id, inst.variante);
+  }
+
+  // ---- F12: cáscaras con dueño (D54: lo pueden usar otros eventos) ----
+  // Quién tiró la cáscara (id del mono) o null.
+  duenoDe(peel) { return peel && Number.isInteger(peel.dueno) && peel.dueno >= 0 ? peel.dueno : null; }
+  // Las cáscaras del piso que tienen dueño.
+  cascarasConDueno() { return this.getPeels().filter(p => this.duenoDe(p) != null); }
+  // El mono está sentado en su lugar (no camina, no se lo llevaron, no come) y no está en otro evento (salvo el antojo,
+  // que después de comer solo lo deja tecleando más rápido).
+  enSuLugar(id, now = this.last) {
+    if (id == null || !this.slots[id] || this.walkers.some(w => w.id === id)) return false;
+    if (this.engine.monkeys[id].mods.some(x => x.until > now && x.from <= now + 1 && FUERA.has(x.type))) return false;
+    return !this.taken.has(id) || this.activos.every(i => !i.ids.includes(id) || (i.name === 'antojo' && !this.engine.monkeys[id].mods.some(x => x.type === 'comer' && x.until > now)));
+  }
+  // Lo saca de los eventos en que esté (solo el antojo, por enSuLugar): el efecto que tenga (la banana ×2) sigue hasta vencer.
+  _sacarDeEventos(id, now = this.last) {
+    for (const i of [...this.activos]) if (i.ids.includes(id)) { i.mods = i.mods.filter(m => m.id !== id); this._end(i, now); }
+  }
+  // Le saca todos los efectos (banana, molestar…; el del jefe cerca queda) y no teclea: se va.
+  _vaciarMods(inst, id, now) {
+    for (const x of [...this.engine.monkeys[id].mods]) if (x.type !== 'jefe') this.engine.removeModifiers(id, { tag: x.tag });
+  }
+
+  // ---- F12: el jefe se resbala con una cáscara y echa al que la tiró ----
+  // Sale solo si hay jefe fuera de escena (sale de la puerta: herramientas.js, Jefe._moverResbalon), sin Quijote ni apagón,
+  // y una cáscara con dueño cuyo dueño esté en su lugar. opts: id (el dueño), peel (la cáscara), preparar (a mano: si no hay
+  // ninguna, un mono come una banana y tira la cáscara, y el jefe sale cuando cae).
+  _resbalonJefe(now, { id = null, peel = null, preparar = false } = {}) {
+    if (!this.hayJefe || this.activo('resbalonJefe') || this.activo('quijote') || this.activo('apagon') || this.getBoss()) return null;
+    const cand = this.cascarasConDueno().filter(p => !p.reservada && seVe(p) && (peel == null || p === peel) && (id == null || p.dueno === id) && this.enSuLugar(p.dueno, now));
+    if (!cand.length) return preparar ? this._prepararResbalonJefe(now, id) : null;
+    peel = cand.reduce((a, b) => (b.y > a.y ? b : a)); id = peel.dueno; // la más cercana a la cámara: al jefe en el piso no lo tapa nadie
+    this._sacarDeEventos(id, now);
+    const inst = this._start('resbalonJefe', [id], now, Infinity);
+    Object.assign(inst, { peel, dueno: id, fase: 'viene', variante0: this.slots[id].variant, pie: { x: peel.x + 3.5 * peel.k, y: peel.y + 1.5 * peel.k } });
+    peel.reservada = inst;
+    this._log(now, `El jefe sale de la oficina... y en el piso hay una cáscara que tiró el ${mono(id)}`, `Jefe: cascara de #${id + 1} en el piso`);
+    this._at(now + this.cfg.resbalonJefe.topeMs, inst, t => { if (inst.fase === 'viene') this._cancelarResbalonJefe(inst, t); });
+    return inst;
+  }
+  // A mano y sin cáscaras con dueño: un mono de adelante come una banana y la tira; el evento sale cuando cae.
+  _prepararResbalonJefe(now, id) {
+    id = this._libre(now, id, s => s.k >= 2.1 && seVe(piso(s.wx - s.mira * 18, s.wz), 0)); if (id == null) return null; // de las dos primeras filas: que la tire donde se vea
+    const inst = this._antojo(now, { id }); if (!inst) return null;
+    const t1 = now + BANANA.eatMs + 1800, intentar = t => {
+      const p = this.cascarasConDueno().find(p => p.dueno === id && !p.reservada);
+      if (p) this._resbalonJefe(t, { peel: p }); else if (t < t1 + 4000) this._at(t + 300, null, intentar);
+    };
+    this._at(t1, null, intentar);
+    return inst;
+  }
+  _cancelarResbalonJefe(inst, t) {
+    if (inst.peel?.reservada === inst) inst.peel.reservada = null;
+    this._end(inst, t);
+  }
+  // Para el jefe: adónde ir a resbalarse ({ id: el dueño, punto: los pies de la cáscara }), o null.
+  resbalonPendiente() { const i = this.activo('resbalonJefe'); return i && i.fase === 'viene' ? { id: i.dueno, punto: { ...i.pie } } : null; }
+  resbalonEnCurso() { return this.activo('resbalonJefe'); }
+  jefeSaleResbalon(now = this.last) { const i = this.activo('resbalonJefe'); if (i && i.fase === 'viene') { i.fase = 'camina'; i.sale = now; } return !!i; }
+  // La pisó: la cáscara desaparece, se cae (golpe y chirrido) y los vecinos se ríen.
+  jefePisaCascara(now = this.last) {
+    const inst = this.activo('resbalonJefe'); if (!inst || inst.fase !== 'camina') return false;
+    const c = this.cfg.resbalonJefe, id = inst.dueno;
+    inst.fase = 'cae'; inst.cae = now;
+    if (this.getPeels().includes(inst.peel)) this.removePeel(inst.peel);
+    inst.peel.reservada = null;
+    this._bubble(inst, 'jefe', '¡UUUH!', now, now + 1300, 'golpe', true);
+    this.cue('resbalon', 'jefe');
+    this._log(now, `¡El jefe se resbaló con la cáscara del ${mono(id)}!`, `El jefe se resbalo: cascara de #${id + 1}`);
+    // los que están cerca de la cáscara se ríen (un momento, sin dejar de teclear)
+    const P = enPiso(inst.pie), cerca = this.slots.filter(s => s.id !== id && !this.ocupado(s.id, now)).map(s => ({ id: s.id, d: Math.hypot(s.wx - P.X, s.wz - P.Z) })).sort((a, b) => a.d - b.d); // en el mundo
+    const n = Math.round(this._u([c.rien[0], c.rien[1] + 0.99]) - 0.49);
+    cerca.slice(0, n).forEach(({ id: v }, k) => this._at(now + 500 + k * 250, inst, tt => this._bubble(inst, v, '¡JI JI JI!', tt, tt + 1300)));
+    return true;
+  }
+  // Se levantó y ruge: la sala tiembla; el dueño de la cáscara se asusta (ya no teclea: sabe que viene por él).
+  jefeRugeResbalon(now = this.last) {
+    const inst = this.activo('resbalonJefe'); if (!inst || inst.fase !== 'cae') return false;
+    const id = inst.dueno;
+    inst.fase = 'ruge';
+    this.rugido = now; this.cue('rugido', 'jefe');
+    this._bubble(inst, 'jefe', this._pick(['¡GRRRAAAAH!', '¡UUAAARGH!', '¡GRRROOAAH!']), now, now + this.cfg.resbalonJefe.rugeMs, 'grito', true);
+    this._vaciarMods(inst, id, now);
+    inst.tagS = this._mod(inst, id, { type: 'susto', rateMul: 0, from: now, until: Infinity }).tag;
+    this._bubble(inst, id, '¿UH?', now + 400, now + 1600);
+    this._log(now, `El jefe se levantó furioso y va a buscar al ${mono(id)}`, `El jefe va por #${id + 1}`);
+    return true;
+  }
+  // Llegó al lugar del dueño: «¡UH UH! ¡AH AH!» y carraspeo.
+  jefeLlegaDueno(id, now = this.last) {
+    const inst = this.activo('resbalonJefe'); if (!inst || inst.fase !== 'ruge' || inst.dueno !== id) return false;
+    inst.fase = 'pillado';
+    this._bubble(inst, 'jefe', GLOBO_JEFE_QUIJOTE, now, now + this.cfg.resbalonJefe.pausaMs + 600, 'grito', true);
+    this.cue('ahem', id);
+    return true;
+  }
+  // Se lo lleva a la salida (r: la ruta del jefe); entra otro con otro pelaje.
+  jefeEchaDueno(id, r, now = this.last) {
+    const inst = this.activo('resbalonJefe'); if (!inst || inst.fase !== 'pillado' || inst.dueno !== id) return false;
+    inst.fase = 'sale';
+    this.engine.removeModifiers(id, { tag: inst.tagS });
+    this._mod(inst, id, { type: 'caminar', rateMul: 0, from: now, until: Infinity });
+    this.echarMono(inst, id, r, now, this.cfg.quijote.vel);
+    this._log(now, `El jefe echa al ${mono(id)} de la sala (por tirar la cáscara)`, `El jefe echa a #${id + 1}`);
+    return true;
   }
 
   // ---- 16. Desmayo y rescate ----
@@ -1647,11 +1771,20 @@ export class Eventos {
       else if (i.name === 'desmayo') out.push(this._resumenDesmayo(i, now));
       else if (i.name === 'antojo') out.push(`${mono(id)} se come una banana`);
       else if (i.name === 'barrendero') out.push(`El barrendero limpia el piso (${i.w.monton.length}/${i.total})`);
+      else if (i.name === 'resbalonJefe') out.push(this._resumenResbalonJefe(i));
       else if (i.name === 'robo') out.push(i.fase === 'robado' ? `${mono(id)} enojado: le robaron la banana (x0,5)` : `${mono(id)} saca una banana (el jefe va a buscarla)`);
     }
     if (bostezan) { const n = bostezan.ids.size;
       out[bostezan.pos] = n > 1 ? `${n} monos bostezan y no teclean` : `${mono([...bostezan.ids][0])} bosteza y no teclea`; }
     return out;
+  }
+  _resumenResbalonJefe(i) {
+    const m = mono(i.dueno);
+    if (i.fase === 'viene' || i.fase === 'camina') return `El jefe camina hacia una cáscara que tiró el ${m}`;
+    if (i.fase === 'cae') return 'El jefe se resbaló con una cáscara';
+    if (i.fase === 'ruge' || i.fase === 'pillado') return `${m}, asustado: no teclea (el jefe viene por él)`;
+    if (i.fase === 'sale') return `El jefe se lleva al ${m}: su silla queda vacía, ritmo 0`;
+    return `Lugar #${i.dueno + 1} vacío: llega un mono nuevo`;
   }
   _resumenDesmayo(i, now) {
     const id = i.ids[0], m = mono(id);

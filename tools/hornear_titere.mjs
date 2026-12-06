@@ -70,6 +70,8 @@ const JEFE = [
   ['jcomer', 'jcomer#1', rango(0, 360, 14), { dir: 40 }],
   ...Object.keys(DIRS).map(d => ['jteclado/' + d, 'jteclado', rango(0, 77.5, 8), { dir: d }]), // F10 (D50): repone un teclado
   ['jdar', 'jdar#0', [0], { dir: 'der' }], ['jagarra', 'jdar#1', [0], { dir: 'der' }],
+  // F12: se resbala con una cáscara: en el piso mareado, se levanta (900 ms) y ruge con los brazos arriba
+  ['jcaido', 'jcaido', rango(0, 100, 24), { dir: 'der' }], ['jlevanta', 'jlevanta', rango(0, 150, 7), { dir: 'der' }], ['jruge', 'jruge', rango(0, 90, 20), { dir: 55 }],
 ];
 // F10 (D50): cosas de la sala; las de las mesas de insumos se hornean apoyadas a la altura de la mesa
 const SOBRE_MESA = new Set(['teclados', 'resma', 'impresora', 'rubik', 'avion', 'laptop']);

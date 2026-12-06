@@ -65,6 +65,7 @@ export const AV_COMUN = Math.atan2(-36, 495), AV_SUPER = Math.atan2(-140, -370);
 export const U = 0.58;
 const ROMPER_PRE = 950;  // el tercer golpe de 'romper' (1400 ms) cae con el ¡PLAF! (golpe + 450 ms)
 const COMER_JEFE = 14 * 360; // largo de 'jcomer'
+const JLEVANTA_MS = 900;    // F12: largo de 'jlevanta' (titere3d.js: JLEVANTA_MS)
 const desfase = id => (id * 2654435761 >>> 0) % 9973;   // cada mono va a su ritmo
 const estiloDe = (id, n) => (id * 7 + (id >> 2) + 1) % n; // estilos de las poses grupales, repartidos por mono
 const TECLEA_MS = 2600;
@@ -84,7 +85,7 @@ export class Scene {
     this.hoverMonkey = -1; this.hoverCell = null;
     this.ritmos = false;    // carteles de ritmo de todos los monos (con el debug, tecla D); si no, solo el del mouse
     this.strip = null;      // franja de hallazgos (Hallazgos), la pone main.js
-    this.peels = [];        // cáscaras en el piso: {x, y, k}
+    this.peels = [];        // cáscaras en el piso: {x, y, k, dueno} (F12: dueno = id del mono que la tiró, o null)
     this.vuelan = [];       // cáscaras en el aire (de la mano al piso)
     this.tiros = new Map(); // id → instante en que tiró la cáscara por encima del hombro (pose 'tirarAtras')
     this.boss = null;       // {x, y (pies), k, frame} mientras el jefe está en escena
@@ -138,15 +139,16 @@ export class Scene {
     // la cáscara sale volando por detrás de la cabeza (como en el arte de Gemini) y cae al piso; el mono hace el gesto
     const h = this._cabeza(id), c = this.center(id), de = h ? { x: h.x, y: h.y - h.r } : { x: c.x, y: c.y - 8 * s.k };
     this.tiros.set(id, now);
-    this.vuelaCascara(de, { x: p.x, y: p.y, k }, now + 180, (s.mira > 0) === !this._flip(s) ? -1 : 1);
+    this.vuelaCascara(de, { x: p.x, y: p.y, k }, now + 180, (s.mira > 0) === !this._flip(s) ? -1 : 1, id);
   }
   // Una cáscara en el aire: de (punto lógico) al piso (a: pies de la cáscara), girando; al llegar queda en el piso.
-  vuelaCascara(de, a, t0, giro = -1) {
+  // F12: dueno = el mono que la tiró (null: sin dueño, como la del jefe)
+  vuelaCascara(de, a, t0, giro = -1, dueno = null) {
     const d = Math.hypot(a.x - de.x, a.y - de.y);
-    this.vuelan.push({ de, a, t0, t1: t0 + 520 + d * 4, alto: 14 + d * 0.35, giro, k0: a.k });
+    this.vuelan.push({ de, a, t0, t1: t0 + 520 + d * 4, alto: 14 + d * 0.35, giro, k0: a.k, dueno });
   }
-  _pisarCascara(a) {
-    this.peels.push({ x: a.x - 3.5 * a.k, y: a.y - 1.5 * a.k, k: a.k });
+  _pisarCascara(a, dueno = null) {
+    this.peels.push({ x: a.x - 3.5 * a.k, y: a.y - 1.5 * a.k, k: a.k, dueno });
     if (this.peels.length > MAX_PEELS) this.peels.shift();
   }
 
@@ -655,7 +657,7 @@ export class Scene {
     for (const L of ev?.casillerosAbiertos?.(now) || []) this._casilleroAbierto(c, L.L, L.u);
     if (this.vuelan.length) { // las que ya cayeron quedan en el piso
       const quedan = [];
-      for (const v of this.vuelan) if (now >= v.t1) this._pisarCascara(v.a); else quedan.push(v);
+      for (const v of this.vuelan) if (now >= v.t1) this._pisarCascara(v.a, v.dueno); else quedan.push(v);
       this.vuelan = quedan;
     }
     for (const p of this.peels) this._peel(c, p.x, p.y, p.k);
@@ -787,6 +789,9 @@ export class Scene {
     if (b.comiendo) { if (j.come == null) j.come = now; } else j.come = null;
     let a, t = now, flip = j.flip;
     if (b.parado && b.comiendo) { a = 'jcomer'; t = (now - j.come) * COMER_JEFE / (EV.robo?.comerMs ?? 4000); }
+    else if (b.accion === 'cae') { a = 'jcaido'; t = b.accionT; }                                   // F12: se resbaló con una cáscara
+    else if (b.accion === 'levanta') { a = 'jlevanta'; t = Math.min(JLEVANTA_MS - 1, b.accionT); } // se levanta
+    else if (b.accion === 'ruge') { a = 'jruge'; t = Math.min(1799, b.accionT); }                 // y ruge
     else if (b.accion === 'agarra') { a = 'jagarra'; flip = b.mira < b.x; }                        // F10 (D50): agarra el repuesto de la pila
     else if (b.accion === 'da' && b.visita != null) { a = 'jdar'; flip = this.center(b.visita).x < b.x; } // y se lo da al mono
     else if (b.parado && b.visita != null) { a = 'reta'; flip = this.center(b.visita).x < b.x; } // lo señala
@@ -918,7 +923,7 @@ export class Scene {
   }
   _anchor(ev, who, now) {
     const suave = TIT.listo || ARTE.listo;
-    if (who === 'jefe') { const b = this.boss; if (!b) return null; const ks = suave ? kSuave(b.y) : b.k; return { x: b.x - 2 * ks, y: b.y - (TIT.listo ? 26 : ARTE.listo ? 18 : 15) * ks, k: ks }; }
+    if (who === 'jefe') { const b = this.boss; if (!b) return null; const ks = suave ? kSuave(b.y) : b.k; return { x: b.x - 2 * ks, y: b.y - (TIT.listo ? (b.accion === 'cae' ? 9 : 26) : ARTE.listo ? 18 : 15) * ks, k: ks }; } // F12: caído, el globo sale del piso
     if (typeof who === 'object') { const p = walkerPos(who.walker, now), ks = suave ? kSuave(p.y) : p.k; return { x: p.x - 3 * ks, y: p.y - (TIT.listo ? 22 : 15) * ks, k: ks }; }
     const s = this.slots[who], h = this._cabeza(who);
     if (h) return { x: h.x - 3 * s.k, y: h.y - h.r * 0.9, k: s.k }; // F10 (D46): arriba de la cabeza del títere

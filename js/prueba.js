@@ -20,6 +20,7 @@ const EVENTOS = [
   ['casillero', 'Casillero', 'Un mono va a su casillero: avalancha de bananas, pollo de goma o almohadón pedorro'],
   ['antojo', 'Banana', 'Un mono saca una banana, se la come y tira la cáscara al piso'],
   ['barrendero', 'Barrendero', 'Entra el mono barrendero: barre todas las cáscaras, bananas y cosas tiradas y las saca de la sala'],
+  ['resbalonJefe', 'Jefe resbala', 'El jefe pisa la cáscara que tiró un mono, se cae, se levanta rugiendo y echa al que la tiró; entra otro (si no hay cáscaras con dueño, primero un mono come una banana)'],
   ['desmayo', 'Ambulancia', 'Un mono se desmaya sobre el teclado y lo rescatan dos monos médicos con una camilla (a veces se les cae)'],
 ];
 const AVIONES = [['grupito', 'Grupito', 'entre vecinos'], ['media', 'Media sala', 'se desparrama por media sala'], ['sala', 'Sala', 'toda la sala, de punta a punta'], ['super', 'Súper', 'arranca con el avión súper: cruza la sala, dos loops, planea y baja']];
@@ -57,7 +58,7 @@ export class PanelPrueba {
       });
       grid.append(b);
     };
-    for (const [ev, label, title] of EVENTOS) boton(label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : {});
+    for (const [ev, label, title] of EVENTOS) boton(label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : ev === 'resbalonJefe' ? { preparar: true } : {});
     const labA = document.createElement('span'); labA.className = 'pr-lab'; labA.textContent = 'Aviones:'; grid.append(labA);
     for (const [nivel, label, title] of AVIONES) boton(label, 'Guerra de aviones: ' + title, 'avion', nivel === 'super' ? { super: true } : { nivel }, 'pr-grit');
     const lab = document.createElement('span'); lab.className = 'pr-lab'; lab.textContent = 'Gritadera:'; grid.append(lab);
