@@ -309,6 +309,14 @@ usuario juegue: un humano no juega como el jugador automático.
 - **Varianza:** dos partidas iguales pueden tardar 13 días o más de 21. Es honesto, pero frustra. Propuesta: festejar
   los hitos intermedios y que la ley muestre «tuviste mala suerte: esto se esperaba hace 3 días» (con el número real).
 
+## 10.1 La granja dentro de la sala (D65, F18)
+- Pestaña **«Granja»** en la sala (al lado de La ley, Palabras, Bitácora, Créditos) con la tienda de `juego.html`.
+- Cada mono comprado **entra caminando, busca un lugar libre, se sienta y tipea letras reales**. Se usan los 6 tipos del
+  títere. Capataz, mayordomo y virrey se pasean controlando; son los únicos sprites nuevos, en el estilo de la sala (D63).
+- **10^9 monos en 100 lugares:** hasta 100 se ven uno por uno. Después la sala muestra 100, y un cartel o la ventana
+  cuenta «En otras salas: 1,3e9 chimpancés». Los de la sala tipean de verdad y el resto se sortea exacto (regla 4).
+- Al tirar el borrador, la sala se vacía (los monos se van) y vuelve el chimpancé solo: el reinicio se ve.
+
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
   pausar / despedir, mejor comienzo con festejo, ley con λ e Índice Cervantes, guardado en `localStorage` y progreso
