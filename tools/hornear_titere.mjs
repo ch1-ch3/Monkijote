@@ -33,6 +33,7 @@ const rango = (t0, paso, n) => Array.from({ length: n }, (_, i) => t0 + i * paso
 const MESA = [
   ['teclear', 'teclear', rango(0, 140, 2)],
   ['parado', 'parado', rango(0, 100, 52)],
+  ['atento', 'atento', rango(0, 100, 36)], // el mouse encima: deja de teclear y mira a la cámara
   ['comer', 'comer', rango(0, 300, 16)],
   ...[0, 1, 2, 3].map(e => ['gritar#' + e, 'gritar#' + e, rango(0, 110, 2)]),
   ['enojado', 'enojado', rango(0, 76, 10)],
@@ -58,7 +59,7 @@ const MESA = [
   ['pollo', 'pollo', rango(0, 150, 4)],
   ['desmayo', 'desmayo', rango(0, 225, 3)], // se desmaya sobre el teclado (el último cuadro queda quieto)
 ];
-const BASE = new Set(['teclear', 'parado']);
+const BASE = new Set(['teclear', 'parado', 'atento']);
 // los que caminan (resbalón, Quijote): por el pasillo, de frente, de espaldas o de costado
 const DIRS = { frente: 90, espalda: -90, der: 0 };
 const PIE = [['caminar', 'caminar', rango(0, 70, 8), Object.keys(DIRS)], ['caido', 'caido', rango(0, 100, 24), ['frente']]];

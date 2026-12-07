@@ -220,7 +220,7 @@ function cajaPantalla(f, cam) {
 }
 
 // ---- poses (mismos números que titere.js: x hacia adelante, y hacia abajo; acá se pasan a 3D) ----
-export const POSES = ['teclear', 'parado', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado', 'pollo', 'desmayo', 'acostado', 'camilla', 'susto'];
+export const POSES = ['teclear', 'parado', 'atento', 'comer', 'gritar', 'enojado', 'dormir', 'estirarse', 'aplaudir', 'pantalla', 'romper', 'roto', 'caminar', 'caido', 'vacio', 'tirarAtras', 'tirar', 'doblar', 'forcejear', 'rubik', 'rubikArmado', 'pollo', 'desmayo', 'acostado', 'camilla', 'susto'];
 const BRAZO = [7.5, 7.3];
 // Poses que hacen todos los monos a la vez (aplaudir, gritar) tienen varios estilos, para que no se vean todos iguales.
 // Se pide con 'aplaudir#2' o con la opción { estilo: 2 } de puesto().
@@ -242,6 +242,13 @@ function pose(nombre, t, estilo) {
       p.manoA = [25.6, 24.6]; p.manoF = [26.2, 24.2]; p.lat = [-3.6, 3.6]; p.ojos = (t % 2700) < 150 ? 'cerrados' : 'abiertos';
       if (m >= 3800 && m < 4900) { const s = f2(120); p.manoF = [21.6 + s * 0.6, 6.6 + s * 0.6]; p.lat = [-3.6, 5.2]; p.abreF = 1; p.ojos = 'apretados'; }
       break; }
+    case 'atento': { // el mouse está encima: deja de teclear (manos quietas sobre el teclado), se endereza y mira de
+      // frente a la cámara (contacto visual con el jugador), esperando qué le van a hacer; parpadea y cada tanto mueve
+      // apenas la cabeza, curioso. El de espaldas gira la cabeza por encima del hombro (giraE: medido con la cámara de
+      // la sala, yaw 18 y pitch 30, para que la cara quede de frente en los dos lados de la mesa)
+      const m = t % 3600, d = m < 2200 ? 0 : 0.12; p.cuello = [21.8, 16.2]; p.cabezaD = [1.4, -5.4]; p.inclina = m < 2200 ? -0.4 : -0.32;
+      p.gira = 0.9 - d; p.giraE = 1.8 - d;
+      p.manoA = [34.2, 23.4]; p.manoF = [35.8, 23.4]; p.ojos = (t % 2600) < 140 ? 'cerrados' : 'abiertos'; break; }
     case 'comer': { // 16 pasos de 300 ms: mirar la banana, pelarla (3 tiras) y comerla en 4 mordiscos
       const k = Math.floor(t / 300) % 16; p.inclina = 0.14; p.lat = [-3.2, 1];
       p.manoA = [33.5, 23.4]; p.manoF = [31.4, 21.4];
@@ -755,7 +762,7 @@ export function puesto(esp, nombre, t, o = {}) {
       }
     }
     // cabeza: ejes propios (adelante, abajo, costado), con la inclinación y el giro hacia la cámara
-    const ci = Math.cos(P.inclina), si = Math.sin(P.inclina), gg = (P.gira || 0) + (o.cabeza ?? 0.45); // la cabeza mira un poco hacia la cámara
+    const ci = Math.cos(P.inclina), si = Math.sin(P.inclina), gg = (mira < 0 && P.giraE != null ? P.giraE : P.gira || 0) + (o.cabeza ?? 0.45); // la cabeza mira un poco hacia la cámara
     const Fh = nz(ad(mu(F, Math.cos(gg)), mu(S, Math.sin(gg)))), Sh = nz(cr(Fh, Y)[2] < 0 ? mu(cr(Fh, Y), -1) : cr(Fh, Y));
     const aF = sb(mu(Fh, ci), mu(Y, si)), aD = mu(ad(mu(Fh, si), mu(Y, ci)), -1);   // derivadas de hp en dx y dy
     const C = D2([P.cuello[0] + P.cabezaD[0], P.cuello[1] + P.cabezaD[1]]), R = E.R * 0.92;

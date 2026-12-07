@@ -7,7 +7,7 @@ import { MOLESTAR, BANANA } from './interacciones.js';
 import { CFG as EV, walkerPos, bolloPos, vueloSuper } from './eventos.js';
 import { ARTE } from './arte.js';
 import { SCR, STRIP } from './screen.js';
-import { TIT, cuadro, hayCuadro, especie, dibujar, cabeza, inclinacion, altura, nuevoCuadro, precalentar } from './titere_arte.js';
+import { TIT, cuadro, hayCuadro, especie, dibujar, contorno, cabeza, inclinacion, altura, nuevoCuadro, precalentar } from './titere_arte.js';
 import { lugares, proy, piso, zFila, zDeY, kDeY, MESAS, MESA, PASO, FILAS, FC, C as CZ, HOR, INSUMOS, OBJETOS, PUNTA, PARED, Z_FONDO, CASILLERO, CASILLEROS, MATAFUEGOS } from './sala.js';
 
 export const W = 640, H = 360;
@@ -37,7 +37,7 @@ const SEP = 42;
 const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', pataLuz: '#b4bcc7', tapon: '#1c1d22', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
 export const PRI = { desmayo: 9, desmayado: 9, juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
+const NO_LABEL = new Set(['atento', 'desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 export const MAX_PEELS = 40;
 // F5: escala de la capa de texto. D = píxeles de dispositivo por píxel lógico; f = escala entera de los glifos 8×16.
@@ -599,6 +599,7 @@ export class Scene {
       case 'bollo': return { a: 'gritar#3', i: 1 };
       case 'molestar': return now - from < MOLESTAR.shoutMs ? { a: 'gritar#' + estiloDe(id, 4), t } : { a: 'enojado', t };
     }
+    if (this.engine.monkeys[id].mods.some(x => x.type === 'atento')) return { a: 'atento', t }; // el mouse encima: te mira
     return now - m.last < TECLEA_MS ? { a: 'teclear', i: m.phase } : { a: 'parado', t };
   }
   // Cuadro del atlas para el mono del lugar s (si la página de esa pose no llegó todavía, teclea).
@@ -614,6 +615,7 @@ export class Scene {
     const ax = s.ax * D, ay = s.ay * D, sc = U * s.k * D / TIT.meta.q.mono;
     const sh = inclinacion();
     if (abajo) { const fb = TIT.meta.bajo[f]; if (fb != null && hayCuadro(fb)) dibujar(c, fb, ax, ay, sc, flip, true, sh); return; }
+    if (s.id === this.hoverMonkey && !this.dark) contorno(c, f, ax, ay, sc, flip, sh, this.toolHover ? '#ff9f43' : '#fff1a8', Math.max(1, Math.round(sc)));
     dibujar(c, f, ax, ay, sc, flip, true, sh);
     this.cab[s.id] = { f, ax, ay, sc, flip, sh, q: TIT.meta.q.mono };
   }
@@ -715,7 +717,7 @@ export class Scene {
       }
     }
     const hm = this.hoverMonkey;
-    if (hm >= 0 && !dark) {
+    if (hm >= 0 && !dark && !tit) { // sin el títere todavía: el recuadro de antes (con el títere, el contorno de _dibujarMono)
       const s = this.slots[hm], sz = CELL * s.k;
       c.strokeStyle = this.toolHover ? '#ff9f43' : '#ffe14d'; c.lineWidth = 1; c.strokeRect(s.x - 0.5, s.y - 0.5, sz + 1, sz + 1);
     }

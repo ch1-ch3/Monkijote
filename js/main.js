@@ -197,12 +197,14 @@ function tipAt(sx, sy) {
   } else if (mx >= 0) {
     mk = scene.slotAt(mx, my);
     if (mk >= 0) {
-      const m = engine.monkeys[mk], r = x => x.toFixed(1).replace('.', ','), ref = m.baseRate * engine.speed;
-      text = `Mono #${mk + 1} · ${r(m.rate)} teclas/s` + (Math.abs(m.rate - ref) > 1e-9 ? ` (sin interacciones ${r(ref)})` : '');
+      // el ritmo sin 'atento' (mientras lo mirás no teclea, pero el número es el suyo)
+      const m = engine.monkeys[mk], r = x => x.toFixed(1).replace('.', ','), ref = m.baseRate * engine.speed, t = performance.now();
+      const rate = ref * m.mods.reduce((a, x) => (x.type !== 'atento' && x.from <= t && t < x.until ? a * x.rateMul : a), 1);
+      text = `Mono #${mk + 1} · ${r(rate)} teclas/s` + (Math.abs(rate - ref) > 1e-9 ? ` (sin interacciones ${r(ref)})` : '');
       if (tools.tool) text = (tools.tool === 'banana' ? 'Clic: darle una banana al ' : 'Clic: molestar al ') + `mono #${mk + 1}`;
     }
   }
-  scene.hoverMonkey = mk;
+  scene.hoverMonkey = mk; atencion = cell ? -1 : mk; // te mira solo si el mouse está sobre el mono (no sobre su letra)
   tip.hidden = !text; if (text) { tip.textContent = vga(text); tip.classList.toggle('long', text.length > 70); tip.style.left = Math.max(0, Math.min(sx + 14, stage.clientWidth - tip.offsetWidth - 4)) + 'px'; tip.style.top = sy + 16 + 'px'; }
 }
 
@@ -228,9 +230,19 @@ function loop(now) {
     for (const c of [scene.ctx, scene.hc]) if (c?.reset) { c.reset(); c.imageSmoothingEnabled = false; } // sin save() colgados ni transformaciones raras
   }
 }
+// El mono bajo el mouse deja de teclear y mira a la cámara, esperando (si no está en otra cosa: un evento, comiendo, la
+// banana que le dura, letras del Quijote). Es un modificador del motor con ritmo 0: no teclea de verdad.
+let atencion = -1, atendido = -1;
+function atender(now) {
+  const id = atencion, m = id >= 0 ? engine.monkeys[id] : null;
+  const libre = m && !scene._activo(id, now).st && !scene.tiros?.has(id) && !m.forced && !m.mods.some(x => x.type === 'banana' && x.from <= now && now < x.until);
+  if (atendido >= 0 && (atendido !== id || !libre)) { engine.removeModifiers(atendido, { tag: 'atento' }); atendido = -1; }
+  if (libre && atendido !== id) { engine.addModifier(id, { type: 'atento', tag: 'atento', rateMul: 0, now }); atendido = id; }
+}
 function cuadro(now) {
   const dt = now - prev; prev = now;
   eventos.update(now);
+  atender(now);
   const letras = engine.update(now);
   scene.onEvents(letras);
   if (audio) { audio.onLetras(letras); audio.paso(now); }
