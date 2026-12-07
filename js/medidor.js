@@ -21,7 +21,7 @@ export function navegador(ua = navigator.userAgent) {
 export function textoMedicion(r, p) {
   const d = new Date(), f = n => String(n).padStart(2, '0');
   return [
-    `Random Monkeys · medición de fps (${es(r.seconds, 0)} s)`,
+    `Monkijote · medición de fps (${es(r.seconds, 0)} s)`,
     `Promedio: ${es(r.avg)} fps · mínimo: ${es(r.min)} · p1: ${es(r.p1)}`,
     `Cuadros: ${r.frames} en ${es(r.seconds)} s${r.oculto ? ' · OJO: la pestaña quedó atrás un rato (repetir con la pestaña al frente)' : ''}`,
     `Escena: ${p.W}×${p.H} a ×${es(p.k, 2)} (${Math.round(p.W * p.k)}×${Math.round(p.H * p.k)}) · capa de texto ${p.hudW}×${p.hudH}`,

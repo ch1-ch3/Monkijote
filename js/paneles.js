@@ -87,5 +87,5 @@ export function creditos(root) {
     ${CREDITOS.map(([uso, obra, autor, lic, url]) => `<div class="law-row f2 snd-cred"><span class="k">${uso}</span><span class="v">«${obra}», ${autor} · <a href="${url}" target="_blank" rel="noopener">${lic}</a></span></div>`).join('')}
     <div class="law-row"><b>Paleta:</b> tomada de la imagen de referencia del proyecto.</div>
     <div class="law-row"><b>Récord real:</b> Monkey Shakespeare Simulator (2005), 30 caracteres. <b>Paignton Zoo</b> (2003): seis macacos, cinco páginas, casi todo S.</div>
-    <div class="law-row law-dim">Random Monkeys · el teorema del mono infinito, con monos de verdad (bueno, de píxeles).</div>`;
+    <div class="law-row law-dim">Monkijote · el teorema del mono infinito, con monos de verdad (bueno, de píxeles).</div>`;
 }

@@ -1,4 +1,4 @@
-# Sonidos de Random Monkeys — créditos y licencias
+# Sonidos de Monkijote — créditos y licencias
 
 Todos los archivos de esta carpeta son **versiones modificadas**: recortadas, pasadas a mono, filtradas (pasa-altos de 30 Hz), normalizadas y recodificadas a Ogg Opus con `tools/procesar_sonidos.mjs` (F6, 2026-12-02).
 Fuentes aprobadas por el usuario (propuesta A de `entregables/F6_sonidos_candidatos.md`). Ninguna es "no comercial" ni "sin derivados".
