@@ -12,13 +12,19 @@ verdad. A lo lejos: gente compitiendo por la mejor granja (§9).
 **Meta de tiempo (lo pidió el usuario, 2026-12-06):** la primera línea tiene que tardar **unos 2 meses** de partida,
 con hitos que se sigan festejando todo el camino. Después se itera sobre lo ya logrado (§6).
 
+**Meta final (D60, 2026-12-07): el Quijote entero**, en ortografía moderna (Proyecto Gutenberg #2000, D61). Escalera:
+la línea → la oración → el párrafo → el capítulo I → la Primera Parte (1605) → la Segunda Parte (1615). Con unos 2,1
+millones de caracteres, P ronda 10^(−3,2 millones) con 33 teclas parejas y 10^(−1,3 millones) con la mejor memoria
+(estimado; medir sobre el texto). Es alcanzable sin romper el rigor: como en Antimatter Dimensions, los números pasan
+10^308, y la ley dice la verdad para la granja que tenés, aunque esa granja no quepa en el universo.
+
 ## 1. Las reglas de rigor (la constitución del juego)
 1. **Nunca una letra fija.** Toda letra o palabra sale de una distribución al azar. Las mejoras cambian esa
    distribución (pesos, memoria, diccionario) o el ritmo, nunca el resultado.
 2. **La ley siempre dice la verdad.** La probabilidad de la frase, la tasa λ (apariciones esperadas por segundo) y el
    tiempo esperado salen del estado real (como hoy en `js/law.js`). Si una mejora no cambia P, la ley lo muestra.
 3. **Castellano sí, el texto no.** Un mono puede saber cómo se escribe el castellano, pero no el Quijote. Tope de
-   memoria: 4 letras. **Única excepción, carísima: el Mono Cervantes** (§4.2), que aprendió de su propio libro, y la
+   memoria: 4 letras. (Es sobre lo que **saben** los monos, no sobre qué texto se escribe: el objetivo es el Quijote real.) **Única excepción, carísima: el Mono Cervantes** (§4.2), que aprendió de su propio libro, y la
    ley lo marca aparte.
 4. **Simular a escala sin mentir.** Los monos de la sala teclean letras reales. El resto de la granja no se teclea uno
    por uno: se sortea con las distribuciones exactas. El mejor comienzo nuevo en un paso dt es
