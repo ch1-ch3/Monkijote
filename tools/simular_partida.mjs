@@ -13,7 +13,7 @@ const L = M.LINEA.length;
 const BANANA = { precio: 2000, crece: 12 };
 const MEMORIA = [5e4, 5e6, 5e8, 5e10];
 // Reclutadores (como las dimensiones de Antimatter Dimensions): capataz contrata chimpancés; gerente, capataces.
-const CAPATAZ = { precio: 2e4, crece: 1.4, sueldo: 2, tasa: 0.05 }, CAPATAZ_P = { precio: 5e6, crece: 1.5, sueldo: 50, tasa: 0.002 }, GERENTE = { precio: 2e7, crece: 1.6, sueldo: 200, tasa: 0.02 };
+const CAPATAZ = { precio: 2e4, crece: 1.4, sueldo: 2, tasa: 0.05 }, CAPATAZ_P = { precio: 5e6, crece: 1.5, sueldo: 50, tasa: 0.00012 }, GERENTE = { precio: 2e7, crece: 1.6, sueldo: 200, tasa: 0.02 };
 
 function nuevaPartida() {
   return {
@@ -113,4 +113,8 @@ for (let c = 0; c < corridas; c++) {
   }
 }
 console.log(`\nHitos del mejor comienzo (${corridas} corridas, máx ${dias} días):`);
-for (let k = 1; k <= L; k++) console.log(`${String(k).padStart(2)} «${M.LINEA.slice(0, k)}»`.padEnd(32) + res.map(p => fmt(p.hitos[k]).padStart(9)).join(''));
+const med = a => { const v = a.map(x => x ?? Infinity).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+for (let k = 1; k <= L; k++) console.log(`${String(k).padStart(2)} «${M.LINEA.slice(0, k)}»`.padEnd(32) + res.map(p => fmt(p.hitos[k]).padStart(9)).join('') + '  | mediana ' + (isFinite(med(res.map(p => p.hitos[k]))) ? fmt(med(res.map(p => p.hitos[k]))) : '—'));
+const llegan = res.filter(p => p.linea != null).length;
+console.log(`
+Línea entera: ${llegan}/${corridas} partidas; mediana ${isFinite(med(res.map(p => p.linea))) ? fmt(med(res.map(p => p.linea))) : 'más de ' + dias + ' d'}`);

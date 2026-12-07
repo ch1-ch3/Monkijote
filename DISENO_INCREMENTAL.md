@@ -9,6 +9,9 @@ Un juego incremental donde gestionás una granja de monos que teclean al azar pa
 «EN UN LUGAR DE LA MANCHA». Cada mejora cambia **probabilidades reales**, y el juego siempre muestra cuánto falta de
 verdad. A lo lejos: gente compitiendo por la mejor granja (§9).
 
+**Meta de tiempo (decisión del usuario, 2026-12-06):** la primera línea tiene que tardar **unos 2 meses** de partida,
+con hitos que se sigan festejando todo el camino. Después se itera sobre lo ya logrado (§6).
+
 ## 1. Las reglas de rigor (la constitución del juego)
 1. **Nunca una letra fija.** Toda letra o palabra sale de una distribución al azar. Las mejoras cambian esa
    distribución (pesos, memoria, diccionario) o el ritmo, nunca el resultado.
@@ -95,14 +98,18 @@ monos teclean ──► palabras (≥2 letras) ──► plata ──► contrat
 1. **Reclutadores (las «dimensiones»):** el capataz contrata chimpancés por segundo; el gerente contrata capataces;
    el director, gerentes… Como en Antimatter Dimensions, cada nivel hace crecer al de abajo y los números explotan.
    Medido: con capataces y gerentes la granja pasa de 80 a **1.300 millones de chimpancés en 14 días**.
-2. **Publicar (primer reinicio):** cuando sale la línea entera, publicás la primera edición. La granja se reinicia y
+2. **Borradores (reinicio chico, dentro de la partida):** como los Dimension Boost o las Galaxias de Antimatter
+   Dimensions. Tirás el borrador: se reinician plata y monos, pero el mejor comienzo queda, y cada letra lograda da un
+   multiplicador permanente de ritmo. Así los 2 meses son decenas de borradores, cada uno más rápido que el anterior.
+   Esta es la iteración sobre lo anterior que pidió el usuario. Rigor: el multiplicador es de ritmo, nunca de P.
+3. **Publicar (primer reinicio grande):** cuando sale la línea entera, publicás la primera edición. La granja se reinicia y
    ganás **Ediciones** (multiplicadores permanentes). La meta sigue: la oración, el párrafo, el capítulo I…
-3. **Pierre Menard (segundo reinicio):** en el cuento de Borges, Menard escribe el Quijote palabra por palabra sin
+4. **Pierre Menard (segundo reinicio grande):** en el cuento de Borges, Menard escribe el Quijote palabra por palabra sin
    copiarlo. Con este reinicio, tus monos reescriben lo que ya publicaste más rápido (desafíos con reglas raras).
-4. **El infinito, literal:** los números de JavaScript se desbordan en 1,8×10^308 (igual que la Infinity de
+5. **El infinito, literal:** los números de JavaScript se desbordan en 1,8×10^308 (igual que la Infinity de
    Antimatter Dimensions). Al llegar a 1,8×10^308 monos, la ley muestra el teorema: con infinitos monos y P > 0, la
    frase sale con probabilidad 1 (Borel–Cantelli). Desde ahí se abre **la Biblioteca de Babel**.
-5. **El juego dentro del juego (en Babel):** en la pantalla de un mono descubrís que está jugando *Random Monkeys*,
+6. **El juego dentro del juego (en Babel):** en la pantalla de un mono descubrís que está jugando *Random Monkeys*,
    con su propia granja. Su granja chiquita escribe las letras de ese mono. Y al final, tu granja era un texto
    escrito por los monos de una granja más grande.
 
@@ -136,7 +143,16 @@ La oración completa («…de cuyo nombre no quiero acordarme,») queda en 10^36
 - **La línea entera: 13,4 / 14,5 / 17,5 días en 3 de 5 partidas; las otras 2 no llegan en 21 días.** El azar pesa de
   verdad (esperas exponenciales). Hay que pensarlo para la competencia (§9).
 
+**Ajuste a 2 meses** (`node tools/simular_partida.mjs 15 200`): bajando el capataz de palabras a 0,00012
+aulladores/s, la línea sale en **15 de 15 partidas**, con una mediana de **56 días** (de 36 a 84). Medianas de los
+hitos: «EN U» 4,3 h · «EN UN LUGAR» 7,8 h · «EN UN LUGAR DE» 19 h · «…DE L» 2,8 días · «…LA M» 13 días ·
+«…LA MAN» 29 días · línea 56 días. Las primeras horas son rápidas y después cada letra cuesta más: la curva que
+buscamos. Ojo: es un jugador codicioso; uno humano que planifica debería tardar menos.
+
 ### 7.4 Problemas que encontró el simulador (a corregir antes de la primera versión jugable)
+0. **Dos meses esperando sin nada que comprar aburren.** Con los precios de hoy, desde el día 10 el jugador
+   automático casi no compra: solo espera la letra siguiente. Para que los 2 meses sean juego y no espera, hacen falta
+   **reinicios dentro de la partida** (los Borradores de §6). Es lo más importante que hay que resolver.
 1. **Plata sin destino:** a los 9 días hay 10^18 de plata sin gastar. Los monos cazadores encarecen exponencialmente y
    rinden lineal. Faltan sumideros y reclutadores por tipo.
 2. **El jugador automático nunca compra orangutanes:** con memoria 1 no se nota, y la 4 está lejos. Hay que acercar
@@ -183,5 +199,7 @@ La oración completa («…de cuyo nombre no quiero acordarme,») queda en 10^36
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
   pausar / despedir, mejor comienzo con festejo, ley con λ e Índice Cervantes, guardado en `localStorage` y progreso
   sin conexión (calculado con la regla 4).
-- Criterio de salida: el simulador con los precios de esa versión da «EN UN» en menos de 1 h y «EN UN LUGAR» en
-  menos de 1 día; el usuario la juega 30 min y dice si engancha.
+- Criterio de salida: el simulador con los precios de esa versión da «EN UN» en menos de 1 h, «EN UN LUGAR» en
+  menos de 1 día y la línea con una mediana de ~2 meses, y el jugador automático compra algo al menos una vez por
+  hora de juego. El usuario la juega 30 min y dice si engancha.
+- Antes de esa fase: diseñar los Borradores en el simulador (§7.4, punto 0).
