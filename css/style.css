@@ -112,15 +112,15 @@ b, strong { font-weight: normal; }
 
 /* ---- Barra de abajo: herramientas y velocidad (franja libre, y > 344) ---- */
 #tools { position: absolute; left: calc(var(--k) * 4px); bottom: calc(var(--k) * 2px); display: flex; align-items: center; gap: calc(var(--u) * 6); z-index: 4; }
-#tools button, #arriba button, .vg-abrir, .vg-cerrar { all: unset; box-sizing: border-box; white-space: nowrap; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
+#tools button, #arriba button, .vg-cerrar { all: unset; box-sizing: border-box; white-space: nowrap; position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4);
   height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 5); cursor: pointer;
   background: linear-gradient(#f4f5f7, #dfe2e7); color: #2a2433; border: var(--u) solid #484357; border-radius: calc(var(--u) * 4);
   border-bottom-width: calc(var(--u) * 4); box-shadow: inset 0 var(--u) 0 #fff, var(--u) var(--u) 0 rgba(30, 24, 40, .25); overflow: hidden; }
-#tools button:hover, #arriba button:hover, .vg-abrir:hover, .vg-cerrar:hover { background: linear-gradient(#ffffff, #eceef2); }
-#tools button:active, #arriba button:active, .vg-abrir:active, .vg-cerrar:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
-#tools button[aria-pressed="true"], #arriba button[aria-pressed="true"], .vg-abrir[aria-pressed="true"], .vg-cerrar[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button:hover, #arriba button:hover, .vg-cerrar:hover { background: linear-gradient(#ffffff, #eceef2); }
+#tools button:active, #arriba button:active, .vg-cerrar:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
+#tools button[aria-pressed="true"], #arriba button[aria-pressed="true"], .vg-cerrar[aria-pressed="true"] { background: linear-gradient(#ffe46a, #f3c93a); color: #3a2a08; border-color: #6e5410; transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); }
 #tools button:disabled { cursor: not-allowed; color: #8a8494; background: #c9ccd3; }
-#tools button canvas, #arriba button canvas, .vg-abrir canvas, .vg-cerrar canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
+#tools button canvas, #arriba button canvas, .vg-cerrar canvas { width: calc(var(--u) * 14); height: calc(var(--u) * 14); image-rendering: pixelated; }
 #tools .cd { position: absolute; left: 0; bottom: 0; height: calc(var(--u) * 2); background: #2f8a4a; }
 #tools .kbd { color: #8a8494; }
 #tools button[aria-pressed="true"] .kbd { color: #6e5410; }
@@ -206,10 +206,17 @@ b, strong { font-weight: normal; }
 }
 
 /* ---- Vista grande del monitor (js/vista.js): botón abajo a la derecha del marco y la pantalla en toda la ventana ---- */
-/* z-index 2: pegado al marco del monitor, así los paneles abiertos (z 3) lo tapan */
-.vg-abrir { position: absolute !important; right: calc(var(--k) * 113px); top: calc(var(--k) * 104px); z-index: 2;
-  height: calc(var(--u) * 24) !important; padding: 0 calc(var(--u) * 4) !important; }
-.vg-abrir canvas { width: calc(var(--u) * 16) !important; height: calc(var(--u) * 16) !important; }
+/* Tecla colgada del borde de abajo del marco (scene.js: MONITOR, abajo en y 108, derecha en x 538), con sus mismos
+   colores: parte del monitor, no tapa el vidrio. z-index 2: los paneles abiertos (z 3) la tapan. */
+.vg-abrir { all: unset; box-sizing: border-box; position: absolute; z-index: 2; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  right: calc(var(--k) * 112px); top: calc(var(--k) * 107px); width: calc(var(--k) * 17px); height: calc(var(--k) * 11px);
+  background: linear-gradient(#45435a, #34324a); border: var(--k) solid #16141d; border-top: 0;
+  border-radius: 0 0 calc(var(--k) * 2px) calc(var(--k) * 2px);
+  box-shadow: inset var(--k) 0 0 #504d63, inset calc(var(--k) * -1) 0 0 #2a2835, calc(var(--k) * 2px) calc(var(--k) * 2px) 0 rgba(46, 32, 20, .3); }
+.vg-abrir:hover { background: linear-gradient(#55536c, #403e58); }
+.vg-abrir:active { padding-top: var(--k); }
+.vg-abrir:focus-visible { outline: calc(var(--u) * 2) solid #3a8fe0; outline-offset: calc(var(--u) * 1); }
+.vg-abrir canvas { width: calc(var(--k) * 10px); height: calc(var(--k) * 10px); image-rendering: pixelated; }
 #vista { position: fixed; inset: 0; z-index: 20; background: rgba(8, 10, 14, .94); --u: 1px; font-size: 16px; line-height: 18px; color: var(--c-texto); }
 #vista[hidden] { display: none; }
 #vista > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; cursor: crosshair; }
@@ -218,6 +225,7 @@ b, strong { font-weight: normal; }
   border: 1px solid var(--c-etiquetaTexto); white-space: nowrap; z-index: 21; }
 .vg-tip[hidden] { display: none; }
 @media (pointer: coarse) {
-  .vg-abrir, .vg-cerrar { width: 34px; height: 30px !important; justify-content: center; padding: 0 !important; border-width: 1px 1px 3px !important; }
-  .vg-abrir canvas, .vg-cerrar canvas { width: 16px !important; height: 16px !important; }
+  .vg-cerrar { width: 34px; height: 30px !important; justify-content: center; padding: 0 !important; border-width: 1px 1px 3px !important; }
+  .vg-abrir { min-width: 30px; min-height: 22px; }
+  .vg-cerrar canvas { width: 16px !important; height: 16px !important; }
 }

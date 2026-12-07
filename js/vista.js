@@ -1,5 +1,5 @@
-// Vista grande del monitor (pedido del usuario, después de la F13): un botón chico abajo a la derecha del marco del
-// monitor abre las letras ocupando toda la ventana, como si fuera el monitor de la compu. Es la misma pantalla (mismo
+// Vista grande del monitor (pedido del usuario, después de la F13): una tecla colgada abajo a la derecha del marco del
+// monitor (del mismo color que el marco, no tapa el vidrio) abre las letras ocupando toda la ventana, como si fuera el monitor de la compu. Es la misma pantalla (mismo
 // dibujo incremental de screen.js, con letras ×2 y por eso otro ancho de fila y más filas): mismos colores de golpe,
 // texto y viejo, marcas de palabras, tinte, cursor, Quijote y hover con el autor. La sala sigue corriendo detrás.
 // Se cierra con el mismo botón (en la misma esquina), con Esc o tocando afuera del monitor.
@@ -10,19 +10,20 @@ import { vga } from './font.js';
 const MARCO = '#3a3848', MARCO_OSC = '#16141d', MARCO_LUZ = '#5c5970', VIDRIO = '#0b1a12', FONDO = 'rgba(8,10,14,.94)';
 
 // Íconito 14×14 del botón: un monitor con dos renglones; abierto, cuatro esquinas hacia adentro (achicar).
-function icono(g, abierta) {
-  g.clearRect(0, 0, 14, 14); g.fillStyle = '#2a2433';
+function icono(g, abierta, tinta = '#2a2433', verde = '#2f8a4a') {
+  g.clearRect(0, 0, 14, 14); g.fillStyle = tinta;
   if (abierta) {
     for (const [x, y, sx, sy] of [[4, 4, -1, -1], [9, 4, 1, -1], [4, 9, -1, 1], [9, 9, 1, 1]]) { g.fillRect(Math.min(x, x + sx * 3), y, 4, 1); g.fillRect(x, Math.min(y, y + sy * 3), 1, 4); }
     return;
   }
   g.fillRect(1, 2, 12, 1); g.fillRect(1, 10, 12, 1); g.fillRect(1, 2, 1, 9); g.fillRect(12, 2, 1, 9); g.fillRect(5, 11, 4, 1); g.fillRect(4, 12, 6, 1);
-  g.fillStyle = '#2f8a4a'; g.fillRect(3, 4, 6, 1); g.fillRect(3, 6, 8, 1); g.fillRect(3, 8, 4, 1);
+  g.fillStyle = verde; g.fillRect(3, 4, 6, 1); g.fillRect(3, 6, 8, 1); g.fillRect(3, 8, 4, 1);
 }
-function boton(clase, alAbrir) {
+// tinta/verde: el de la sala es una tecla del marco (oscura), así que su ícono va claro
+function boton(clase, alAbrir, tinta, verde) {
   const b = document.createElement('button'); b.type = 'button'; b.className = clase;
   const ico = document.createElement('canvas'); ico.width = ico.height = 14; b.append(ico);
-  b.pintar = abierta => { icono(ico.getContext('2d'), abierta); b.title = abierta ? 'Volver a la sala (Esc)' : 'Ver la pantalla en grande';
+  b.pintar = abierta => { icono(ico.getContext('2d'), abierta, tinta, verde); b.title = abierta ? 'Volver a la sala (Esc)' : 'Ver la pantalla en grande';
     b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(abierta)); };
   b.addEventListener('click', e => { e.stopPropagation(); alAbrir(); });
   b.pintar(false); return b;
@@ -33,7 +34,7 @@ export class VistaGrande {
   constructor(stage, screen, scene) {
     this.screen = screen; this.scene = scene; this.abierta = false; this.hover = null; this.dibujado = '';
     this.big = new Screen(screen.engine); this.big.espejo = screen;
-    this.bSala = boton('vg-abrir', () => this.alternar()); stage.append(this.bSala);
+    this.bSala = boton('vg-abrir', () => this.alternar(), '#d6d3e4', '#5fe08f'); stage.append(this.bSala);
     this.root = document.createElement('div'); this.root.id = 'vista'; this.root.hidden = true;
     this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-label', 'Pantalla en grande');
     this.cv = document.createElement('canvas'); this.c = this.cv.getContext('2d');
