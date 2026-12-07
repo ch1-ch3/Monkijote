@@ -102,6 +102,25 @@ monos teclean ──► palabras (≥2 letras) ──► plata ──► contrat
   - **Contrato fijo:** fija el ritmo de un mono pagando más; no se distrae, pero no recibe bananas extra.
   - **Capataces:** contratan monos solos (§6).
 
+### 5.1 Costos, pausa y sinergias (usuario, 2026-12-07; a medir en F17)
+- **Dos costos:** precio de entrada al comprar (sube con cada compra) **y** sueldo por segundo. Lo que contrata un
+  reclutador paga una **prima de enganche fija** (el precio base del mono, sin la suba): si no alcanza, el reclutador
+  **espera**, nunca contrata fiado. Una prima creciente fundiría al virrey en minutos.
+- **Agujero a tapar (simulador):** hoy los reclutadores contratan gratis y siguen aunque la plata esté en 0. Con la
+  regla nueva, **sin blanca** se para la contratación; si no alcanza para sueldos, los monos paran (gag: **huelga del
+  sindicato simio**; el virrey le escribe al Rey).
+- **Pausar** cualquier mono, reclutador o al virrey: juntar plata antes de una compra cara, cortar sueldos de un sector
+  mientras otro produce. Es estrategia, y la ley muestra al instante cómo cambia λ.
+- **Sinergias** (de a dos, dentro de un sector; la ley dice cuánto mueve cada una, p. ej. «el macaco del sector 2 subió
+  P ×40»). Ninguna fija letras:
+  - Ya diseñadas: macaco + chimpancés/aulladores (cartel), capuchino (+50 % plata), mandril (×4 ritmo, rompe teclados),
+    orangután (memoria).
+  - **Mandril + capuchino:** el capuchino cobra el seguro de los teclados rotos; el mandril deja de costar reparaciones.
+  - **Macaco + orangután:** el cartel le sirve también al orangután. Verificar que no rompa «castellano sí, el texto no»
+    (el cartel es azar sesgado y la ley lo mide; a priori no la rompe).
+  - **Tamaño de sector:** el ritmo sube con monos juntos hasta N y después baja (se pelean): hay un tamaño óptimo.
+  - Criterio: pocas y legibles; cada una entra solo si el simulador muestra que crea una decisión real.
+
 ## 6. Capas tipo Antimatter Dimensions
 1. **Reclutadores (las «dimensiones»):** el capataz contrata chimpancés por segundo; el gerente contrata capataces;
    el director, gerentes… Como en Antimatter Dimensions, cada nivel hace crecer al de abajo y los números explotan.
@@ -238,6 +257,17 @@ Medianas de los hitos con virrey: «EN U» 4,3 h · «EN UN LUGAR» 9 h · «EN 
 - **Sin blanca:** la blanca era medio maravedí; si la granja llega a cero, queda «sin blanca».
 - **La tasa de 1605:** la primera edición costaba 290 maravedís y medio (3,5 por pliego). Precio de Publicar. Verificar
   el dato contra la tasa antes de mostrarlo.
+- **El resello de 1603 (inflación real, pedido del usuario 2026-12-07):** con una cédula del 18 de septiembre de
+  1603, Felipe III ordenó **duplicar el valor de la moneda de vellón** acuñada antes de 1602: se le estampaba encima un
+  sello nuevo, y la pieza de 4 maravedís pasaba a valer 8. Fue mientras Cervantes terminaba la Primera Parte (salió
+  en 1605). La medida se presentó como un reajuste del sistema, pero también buscaba recaudar, y alentó la picaresca:
+  se sacaban piezas de Navarra para resellarlas en falso (fuentes: García Guerra, Banco de España; García Quatraro, IFINRA).
+  **El gag:** un evento raro, «Real Cédula de 1603». Un sello con corona cae sobre la pantalla y todos tus maravedís
+  valen el doble... y todos los precios también. La ley lo dice con números: «P no cambió. Tus monos tampoco. El
+  Rey sí cobró». Como en la realidad, el Rey se queda con una parte del resello (un impuesto chico a la plata en mano),
+  y eso enseña la inflación sin decirlo. **Variante con estrategia:** el **mono falsificador** trae monedas navarras
+  para resellar en falso. Si sale bien, maravedís gratis; si lo pescan, la Inquisición fiscal te congela un sector un
+  rato. Es azar real, con la probabilidad a la vista antes de aceptar. Nada de esto toca la probabilidad de las letras.
 - **La tilde (le gustó al usuario, 2026-12-07):** el teclado arranca sin tildes; ponerlas es una mejora cara que
   agrega Á É Í Ó Ú al azar (más teclas, P más chica). Al comprarla, la ley dice: «tu mono sabe dónde va la tilde, la
   RAE está orgullosa».
