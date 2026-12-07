@@ -42,6 +42,7 @@ export const CREDITOS = [
   ['Mordida, apagón, foco, caída, aplauso, papel, suspiro, zumbido', 'BigSoundBank', 'Joseph Sardin', 'CC0', 'https://bigsoundbank.com/'],
   ['Pasos del jefe', 'Man Footsteps on the Wooden Floor (BigSoundBank)', 'DavidGreck', 'CC0', 'https://bigsoundbank.com/man-footsteps-on-the-wooden-floor-s0165.html'],
   ['Golpes (piedra, plástico, pinchazo, teclado nuevo, bollo)', 'Impact Sounds', 'Kenney', 'CC0', 'https://kenney.nl/assets/impact-sounds'],
+  ['Letra de los menús de la granja', 'Jersey 10', 'The Soft Type Project', 'SIL OFL 1.1', 'https://fonts.google.com/specimen/Jersey+10'],
 ];
 
 // Volumen relativo de cada sonido (los archivos vienen normalizados a -16 dBFS de RMS; las camas a -20).

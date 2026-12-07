@@ -1,14 +1,16 @@
 /* Interfaz de la granja (F17): fea a propósito pero ordenada. Misma letra y colores que la sala (css/style.css). */
 @font-face { font-family: 'VGA'; src: url('../assets/fonts/Web437_IBM_VGA_8x16.woff') format('woff'); font-display: block; }
+@font-face { font-family: 'Jersey'; src: url('../assets/fonts/Jersey10.woff2') format('woff2'); font-display: block; }
 :root { --fondo: #0f141b; --panel: #1e2632; --panelOsc: #151b24; --borde: #4b586b; --bordeClaro: #8796ab; --hover: #2b3646;
   --texto: #c9d2de; --tenue: #8492a6; --banana: #f3d34a; --led: #5fe08f; --rara: #f39ad6; --peor: #ff8f7a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--fondo); color: var(--texto); }
-body, button { font-family: 'VGA', monospace; font-size: 16px; line-height: 18px; -webkit-font-smoothing: none; }
+/* Menús y tienda en Jersey 10 (D66, elegida por el usuario); lo que tipean los monos sigue en VGA. */
+body, button { font-family: 'Jersey', 'VGA', monospace; font-size: 20px; line-height: 22px; -webkit-font-smoothing: none; }
 body { max-width: 1100px; margin: 0 auto; padding: 12px; }
 h1 { margin: 0; font-size: 32px; line-height: 36px; font-weight: normal; color: var(--banana); }
-h1 small { font-size: 16px; color: var(--tenue); }
-h2 { margin: 0 0 6px; font-size: 16px; font-weight: normal; color: var(--banana); text-transform: uppercase; }
+h1 small { font-size: 20px; color: var(--tenue); }
+h2 { margin: 0 0 6px; font-size: 22px; font-weight: normal; color: var(--banana); text-transform: uppercase; }
 b { font-weight: normal; color: #fff; }
 .tenue { color: var(--tenue); }
 .etq { color: var(--tenue); text-transform: uppercase; }
@@ -21,6 +23,7 @@ b { font-weight: normal; color: #fff; }
 
 section { background: var(--panel); border: 2px solid var(--borde); padding: 8px 10px; }
 #hoja { margin-bottom: 10px; text-align: center; }
+#hoja, #comienzo { font-family: 'VGA', monospace; }
 #comienzo { font-size: 32px; line-height: 40px; letter-spacing: 2px; white-space: pre; overflow-x: auto; }
 #comienzo .ya { color: #fff; }
 #comienzo .falta { color: #3a4556; }
