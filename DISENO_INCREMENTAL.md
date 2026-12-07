@@ -41,6 +41,8 @@ monos teclean ──► palabras (≥2 letras) ──► plata ──► contrat
       │                                                                          │
       └──────────────► comienzos de la frase (hitos al azar) ◄────────────────────┘
 ```
+- **Plata = maravedís (D62).** La moneda es el maravedí, la de la España de Cervantes. En el texto «plata» quiere
+  decir maravedís.
 - **Plata:** cada palabra del diccionario que aparece en una hoja (como tramo, como el detector actual) paga
   `10^(largo−2)`: «EN» paga 1, «CASA» paga 100. Plata esperada por letra con 33 teclas parejas: 0,093.
 - **El pulso del juego: el mejor comienzo.** «E», «EN», «EN », «EN U»… Cada letra nueva es un hito al azar, más
@@ -156,7 +158,7 @@ hitos: «EN U» 4,3 h · «EN UN LUGAR» 7,8 h · «EN UN LUGAR DE» 19 h · «�
 buscamos. Ojo: es un jugador codicioso; uno humano que planifica debería tardar menos.
 
 ### 7.4 Problemas que encontró el simulador (a corregir antes de la primera versión jugable)
-0. **Dos meses esperando sin nada que comprar aburren.** Con los precios de hoy, desde el día 10 el jugador
+0. **[Resuelto en parte por los Borradores, §7.5]** **Dos meses esperando sin nada que comprar aburren.** Con los precios de hoy, desde el día 10 el jugador
    automático casi no compra: solo espera la letra siguiente. Para que los 2 meses sean juego y no espera, hacen falta
    **reinicios dentro de la partida** (los Borradores de §6). Es lo más importante que hay que resolver.
 1. **Plata sin destino:** a los 9 días hay 10^18 de plata sin gastar. Los monos cazadores encarecen exponencialmente y
@@ -169,7 +171,49 @@ buscamos. Ojo: es un jugador codicioso; uno humano que planifica debería tardar
    riguroso, hay que medir n-gramas sobre el texto real del Quijote (Proyecto Gutenberg #2000, dominio público). Esa
    descarga la autoriza el usuario.
 
+### 7.5 Borradores en el simulador (F16, 2026-12-07)
+Cómo quedaron (`node tools/simular_partida.mjs 15 200`; los números se cambian con variables de entorno, ver el código):
+- **Tirar el borrador n** pide haber ganado 10^(9 + 0,5·n) maravedís en él (como el costo creciente de los Dimension
+  Boost). Se reinician maravedís, monos, bananas, memoria y reclutadores; quedan el mejor comienzo y lo de tinta.
+- **Cada borrador da 1 tinta**, y cada mejora de tinta cuesta 1: **pluma** (ritmo ×1,1 a todos los monos), **imprenta**
+  (maravedís ×2; no toca ritmo ni P) o **silbato** (reclutadores ×1,3). El jugador automático reparte en ciclo
+  imprenta-pluma-imprenta-silbato. **Releer:** cada letra del mejor comienzo que ya estaba al tirar el borrador da ritmo ×1,05.
+- Rigor: todo lo que da la tinta es ritmo, reclutamiento o maravedís. Ninguna letra cambia de probabilidad.
+
+| 15 partidas, 200 días | Sin borradores | Con borradores |
+|---|---|---|
+| Línea entera | 15/15, mediana **51,4 d** (35–78) | 15/15, mediana **11,2 d** (6,4–14,7) |
+| Horas sin nada que comprar | **86 %** | **1,0 %** |
+| Peor espera sin hacer nada | 4,2 días | 2,1 h |
+| Borradores | — | 30–37; el primero a las 6,4 h |
+
+Salidas completas: `entregables/F16_sin_borradores.txt` y `entregables/F16_con_borradores.txt`.
+
+**Lo que se aprendió (más de 20 combinaciones probadas):**
+1. **Las horas vacías vienen de los borradores largos.** Dentro de un borrador, las compras se agotan después de
+   ~1 día (los precios suben exponencial y la plata, polinomial). En todas las pruebas, el 100 % de las horas vacías
+   cayó en borradores de más de 6 h, y casi todas en los de más de 1 día. Para que nunca falte algo que hacer, cada borrador
+   tiene que durar menos de un día.
+2. **El ritmo de los reinicios y la velocidad de la línea están atados.** Cada maravedí de más termina en λ
+   (bananas, aulladores, macacos). Si los borradores son de menos de un día, la granja crece rápido y la línea sale en 1–2
+   semanas. Si se la estira a 2 meses (requisito más alto, bananas más caras), los borradores se alargan y vuelven
+   las horas vacías (25–35 %). Ninguna combinación dio las dos cosas.
+3. **El equilibrio de la tinta:** si la tinta crece exponencial con lo ganado (como los Infinity Points), el juego
+   se dispara: la línea en 10 h. Si crece lineal y las mejoras suben de precio geométrico, se traba: los borradores se
+   alargan sin fin. Con premio parejo (1 tinta, mejoras a precio fijo) queda estable: es como los Dimension Boost.
+4. **Bonus: la varianza bajó.** De 35–78 días sin borradores a 6,4–14,7 con borradores. El azar sigue siendo exacto,
+   pero la granja crece tanto que la espera de la última letra pesa menos.
+5. Se corrigió un error del simulador: el precio del capataz subía con los que contrataba el gerente (se volvía
+   infinito). Ahora sube solo con los comprados. La línea sin borradores pasó de 56 a 51 días.
+
+**Pendiente de decisión del usuario:** o la primera línea pasa a ser un hito de ~2 semanas (como el primer Infinity de
+Antimatter Dimensions) y los 2 meses quedan para la oración, o hay que darles más profundidad a las compras dentro del
+borrador (más niveles de reclutadores) para poder estirarlo sin horas vacías.
+
 ## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
+- **La tilde (le gustó al usuario, 2026-12-07):** el teclado arranca sin tildes; ponerlas es una mejora cara que
+  agrega Á É Í Ó Ú al azar (más teclas, P más chica). Al comprarla, la ley dice: «tu mono sabe dónde va la tilde, la
+  RAE está orgullosa».
 - **El mono número cien:** una mejora cara que según el mito (Kōjima, años 50) hace que todos aprendan de golpe. La
   comprás, la ley muestra que P no cambió, y tenés un logro: «Te vendieron un mito». Enseña rigor y da risa.
 - **Aunque la mona se vista de seda…:** trajes y accesorios cosméticos para los monos. La ley: «mona se queda».
