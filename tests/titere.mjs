@@ -58,7 +58,7 @@ TIT.meta = meta; TIT.pag = meta.paginas.map(() => ({})); TIT.listo = true;
 {
   const kb = f => statSync(path.join(DIR, f)).size / 1024;
   const base = meta.paginas.filter(p => p.grupo === 'base').reduce((s, p) => s + kb(p.src), 0), tot = meta.paginas.reduce((s, p) => s + kb(p.src), 0) + kb('titere.json');
-  ok(base < 120 && tot < 1900, `Peso: página base ${base.toFixed(0)} KB (carga primero), todo ${tot.toFixed(0)} KB`);
+  ok(base < 120 && tot < 1950, `Peso: página base ${base.toFixed(0)} KB (carga primero), todo ${tot.toFixed(0)} KB`); // 1950: + la pose 'atento' (2026-12-07)
 }
 console.log(fallos ? `${fallos} FALLAS` : 'Todo OK');
 process.exit(fallos ? 1 : 0);

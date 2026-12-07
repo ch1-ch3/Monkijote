@@ -95,6 +95,21 @@ export function dibujar(ctx, f, ax, ay, sc, flip, quieto = true, sh = 0) {
   ctx.drawImage(TIT.pag[p], x, y, w, h, ox * sc, oy * sc, w * sc, h * sc);
   ctx.restore();
 }
+// Contorno del mono bajo el mouse: su silueta pintada de un color, corrida g píxeles para los 8 lados, debajo del
+// cuadro (se dibuja justo antes que él, así lo que está delante en la sala lo sigue tapando).
+const siluetas = new WeakMap();
+export function contorno(ctx, f, ax, ay, sc, flip, sh, color, g = 1) {
+  const e = escalado(f, sc, flip, sh, true); if (!e) return;
+  let m = siluetas.get(e.cv); if (!m) siluetas.set(e.cv, m = {});
+  let s = m[color];
+  if (!s) {
+    s = document.createElement('canvas'); s.width = e.cv.width; s.height = e.cv.height;
+    const c = s.getContext('2d'); c.drawImage(e.cv, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = color; c.fillRect(0, 0, s.width, s.height);
+    m[color] = s;
+  }
+  const x = Math.round(ax) + e.X, y = Math.round(ay) + e.Y;
+  for (const [dx, dy] of [[-g, 0], [g, 0], [0, -g], [0, g], [-g, -g], [g, -g], [-g, g], [g, g]]) ctx.drawImage(s, x + dx, y + dy);
+}
 // Centro de la cabeza del cuadro f respecto del ancla, en píxeles horneados (para globos y ojos en el apagón).
 export function cabeza(f, flip, sh = 0) { const c = TIT.meta.cuadros[f]; return { x: flip ? -c[7] : c[7], y: c[8] + sh * c[7] }; }
 // Inclinación que endereza el eje de las mesas en los cuadros horneados con la cámara girada (yaw) e inclinada (pitch).
