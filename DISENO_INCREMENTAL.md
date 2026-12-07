@@ -266,7 +266,7 @@ Medianas de los hitos con virrey: «EN U» 4,3 h · «EN UN LUGAR» 9 h · «EN 
   valen el doble... y todos los precios también. La ley lo dice con números: «P no cambió. Tus monos tampoco. El
   Rey sí cobró». Como en la realidad, el Rey se queda con una parte del resello (un impuesto chico a la plata en mano),
   y eso enseña la inflación sin decirlo. **Variante con estrategia:** el **mono falsificador** trae monedas navarras
-  para resellar en falso. Si sale bien, maravedís gratis; si lo pescan, la Inquisición fiscal te congela un sector un
+  para resellar en falso. Si sale bien, maravedís gratis; si lo pescan, el alguacil te embarga un sector un
   rato. Es azar real, con la probabilidad a la vista antes de aceptar. Nada de esto toca la probabilidad de las letras.
 - **La tilde (le gustó al usuario, 2026-12-07):** el teclado arranca sin tildes; ponerlas es una mejora cara que
   agrega Á É Í Ó Ú al azar (más teclas, P más chica). Al comprarla, la ley dice: «tu mono sabe dónde va la tilde, la
