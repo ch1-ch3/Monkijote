@@ -206,9 +206,10 @@ b, strong { font-weight: normal; }
 }
 
 /* ---- Vista grande del monitor (js/vista.js): botón abajo a la derecha del marco y la pantalla en toda la ventana ---- */
-.vg-abrir { position: absolute !important; right: calc(var(--k) * 113px); top: calc(var(--k) * 104px); z-index: 4;
-  height: calc(var(--u) * 18) !important; padding: 0 calc(var(--u) * 3) !important; }
-.vg-abrir canvas { width: calc(var(--u) * 12) !important; height: calc(var(--u) * 12) !important; }
+/* z-index 2: pegado al marco del monitor, así los paneles abiertos (z 3) lo tapan */
+.vg-abrir { position: absolute !important; right: calc(var(--k) * 113px); top: calc(var(--k) * 104px); z-index: 2;
+  height: calc(var(--u) * 24) !important; padding: 0 calc(var(--u) * 4) !important; }
+.vg-abrir canvas { width: calc(var(--u) * 16) !important; height: calc(var(--u) * 16) !important; }
 #vista { position: fixed; inset: 0; z-index: 20; background: rgba(8, 10, 14, .94); --u: 1px; font-size: 16px; line-height: 18px; color: var(--c-texto); }
 #vista[hidden] { display: none; }
 #vista > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; cursor: crosshair; }
