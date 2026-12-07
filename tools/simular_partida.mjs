@@ -31,7 +31,12 @@ G.configurar({
   releer: num('RELEER', C.releer),
   pluma: { efecto: num('P_EF', C.pluma.efecto) }, silbato: { efecto: num('S_EF', C.silbato.efecto) },
   imprenta: { efecto: num('I_EF', C.imprenta.efecto) },
+  reparto: !!E.REP, valor: num('VALOR', C.valor), jefeFila: num('JEFE', C.jefeFila), capuExp: E.CAPU != null ? +E.CAPU : C.capuExp,
 });
+// Prueba D66: REP="chimpance:6,mandril:2,capuchino:2" (pesos); REP2 y CAMBIO (horas de borrador) para cambiar de
+// reparto a mitad de cada borrador.
+const leerRep = x => Object.fromEntries(x.split(',').map(y => y.split(':')).map(([t, w]) => [t, +w]));
+const REP = E.REP ? leerRep(E.REP) : null, REP2 = E.REP2 ? leerRep(E.REP2) : null, CAMBIO = num('CAMBIO', 1e9) * 3600;
 // El jugador automático reparte la tinta en ciclo (i imprenta, p pluma, s silbato).
 const CICLO = E.CICLO ?? 'ipis';
 const { ingreso, lgTasa, mult, reclut } = G;
@@ -92,6 +97,7 @@ function correr(semilla) {
       m: JSON.stringify(Object.fromEntries(Object.entries(p.sec).map(([k, v]) => [k, v.monos]))), b: p.bananas, mem: p.sec.biblioteca.memoria, cap: p.capataz, ger: p.gerente, cp: p.capP,
       nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += 6 * 3600; }
     const tr = p.t - p.tBorr;
+    if (REP) p.rep = REP2 && tr >= CAMBIO ? REP2 : REP;
     G.avanzar(p, dt, rnd);
     dt = tr < 600 ? 1 : tr < 7200 ? 10 : 60;
   }

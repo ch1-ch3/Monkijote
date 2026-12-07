@@ -23,6 +23,10 @@ export const CONF = {
   silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
   imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
   plataInicial: 20,
+  // Prueba D66 (apagada): los capataces traen contratos por valor (maravedís de precio base por segundo, `valor`
+  // por capataz) y el jugador reparte entre especies (p.rep). jefeFila: el mandril multiplica el ritmo de su sector
+  // por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp (null = +50 % lineal).
+  reparto: false, valor: 0.5, jefeFila: 0, capuExp: null,
 };
 export function configurar(c) {
   for (const [k, v] of Object.entries(c)) {
@@ -36,13 +40,13 @@ export function nuevaGranja(p) {
     plata: CONF.plataInicial, ganado: 0, tBorr: p.t || 0,
     sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
     compras: {}, bananas: 0, capataz: 0, capCompras: 0, gerente: 0, gerCompras: 0, virrey: 0, capP: 0,
-    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0,
+    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0, repFrac: {},
   });
   return p;
 }
 export function nuevaPartida() {
   return nuevaGranja({ t: 0, mejor: 0, linea: null, hitos: [], tinta: 0, pluma: 0, silbato: 0, imprenta: 0,
-    releidas: 0, borradores: [] });
+    releidas: 0, borradores: [], rep: { chimpance: 1 } });
 }
 
 // ---------------- Multiplicadores y tasas ----------------
@@ -52,7 +56,15 @@ export const ritmoPerm = p => Math.pow(CONF.pluma.efecto, p.pluma) * Math.pow(CO
 export const reclut = p => Math.pow(CONF.silbato.efecto, p.silbato);
 export const mult = p => Math.pow(CONF.banana.efecto, p.bananas) * ritmoPerm(p);
 export const multPlata = p => Math.pow(CONF.imprenta.efecto, p.imprenta);
-export const hojas = p => Object.values(p.sec).map(s => M.hoja(s, { bananas: mult(p) }));
+export const hojas = p => Object.values(p.sec).map(s => {
+  const h = M.hoja(s, { bananas: mult(p) }), c = s.monos;
+  if (CONF.jefeFila && c.mandril) {
+    const f = Math.pow(1 + c.mandril, CONF.jefeFila);
+    h.R *= f; h.Rw *= f; for (const m of h.letras) m.r *= f;
+  }
+  if (CONF.capuExp != null) h.plata = Math.pow(1 + (c.capuchino || 0), CONF.capuExp);
+  return h;
+});
 
 export function sueldos(p) {
   let s = 0; for (const x of Object.values(p.sec)) s += M.SUELDO(x);
@@ -75,7 +87,7 @@ export function opciones(p) {
   o.push(mono('aullador', 'palabras', 'Aullador'), mono('macaco', 'palabras', 'Macaco (cartel de palabras)'));
   o.push({ id: 'banana', nombre: 'Banana', precio: CONF.banana.precio * Math.pow(CONF.banana.crece, p.bananas), aplicar: q => { q.bananas++; } });
   o.push({ id: 'capataz', nombre: 'Capataz', precio: CONF.capataz.precio * Math.pow(CONF.capataz.crece, p.capCompras), aplicar: q => { q.capataz++; q.capCompras++; } });
-  o.push({ id: 'capatazP', nombre: 'Capataz de aulladores', precio: CONF.capatazP.precio * Math.pow(CONF.capatazP.crece, p.capP), aplicar: q => { q.capP++; } });
+  if (!CONF.reparto) o.push({ id: 'capatazP', nombre: 'Capataz de aulladores', precio: CONF.capatazP.precio * Math.pow(CONF.capatazP.crece, p.capP), aplicar: q => { q.capP++; } });
   if (p.capataz >= 5 || p.gerente > 0) o.push({ id: 'gerente', nombre: 'Mayordomo', precio: CONF.gerente.precio * Math.pow(CONF.gerente.crece, p.gerCompras), aplicar: q => { q.gerente++; q.gerCompras++; } });
   if (CONF.conVirrey && (p.gerente >= 5 || p.virrey > 0)) o.push({ id: 'virrey', nombre: 'Virrey', precio: CONF.virrey.precio * Math.pow(CONF.virrey.crece, p.virrey), aplicar: q => { q.virrey++; } });
   return o;
@@ -120,8 +132,16 @@ export function avanzar(p, dt, rnd) {
   const r = reclut(p);
   p.gerFrac += p.virrey * CONF.virrey.tasa * r * dt; const ng = Math.floor(p.gerFrac); p.gerFrac -= ng; p.gerente += ng;
   p.capFrac += p.gerente * CONF.gerente.tasa * r * dt; const nc = Math.floor(p.capFrac); p.capFrac -= nc; p.capataz += nc;
+  if (CONF.reparto) {
+    const v = p.capataz * CONF.valor * r * dt, tot = Object.values(p.rep).reduce((a, b) => a + b, 0) || 1;
+    for (const [t, w] of Object.entries(p.rep)) {
+      const fr = (p.repFrac[t] || 0) + v * (w / tot) / M.TIPOS[t].precio, n = Math.floor(fr); p.repFrac[t] = fr - n;
+      const m = p.sec[t === 'aullador' ? 'palabras' : 'plata'].monos; m[t] = (m[t] || 0) + n;
+    }
+  } else {
   p.chimpFrac += p.capataz * CONF.capataz.tasa * r * dt; const nch = Math.floor(p.chimpFrac); p.chimpFrac -= nch;
   p.sec.plata.monos.chimpance += nch;
+  }
   p.aullFrac += p.capP * CONF.capatazP.tasa * r * dt; const na = Math.floor(p.aullFrac); p.aullFrac -= na;
   p.sec.palabras.monos.aullador = (p.sec.palabras.monos.aullador || 0) + na;
   const ing = ingreso(p);
