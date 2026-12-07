@@ -244,10 +244,12 @@ function pose(nombre, t, estilo) {
       break; }
     case 'atento': { // el mouse está encima: deja de teclear (manos quietas sobre el teclado), se endereza y mira de
       // frente a la cámara (contacto visual con el jugador), esperando qué le van a hacer; parpadea y cada tanto mueve
-      // apenas la cabeza, curioso. El de espaldas gira la cabeza por encima del hombro (giraE: medido con la cámara de
-      // la sala, yaw 18 y pitch 30, para que la cara quede de frente en los dos lados de la mesa)
-      const m = t % 3600, d = m < 2200 ? 0 : 0.12; p.cuello = [21.8, 16.2]; p.cabezaD = [1.4, -5.4]; p.inclina = m < 2200 ? -0.4 : -0.32;
-      p.gira = 0.9 - d; p.giraE = 1.8 - d;
+      // apenas la cabeza, curioso. El de espaldas gira la cabeza por encima del hombro (giraE). Los ángulos salen de la
+      // cámara del horneado (yaw 18, pitch 30): hacia la cámara en el piso es (sen 18°, 0, cos 18°), así que la cara va a
+      // 72° del frente del cuerpo (gira 0,807 + 0,45) en los que miran al pasillo y a 108° (giraE 1,435) en los de
+      // espaldas; y sube 30° (inclina −0,52) para quedar a la altura de la cámara
+      const m = t % 3600, d = m < 2200 ? 0 : 0.08; p.cuello = [21.8, 16.2]; p.cabezaD = [1.4, -5.4]; p.inclina = m < 2200 ? -0.52 : -0.44;
+      p.gira = 0.807 - d; p.giraE = 1.435 + d;
       p.manoA = [34.2, 23.4]; p.manoF = [35.8, 23.4]; p.ojos = (t % 2600) < 140 ? 'cerrados' : 'abiertos'; break; }
     case 'comer': { // 16 pasos de 300 ms: mirar la banana, pelarla (3 tiras) y comerla en 4 mordiscos
       const k = Math.floor(t / 300) % 16; p.inclina = 0.14; p.lat = [-3.2, 1];
