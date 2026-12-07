@@ -1,6 +1,5 @@
 // Panel "Palabras": historial, récord y persistencia en localStorage. La lógica de detección vive en words.js.
 const KEY = 'randomMonkeys.f2';
-export const RECORD_HISTORICO = { largo: 30, texto: 'Récord histórico: 30 caracteres (Monkey Shakespeare Simulator, 2005)' };
 const MAX_HIST = 40;
 const hms = ts => new Date(ts).toLocaleTimeString('es-AR', { hour12: false });
 const ids = a => a.map(m => '#' + (m + 1)).join(' ');
@@ -19,10 +18,8 @@ export class WordsPanel {
     root.innerHTML = `
       <div class="w-body">
         <div class="w-row f2"><span class="k">Halladas</span><span class="v"><b data-w="total"></b> palabras de ≥4 letras</span></div>
-        <div class="w-row w-dim">Cuentan aunque estén pegadas a otras letras (CASA en XXCASAXX); si una contiene a otra, cuenta la más larga.</div>
         <div class="w-sec">Récord: la más larga</div>
         <div class="w-row"><b data-w="rec"></b></div>
-        <div class="w-row w-dim" data-w="recHist"></div>
         <div class="w-sec">Las últimas</div>
         <div class="w-list" data-w="list"></div>
         <button class="w-reset" type="button">Reiniciar historial y récord</button>
@@ -48,7 +45,6 @@ export class WordsPanel {
     const s = this.state, f = this.f;
     f.total.textContent = s.total.toLocaleString('es-AR');
     f.rec.innerHTML = s.record ? `${esc(s.record.p)} · ${s.record.p.length} letras <span class="w-dim">${ids(s.record.a)}</span>` : '- todavía ninguna';
-    f.recHist.textContent = `${RECORD_HISTORICO.texto}${s.record ? ` · ${(s.record.p.length / RECORD_HISTORICO.largo * 100).toFixed(0)} %` : ''}`;
     f.list.innerHTML = s.hist.length ? s.hist.slice(0, 12).map(h =>
       `<div class="w-item"><span class="w-time">${hms(h.ts)}</span> <b>${esc(h.p)}</b> <span class="w-dim">${ids(h.a)}</span></div>`).join('')
       : '<div class="w-dim">Esperando la primera palabra...</div>';
