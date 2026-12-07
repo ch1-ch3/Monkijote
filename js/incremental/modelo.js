@@ -22,11 +22,11 @@ export const TIPOS = {
   mandril: { nombre: 'Mandril', escribe: 'letras', ritmo: 4, precio: 400, crece: 1.18, sueldo: 0.6,
     poder: 'Fuerza bruta: 4 veces más rápido. Rompe teclados (1 cada ~10 min de trabajo).' },
   capuchino: { nombre: 'Capuchino', escribe: null, precio: 1500, crece: 1.25, sueldo: 1.5,
-    poder: 'Economista: cada capuchino suma +50 % a la plata de su sector. No toca la probabilidad.' },
+    poder: 'Economista: cada capuchino suma +50 % a los maravedís de su sector. No toca la probabilidad.' },
   macaco: { nombre: 'Macaco', escribe: null, precio: 4000, crece: 1.3, sueldo: 3,
     poder: 'Cultura: enseña el cartel con la frase. Cada mono de su sector mira el cartel con probabilidad q y ahí elige al azar entre las teclas (o palabras) de la frase.' },
   aullador: { nombre: 'Aullador', escribe: 'palabras', ritmo: 0.25, precio: 25000, crece: 1.3, sueldo: 12,
-    poder: 'Dictador: grita palabras enteras al azar del diccionario. No gana plata.' },
+    poder: 'Dictador: grita palabras enteras al azar del diccionario. No gana maravedís.' },
   orangutan: { nombre: 'Orangután', escribe: 'letras', ritmo: 0.5, precio: 150000, crece: 1.35, sueldo: 40,
     poder: 'Bibliotecario: recuerda las últimas k letras de la hoja y teclea según el castellano (k = 1 a 4).' },
 };
