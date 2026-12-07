@@ -19,13 +19,16 @@ const L = M.LINEA.length;
 // Mejoras globales (precio inicial, crecimiento): bananas = ritmo x1,5 a todos; memoria = +1 letra al orangután.
 const BANANA = { precio: 2000, crece: +(process.env.B_CRECE ?? 12) };
 const MEMORIA = [5e4, 5e6, 5e8, 5e10];
-// Reclutadores (como las dimensiones de Antimatter Dimensions): capataz contrata chimpancés; gerente, capataces.
+// Reclutadores (como las dimensiones de Antimatter Dimensions): capataz contrata chimpancés; gerente, capataces;
+// virrey, gerentes (CON_VIRREY=0 lo saca).
 const CAPATAZ = { precio: 2e4, crece: +(process.env.C_CRECE ?? 1.4), sueldo: 2, tasa: 0.05 }, CAPATAZ_P = { precio: 5e6, crece: +(process.env.CP_CRECE ?? 1.5), sueldo: 50, tasa: +(process.env.CP_TASA ?? 0.00012) }, GERENTE = { precio: 2e7, crece: +(process.env.G_CRECE ?? 1.6), sueldo: 200, tasa: 0.02 };
+const VIRREY = { precio: +(process.env.V_PRECIO ?? 2e11), crece: +(process.env.V_CRECE ?? 1.8), sueldo: 5000, tasa: +(process.env.V_TASA ?? 0.01) };
+const CON_VIRREY = process.env.CON_VIRREY !== '0';
 
 // ---- Borradores: parámetros a ajustar ----
 // Para tirar el borrador n (desde 0) hay que haber ganado 10^(desde + paso·n) de plata en él (como el costo creciente
 // de los Dimension Boost). Tinta: 1 + una más por cada `raiz` órdenes de magnitud por encima del requisito.
-const TINTA = { desde: +(process.env.T_DESDE ?? 9), paso: +(process.env.T_PASO ?? 0.5), raiz: +(process.env.T_RAIZ ?? 99) };
+const TINTA = { desde: +(process.env.T_DESDE ?? 9), paso: +(process.env.T_PASO ?? 0.7), raiz: +(process.env.T_RAIZ ?? 99) };
 // Modo 'ad' (como los Infinity Points de Antimatter Dimensions): tinta = floor(10^((log10 ganado − desde)/raiz)), sin
 // requisito creciente; el jugador tira cuando la tinta que ganaría es al menos FACTOR veces la que juntó en toda la partida.
 const MODO = process.env.MODO ?? 'fijo', FACTOR = +(process.env.FACTOR ?? 1);
@@ -43,7 +46,7 @@ function nuevaGranja(p) {
   Object.assign(p, {
     plata: 20, ganado: 0, tBorr: 0,
     sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
-    compras: {}, bananas: 0, capataz: 0, gerente: 0, chimpFrac: 0, capFrac: 0, capP: 0, aullFrac: 0, capCompras: 0,
+    compras: {}, bananas: 0, capataz: 0, gerente: 0, gerCompras: 0, virrey: 0, gerFrac: 0, chimpFrac: 0, capFrac: 0, capP: 0, aullFrac: 0, capCompras: 0,
   });
 }
 function nuevaPartida() {
@@ -60,7 +63,7 @@ function ingreso(p) {
   let s = 0; for (const h of hojas(p)) s += M.plataPorSeg(h);
   s *= Math.pow(IMPRENTA.efecto, p.imprenta);
   let sueldo = 0; for (const x of Object.values(p.sec)) sueldo += M.SUELDO(x);
-  return s - sueldo - p.capataz * CAPATAZ.sueldo - p.capP * CAPATAZ_P.sueldo - p.gerente * GERENTE.sueldo;
+  return s - sueldo - p.capataz * CAPATAZ.sueldo - p.capP * CAPATAZ_P.sueldo - p.gerente * GERENTE.sueldo - p.virrey * VIRREY.sueldo;
 }
 function lgTasa(p, k) { let lg = -Infinity; for (const h of hojas(p)) lg = M.lgSuma(lg, M.lgTasaPrefijo(h, k)); return lg; }
 
@@ -82,7 +85,8 @@ function opciones(p) {
   // capataz de palabras: contrata aulladores (con su sueldo); se valora por los que trae en 1 h
   o.push({ nombre: 'capataz palabras', precio: CAPATAZ_P.precio * Math.pow(CAPATAZ_P.crece, p.capP), aplicar: q => { q.capP++;
     q.sec.palabras.monos.aullador = (q.sec.palabras.monos.aullador || 0) + CAPATAZ_P.tasa * reclut(q) * 3600; } });
-  if (p.capataz >= 5) o.push({ nombre: 'gerente', precio: GERENTE.precio * Math.pow(GERENTE.crece, p.gerente), aplicar: q => { q.gerente++; } });
+  if (p.capataz >= 5) o.push({ nombre: 'gerente', precio: GERENTE.precio * Math.pow(GERENTE.crece, p.gerCompras), aplicar: q => { q.gerente++; q.gerCompras++; } });
+  if (CON_VIRREY && p.gerente >= 5) o.push({ nombre: 'virrey', precio: VIRREY.precio * Math.pow(VIRREY.crece, p.virrey), aplicar: q => { q.virrey++; } });
   return o;
 }
 const copia = p => { const { acciones, borradores, hitos, ...r } = p; return JSON.parse(JSON.stringify(r)); };
@@ -98,6 +102,7 @@ function decidir(p) {
     const q = copia(p); op.aplicar(q);
     let dI = ingreso(q) - base;
     if (op.nombre === 'capataz') dI += CAPATAZ.tasa * reclut(p) * 3600 * mult(p) * M.plataPorLetra(0, null) / 2;
+    if (op.nombre === 'virrey') dI += VIRREY.tasa * GERENTE.tasa * CAPATAZ.tasa * reclut(p) ** 3 * 3600 * 1800 * 1200 * mult(p) * M.plataPorLetra(0, null) / 8;
     if (op.nombre === 'gerente') dI += GERENTE.tasa * CAPATAZ.tasa * reclut(p) ** 2 * 3600 * 1800 * mult(p) * M.plataPorLetra(0, null) / 4;
     if (dI > 0 && op.precio / dI < plazo && (!mejorPlata || op.precio / dI < mejorPlata.pb)) mejorPlata = { op, pb: op.precio / dI };
     const dL = lgTasa(q, L) - lgL;
@@ -152,6 +157,7 @@ function correr(semilla) {
     if (compro) p.acciones.push(p.t);
     // reclutadores: los gerentes contratan capataces y los capataces, chimpancés (con su sueldo)
     const r = reclut(p);
+    p.gerFrac += p.virrey * VIRREY.tasa * r * dt; const ng = Math.floor(p.gerFrac); p.gerFrac -= ng; p.gerente += ng;
     p.capFrac += p.gerente * GERENTE.tasa * r * dt; const nc = Math.floor(p.capFrac); p.capFrac -= nc; p.capataz += nc;
     p.chimpFrac += p.capataz * CAPATAZ.tasa * r * dt; const nch = Math.floor(p.chimpFrac); p.chimpFrac -= nch;
     p.sec.plata.monos.chimpance += nch;

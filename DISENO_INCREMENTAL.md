@@ -9,8 +9,8 @@ Un juego incremental donde gestionás una granja de monos que teclean al azar pa
 «EN UN LUGAR DE LA MANCHA». Cada mejora cambia **probabilidades reales**, y el juego siempre muestra cuánto falta de
 verdad. A lo lejos: gente compitiendo por la mejor granja (§9).
 
-**Meta de tiempo (lo pidió el usuario, 2026-12-06):** la primera línea tiene que tardar **unos 2 meses** de partida,
-con hitos que se sigan festejando todo el camino. Después se itera sobre lo ya logrado (§6).
+**Meta de tiempo (D64, 2026-12-07; antes eran 2 meses):** la primera línea tarda **unas 2 semanas**, como el primer
+Infinity de Antimatter Dimensions, y los **2 meses** quedan para la oración completa. Hitos festejados todo el camino. Después se itera sobre lo ya logrado (§6).
 
 **Meta final (D60, 2026-12-07): el Quijote entero**, en ortografía moderna (Proyecto Gutenberg #2000, D61). Escalera:
 la línea → la oración → el párrafo → el capítulo I → la Primera Parte (1605) → la Segunda Parte (1615). Con unos 2,1
@@ -206,11 +206,38 @@ Salidas completas: `entregables/F16_sin_borradores.txt` y `entregables/F16_con_b
 5. Se corrigió un error del simulador: el precio del capataz subía con los que contrataba el gerente (se volvía
    infinito). Ahora sube solo con los comprados. La línea sin borradores pasó de 56 a 51 días.
 
-**Pendiente de decisión del usuario:** o la primera línea pasa a ser un hito de ~2 semanas (como el primer Infinity de
+**Decidido (D64): camino (a)**, más el virrey del camino (b) (§7.6). Lo que estaba pendiente: o la primera línea pasa a ser un hito de ~2 semanas (como el primer Infinity de
 Antimatter Dimensions) y los 2 meses quedan para la oración, o hay que darles más profundidad a las compras dentro del
 borrador (más niveles de reclutadores) para poder estirarlo sin horas vacías.
 
+### 7.6 El virrey (2026-12-07)
+Un tercer nivel de reclutador: **el virrey contrata gerentes** (0,01 por segundo; precio 2×10^11 maravedís, ×1,8 cada uno).
+Con él, los borradores largos siguen teniendo qué comprar, y eso deja subir el requisito a 10^(9 + 0,7·n) sin horas
+vacías. Se arregló el mismo error que con el capataz: el precio del gerente sube solo con los comprados.
+Resultados (`node tools/simular_partida.mjs 15 120`, salida en `entregables/F16_con_virrey.txt`):
+
+| 15 partidas | Sin borradores | Borradores | Borradores + virrey, requisito +0,7 |
+|---|---|---|---|
+| Línea entera | 51,4 d (35–78) | 11,2 d (6,4–14,7) | **15,0 d (10,1–18,8)** |
+| Horas sin nada que comprar | 86 % | 1,0 % | **0,8 %** |
+| Peor espera sin hacer nada | 4,2 d | 2,1 h | **1,9 h** |
+| Borradores | — | 30–37 | **24–30** (primero a las 6,4 h) |
+
+Medianas de los hitos con virrey: «EN U» 4,3 h · «EN UN LUGAR» 9 h · «EN UN LUGAR DE» 33 h · «…DE LA» 2,5 d ·
+«…LA M» 7,6 d · «…LA MAN» 11 d · línea 15 d. Cumple el criterio de F16 con la meta nueva (D64).
+
+**Cargos de época (nombres para la pantalla; en el código siguen capataz/gerente/virrey):** capataz → **mayordomo**
+(el que manda en la hacienda) → **virrey** (el rey no puede estar en todas partes). Más arriba, para capas futuras:
+**Consejo de Indias** y **el Rey** («Felipe III firma tu granja»).
+
 ## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
+- **Juan de la Cuesta, impresor (le gustó al usuario):** imprimió la primera edición en 1605. Cuando aparece la
+  imprenta como mejora de tinta, la ley dice «Juan de la Cuesta, impresor, a su servicio».
+- **La ínsula Barataria:** Sancho gobierna una ínsula de mentira en la Segunda Parte. Legendario del virrey: «Sancho,
+  gobernador»: reclutador carísimo que dura poco y se va con un discurso («desnudo nací, desnudo me hallo»).
+- **Sin blanca:** la blanca era medio maravedí; si la granja llega a cero, queda «sin blanca».
+- **La tasa de 1605:** la primera edición costaba 290 maravedís y medio (3,5 por pliego). Precio de Publicar. Verificar
+  el dato contra la tasa antes de mostrarlo.
 - **La tilde (le gustó al usuario, 2026-12-07):** el teclado arranca sin tildes; ponerlas es una mejora cara que
   agrega Á É Í Ó Ú al azar (más teclas, P más chica). Al comprarla, la ley dice: «tu mono sabe dónde va la tilde, la
   RAE está orgullosa».
@@ -250,6 +277,6 @@ borrador (más niveles de reclutadores) para poder estirarlo sin horas vacías.
   pausar / despedir, mejor comienzo con festejo, ley con λ e Índice Cervantes, guardado en `localStorage` y progreso
   sin conexión (calculado con la regla 4).
 - Criterio de salida: el simulador con los precios de esa versión da «EN UN» en menos de 1 h, «EN UN LUGAR» en
-  menos de 1 día y la línea con una mediana de ~2 meses, y el jugador automático compra algo al menos una vez por
+  menos de 1 día y la línea con una mediana de ~2 semanas (D64), menos del 2 % de horas vacías, y el jugador automático compra algo al menos una vez por
   hora de juego. El usuario la juega 30 min y dice si engancha.
-- Antes de esa fase: diseñar los Borradores en el simulador (§7.4, punto 0).
+- Entran también los Borradores (§7.5–7.6) y la tinta, el virrey y los maravedís. Hecho antes: Borradores en el simulador (F16).
