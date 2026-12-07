@@ -9,7 +9,7 @@ Un juego incremental donde gestionás una granja de monos que teclean al azar pa
 «EN UN LUGAR DE LA MANCHA». Cada mejora cambia **probabilidades reales**, y el juego siempre muestra cuánto falta de
 verdad. A lo lejos: gente compitiendo por la mejor granja (§9).
 
-**Meta de tiempo (decisión del usuario, 2026-12-06):** la primera línea tiene que tardar **unos 2 meses** de partida,
+**Meta de tiempo (lo pidió el usuario, 2026-12-06):** la primera línea tiene que tardar **unos 2 meses** de partida,
 con hitos que se sigan festejando todo el camino. Después se itera sobre lo ya logrado (§6).
 
 ## 1. Las reglas de rigor (la constitución del juego)
@@ -101,7 +101,7 @@ monos teclean ──► palabras (≥2 letras) ──► plata ──► contrat
 2. **Borradores (reinicio chico, dentro de la partida):** como los Dimension Boost o las Galaxias de Antimatter
    Dimensions. Tirás el borrador: se reinician plata y monos, pero el mejor comienzo queda, y cada letra lograda da un
    multiplicador permanente de ritmo. Así los 2 meses son decenas de borradores, cada uno más rápido que el anterior.
-   Esta es la iteración sobre lo anterior que pidió el usuario. Rigor: el multiplicador es de ritmo, nunca de P.
+   Así se itera sobre lo que ya lograste, como pidió el usuario. Rigor: el multiplicador es de ritmo, nunca de P.
 3. **Publicar (primer reinicio grande):** cuando sale la línea entera, publicás la primera edición. La granja se reinicia y
    ganás **Ediciones** (multiplicadores permanentes). La meta sigue: la oración, el párrafo, el capítulo I…
 4. **Pierre Menard (segundo reinicio grande):** en el cuento de Borges, Menard escribe el Quijote palabra por palabra sin
