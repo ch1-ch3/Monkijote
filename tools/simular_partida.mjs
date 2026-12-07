@@ -22,7 +22,7 @@ const L = G.L, E = process.env, num = (k, d) => (E[k] != null ? +E[k] : d);
 const C = G.CONF;
 G.configurar({
   banana: { crece: num('B_CRECE', C.banana.crece) },
-  capataz: { crece: num('C_CRECE', C.capataz.crece) },
+  capataz: { crece: num('C_CRECE', C.capataz.crece), precio: num('C_PRECIO', C.capataz.precio) },
   capatazP: { crece: num('CP_CRECE', C.capatazP.crece), tasa: num('CP_TASA', C.capatazP.tasa) },
   gerente: { crece: num('G_CRECE', C.gerente.crece) },
   virrey: { precio: num('V_PRECIO', C.virrey.precio), crece: num('V_CRECE', C.virrey.crece), tasa: num('V_TASA', C.virrey.tasa) },
@@ -31,12 +31,17 @@ G.configurar({
   releer: num('RELEER', C.releer),
   pluma: { efecto: num('P_EF', C.pluma.efecto) }, silbato: { efecto: num('S_EF', C.silbato.efecto) },
   imprenta: { efecto: num('I_EF', C.imprenta.efecto) },
-  reparto: !!E.REP, valor: num('VALOR', C.valor), jefeFila: num('JEFE', C.jefeFila), capuExp: E.CAPU != null ? +E.CAPU : C.capuExp,
+  reparto: E.REP === '0' ? false : E.REP ? true : C.reparto, valor: num('VALOR', C.valor), jefeFila: num('JEFE', C.jefeFila),
+  capuExp: E.CAPU != null ? +E.CAPU : C.capuExp, plataInicial: num('PLATA0', C.plataInicial),
 });
-// Prueba D66: REP="chimpance:6,mandril:2,capuchino:2" (pesos); REP2 y CAMBIO (horas de borrador) para cambiar de
-// reparto a mitad de cada borrador.
+// Precios de los monos (js/incremental/modelo.js, los mismos del juego): PRECIO_macaco=400, CRECE_macaco=1.2, etc.
+for (const [k, v] of Object.entries(E)) {
+  const m = /^(PRECIO|CRECE)_(\w+)$/.exec(k); if (m && M.TIPOS[m[2]]) M.TIPOS[m[2]][m[1].toLowerCase()] = +v;
+}
+// Reparto (D66): por defecto el del juego (CONF.repDefecto, si CONF.reparto está prendido). REP="chimpance:6,mandril:2"
+// pisa los pesos; REP=0 lo apaga. REP2 y CAMBIO (horas de borrador) para cambiar de reparto a mitad de cada borrador.
 const leerRep = x => Object.fromEntries(x.split(',').map(y => y.split(':')).map(([t, w]) => [t, +w]));
-const REP = E.REP ? leerRep(E.REP) : null, REP2 = E.REP2 ? leerRep(E.REP2) : null, CAMBIO = num('CAMBIO', 1e9) * 3600;
+const REP = !C.reparto ? null : E.REP && E.REP !== '0' && E.REP !== '1' ? leerRep(E.REP) : { ...C.repDefecto }, REP2 = E.REP2 ? leerRep(E.REP2) : null, CAMBIO = num('CAMBIO', 1e9) * 3600;
 // El jugador automático reparte la tinta en ciclo (i imprenta, p pluma, s silbato).
 const CICLO = E.CICLO ?? 'ipis';
 const { ingreso, lgTasa, mult, reclut } = G;
@@ -95,7 +100,7 @@ function correr(semilla) {
     if (compro) p.acciones.push(p.t);
     if (p.t >= proxLog) { log.push({ t: p.t, plata: p.plata, ing: ingreso(p), lgL: lgTasa(p, L), mejor: p.mejor,
       m: JSON.stringify(Object.fromEntries(Object.entries(p.sec).map(([k, v]) => [k, v.monos]))), b: p.bananas, mem: p.sec.biblioteca.memoria, cap: p.capataz, ger: p.gerente, cp: p.capP,
-      nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += 6 * 3600; }
+      nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += num("LOG_MIN", 360) * 60; }
     const tr = p.t - p.tBorr;
     if (REP) p.rep = REP2 && tr >= CAMBIO ? REP2 : REP;
     G.avanzar(p, dt, rnd);
@@ -124,7 +129,7 @@ function huecos(p) {
 }
 
 const fmt = t => t == null ? '—' : t < 3600 ? (t / 60).toFixed(1) + ' min' : t < 172800 ? (t / 3600).toFixed(1) + ' h' : (t / 86400).toFixed(1) + ' d';
-console.log(CON_BORRADORES ? `Con borradores · requisito 10^(${C.tinta.desde} + ${C.tinta.paso}·n), 1 tinta por borrador · releer ×${C.releer} · ciclo ${CICLO}: pluma ritmo ×${C.pluma.efecto} · silbato reclutadores ×${C.silbato.efecto} · imprenta maravedís ×${C.imprenta.efecto}${C.conVirrey ? ' · con virrey' : ''}` : 'Sin borradores');
+console.log((REP ? `Reparto ${JSON.stringify(REP)} · valor ${C.valor} · jefe de fila ^${C.jefeFila} · capuchino ^${C.capuExp}\n` : 'Sin reparto\n') + (CON_BORRADORES ? `Con borradores · requisito 10^(${C.tinta.desde} + ${C.tinta.paso}·n), 1 tinta por borrador · releer ×${C.releer} · ciclo ${CICLO}: pluma ritmo ×${C.pluma.efecto} · silbato reclutadores ×${C.silbato.efecto} · imprenta maravedís ×${C.imprenta.efecto}${C.conVirrey ? ' · con virrey' : ''}` : 'Sin borradores'));
 const res = [];
 for (let c = 0; c < corridas; c++) {
   const { p, log } = correr(12345 + c * 7919);

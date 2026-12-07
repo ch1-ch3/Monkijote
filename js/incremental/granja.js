@@ -17,16 +17,18 @@ export const CONF = {
   virrey: { precio: 2e11, crece: 1.8, sueldo: 5000, tasa: 0.01 },       // contrata gerentes
   conVirrey: true,
   // Borrador n (desde 0): hay que haber ganado 10^(desde + paso·n) maravedís en él. Da 1 tinta.
-  tinta: { desde: 9, paso: 0.7 },
+  tinta: { desde: 9, paso: 1 },                             // F17 (D66): 0,7 → 1 con el Reparto
   releer: 1.02,                                             // ritmo por cada letra del mejor comienzo ya releída
   pluma: { efecto: 1.1 },                                   // ritmo de todos los monos
   silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
   imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
   plataInicial: 20,
-  // Prueba D66 (apagada): los capataces traen contratos por valor (maravedís de precio base por segundo, `valor`
-  // por capataz) y el jugador reparte entre especies (p.rep). jefeFila: el mandril multiplica el ritmo de su sector
-  // por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp (null = +50 % lineal).
-  reparto: false, valor: 0.5, jefeFila: 0, capuExp: null,
+  // Reparto (D66, ajustado en F17: DISENO §7.7): los capataces traen contratos por valor (maravedís de precio base por
+  // segundo, `valor` por capataz) y el jugador los reparte entre especies (p.rep). jefeFila: el mandril multiplica el
+  // ritmo de su sector por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp
+  // (null = +50 % lineal, el de modelo.js). Con reparto: false vuelve el capataz de chimpancés y el de aulladores.
+  reparto: true, valor: 0.03, jefeFila: 0.15, capuExp: 0.2,
+  repDefecto: { chimpance: 1, mandril: 1, capuchino: 1, aullador: 1 },   // el de partidas nuevas y guardadas sin p.rep
 };
 export function configurar(c) {
   for (const [k, v] of Object.entries(c)) {
@@ -44,9 +46,18 @@ export function nuevaGranja(p) {
   });
   return p;
 }
+// Las especies que traen los contratos del Reparto (el macaco se compra a mano: se satura en ~20).
+export const REPARTIBLES = ['chimpance', 'mandril', 'capuchino', 'aullador'];
+// Completa una partida (nueva o guardada antes del Reparto, sin p.rep) con lo que falte. Devuelve la misma.
+export function prepararPartida(p) {
+  if (!p.rep || typeof p.rep !== 'object') p.rep = { ...CONF.repDefecto };
+  for (const t of REPARTIBLES) if (!(p.rep[t] >= 0)) p.rep[t] = 0;
+  if (!p.repFrac || typeof p.repFrac !== 'object') p.repFrac = {};
+  return p;
+}
 export function nuevaPartida() {
   return nuevaGranja({ t: 0, mejor: 0, linea: null, hitos: [], tinta: 0, pluma: 0, silbato: 0, imprenta: 0,
-    releidas: 0, borradores: [], rep: { chimpance: 1 } });
+    releidas: 0, borradores: [], rep: { ...CONF.repDefecto } });
 }
 
 // ---------------- Multiplicadores y tasas ----------------
@@ -54,6 +65,13 @@ const nCompras = (p, k) => p.compras[k] || 0;
 export const precioMono = (p, t) => M.TIPOS[t].precio * Math.pow(M.TIPOS[t].crece, nCompras(p, t));
 export const ritmoPerm = p => Math.pow(CONF.pluma.efecto, p.pluma) * Math.pow(CONF.releer, p.releidas);
 export const reclut = p => Math.pow(CONF.silbato.efecto, p.silbato);
+// Reparto: maravedís de precio base por segundo que traen los capataces, y monos por segundo de cada especie.
+export const contratosPorSeg = p => p.capataz * CONF.valor * reclut(p);
+export function traePorSeg(p) {
+  const rep = p.rep || CONF.repDefecto, tot = REPARTIBLES.reduce((a, t) => a + (rep[t] || 0), 0), v = contratosPorSeg(p), o = {};
+  for (const t of REPARTIBLES) o[t] = tot > 0 ? v * (rep[t] || 0) / tot / M.TIPOS[t].precio : 0;
+  return o;
+}
 export const mult = p => Math.pow(CONF.banana.efecto, p.bananas) * ritmoPerm(p);
 export const multPlata = p => Math.pow(CONF.imprenta.efecto, p.imprenta);
 export const hojas = p => Object.values(p.sec).map(s => {
@@ -133,9 +151,9 @@ export function avanzar(p, dt, rnd) {
   p.gerFrac += p.virrey * CONF.virrey.tasa * r * dt; const ng = Math.floor(p.gerFrac); p.gerFrac -= ng; p.gerente += ng;
   p.capFrac += p.gerente * CONF.gerente.tasa * r * dt; const nc = Math.floor(p.capFrac); p.capFrac -= nc; p.capataz += nc;
   if (CONF.reparto) {
-    const v = p.capataz * CONF.valor * r * dt, tot = Object.values(p.rep).reduce((a, b) => a + b, 0) || 1;
-    for (const [t, w] of Object.entries(p.rep)) {
-      const fr = (p.repFrac[t] || 0) + v * (w / tot) / M.TIPOS[t].precio, n = Math.floor(fr); p.repFrac[t] = fr - n;
+    const trae = traePorSeg(p); p.repFrac ||= {};
+    for (const t of REPARTIBLES) {
+      const fr = (p.repFrac[t] || 0) + trae[t] * dt, n = Math.floor(fr); p.repFrac[t] = fr - n;
       const m = p.sec[t === 'aullador' ? 'palabras' : 'plata'].monos; m[t] = (m[t] || 0) + n;
     }
   } else {

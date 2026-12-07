@@ -4,8 +4,9 @@
 import * as M from './modelo.js';
 import * as G from './granja.js';
 import { randFloat } from '../rng.js';
+import { CLAVE_BASE, mostrarCartel, yaVisto } from './cartel.js';
 
-const CLAVE = 'monkijote.incremental.v1';
+const CLAVE = CLAVE_BASE;
 const qs = new URLSearchParams(location.search);
 const VEL = Math.max(0, +qs.get('vel') || 1);
 const $ = id => document.getElementById(id);
@@ -48,7 +49,7 @@ function cargar() {
   try {
     const g = JSON.parse(localStorage.getItem(CLAVE));
     if (!g || !g.p) return false;
-    p = g.p; diario = g.diario || []; gags = g.gags || {};
+    p = G.prepararPartida(g.p); diario = g.diario || []; gags = g.gags || {};
     return g.guardado;
   } catch { return false; }
 }
@@ -107,11 +108,17 @@ function gagsDePlata() {
 
 // ---------------- Tienda ----------------
 const DESC = {
-  capataz: () => `contrata ${coma(String(G.CONF.capataz.tasa))} chimpancés por segundo`,
+  capataz: () => G.CONF.reparto ? `trae contratos por ${coma(String(G.CONF.valor))} maravedís de precio base por segundo (van según el Reparto)`
+    : `contrata ${coma(String(G.CONF.capataz.tasa))} chimpancés por segundo`,
   capatazP: () => `contrata ${G.CONF.capatazP.tasa * 3600 < 1 ? coma((G.CONF.capatazP.tasa * 3600).toFixed(2)) : Math.round(G.CONF.capatazP.tasa * 3600)} aulladores por hora`,
   gerente: () => `contrata ${coma(String(G.CONF.gerente.tasa))} capataces por segundo (el que manda en la hacienda)`,
   virrey: () => `contrata ${coma(String(G.CONF.virrey.tasa))} mayordomos por segundo. El rey no puede estar en todas partes.`,
   banana: () => `ritmo ×${coma(String(G.CONF.banana.efecto))} a todos los monos`,
+};
+// Poderes que dependen de CONF (D66): el texto sale de los mismos números que usa la cuenta.
+const PODER = {
+  mandril: () => G.CONF.jefeFila ? `Jefe de fila: 4 veces más rápido, y además el ritmo de todo su sector ×(1 + mandriles)^${coma(String(G.CONF.jefeFila))}.` : null,
+  capuchino: () => G.CONF.capuExp != null ? `Economista: maravedís de su sector ×(1 + capuchinos)^${coma(String(G.CONF.capuExp))}. No toca la probabilidad.` : null,
 };
 function cuantos(op) {
   if (op.tipo) return p.sec[op.sec].monos[op.tipo] || 0;
@@ -134,12 +141,42 @@ function dibujarTienda() {
     b.hidden = false;
     b.querySelector('.nom').textContent = `${op.nombre} · ${fmtNum(cuantos(op))}`;
     b.querySelector('.precio').textContent = fmtNum(op.precio);
-    const d = op.tipo ? M.TIPOS[op.tipo].poder : DESC[op.id]?.() ?? '';
+    const d = op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '';
     const desc = b.querySelector('.desc'); if (desc.textContent !== d) desc.textContent = d;
     b.disabled = op.precio > p.plata;
   }
   const vivos = new Set(ops.map(o => o.id));
   for (const [id, b] of botones) if (!vivos.has(id)) b.hidden = true;
+}
+// ---------------- Reparto (D66) ----------------
+// Aparece con el primer capataz (o si ya se vio su cartel). Los pesos van de 0 a 10; lo que trae cada especie sale de
+// G.traePorSeg, la misma cuenta que usa G.avanzar.
+const verReparto = () => G.CONF.reparto && (p.capataz > 0 || yaVisto(localStorage, 'reparto'));
+function armarReparto() {
+  $('repFilas').innerHTML = G.REPARTIBLES.map(t => `<div class="rep" data-t="${t}">
+    <label for="rep-${t}">${M.TIPOS[t].nombre}</label><input id="rep-${t}" type="range" min="0" max="10" step="1">
+    <span class="peso"></span><span class="trae"></span></div>`).join('');
+  $('repFilas').addEventListener('input', e => {
+    const fila = e.target.closest('[data-t]'); if (!fila) return;
+    p.rep[fila.dataset.t] = +e.target.value; dibujarReparto(); guardar();
+  });
+}
+function dibujarReparto() {
+  const caja = $('reparto'), ver = verReparto();
+  caja.hidden = !ver; if (!ver) return;
+  if (!$('repFilas').firstChild) armarReparto();
+  const v = G.contratosPorSeg(p), trae = G.traePorSeg(p), tot = G.REPARTIBLES.reduce((a, t) => a + (p.rep[t] || 0), 0);
+  $('repResumen').innerHTML = `Tus ${fmtNum(p.capataz)} capataces traen contratos por <b>${fmtNum(v)}</b> maravedís de precio base por segundo.` +
+    (tot ? '' : ' <span class="aviso">Con todo en cero, los contratos se pierden.</span>');
+  for (const fila of $('repFilas').children) {
+    const t = fila.dataset.t, w = p.rep[t] || 0, r = trae[t] || 0, inp = fila.querySelector('input');
+    if (document.activeElement !== inp) inp.value = w;
+    fila.querySelector('.peso').textContent = w;
+    const falta = r > 0 ? (1 - ((p.repFrac || {})[t] || 0)) / r : Infinity;
+    fila.querySelector('.trae').textContent = r <= 0 ? 'no trae ninguno' :
+      `${tot ? Math.round(100 * w / tot) : 0} % · ${r * 3600 >= 1 ? fmtNum(r * 3600) + ' por hora' : 'uno cada ' + fmtT(1 / r)} · el próximo en ${fmtT(falta)}`;
+  }
+  if (!gags.cartelReparto) { gags.cartelReparto = true; mostrarCartel('reparto'); }
 }
 function dibujarMonos() {
   const filas = [];
@@ -232,7 +269,7 @@ function dibujar() {
   $('ingreso').textContent = `${ing >= 0 ? '+' : ''}${fmtNum(ing)}/s`;
   $('ingreso').className = ing >= 0 ? 'tenue' : 'mal';
   $('tinta').textContent = fmtNum(p.tinta);
-  dibujarComienzo(); dibujarTienda(); dibujarMonos(); dibujarLey(); dibujarBorrador();
+  dibujarComienzo(); dibujarTienda(); dibujarReparto(); dibujarMonos(); dibujarLey(); dibujarBorrador();
 }
 
 // ---------------- Arranque ----------------

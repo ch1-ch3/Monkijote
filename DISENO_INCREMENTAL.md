@@ -256,6 +256,39 @@ usuario juegue: un humano no juega como el jugador automático.
 (el que manda en la hacienda) → **virrey** (el rey no puede estar en todas partes). Más arriba, para capas futuras:
 **Consejo de Indias** y **el Rey** («Felipe III firma tu granja»).
 
+### 7.7 Reparto (D66, F17, 2026-12-07)
+Los capataces ya no contratan chimpancés: traen **contratos por valor** (`valor` maravedís de precio base por segundo
+cada uno, ×silbato) y el jugador los **reparte** con pesos entre chimpancé, mandril, capuchino y aullador (el capataz de
+aulladores desaparece; el macaco se sigue comprando a mano). Cada especie recibe su parte del valor dividida por su
+precio base. El **mandril es jefe de fila**: ritmo de su sector ×(1 + mandriles)^a (no toca P: multiplica a todos los
+del sector por igual). El **capuchino**: maravedís del sector ×(1 + capuchinos)^c. Parámetros en `CONF` de
+`js/incremental/granja.js`, que el simulador lee de ahí (pisables con REP, JEFE, CAPU, VALOR, T_PASO, PRECIO_x, CRECE_x).
+
+Barrido completo en `entregables/F17_reparto_barrido.md`. Lo que se aprendió:
+- Con a = c = 0,5 todo iba 4× más rápido (2,5 d). Los exponentes y el paso de la tinta mueven poco (3,7–6,4 d en todo el
+  rango probado): la palanca es **`valor`** una vez que los exponentes son chicos.
+- «EN UN» en <1 h (§11) no se cumplía ni antes (4,6 h): es el arranque, antes del primer capataz. Se arregló con el
+  **macaco a 150** (antes 4000: el cartel llega a los ~20 min) y el **chimpancé ×1,10** (antes ×1,12).
+- Paso de tinta 1,5 sube las horas vacías a 3–8 %; 1,0 no.
+
+**Elegido:** a = 0,15 · c = 0,2 · valor 0,03 · requisito 10^(9 + 1·n) · macaco 150 · chimpancé ×1,10 · reparto por
+defecto 1:1:1:1 (también para partidas guardadas sin reparto). Resultado (`node tools/simular_partida.mjs 15 40`,
+`entregables/F17_reparto_sim.txt`):
+
+| 15 partidas | Antes (F17, sin Reparto) | Reparto D66 crudo (a = c = 0,5) | **Reparto ajustado** |
+|---|---|---|---|
+| Línea entera | 11,2 d (7,7–15,5) | 2,5 d | **13,8 d (12,2–15,2)** |
+| «EN UN» | 4,6 h | — | **44 min** |
+| «EN UN LUGAR» | 9,5 h | — | **10,1 h** |
+| Horas vacías | 1,1 % | 0 % | **0,4 %** (peor espera 1,5 h) |
+
+**Una especie sola no alcanza** (5 partidas, 40 días, mismos parámetros): solo chimpancés, solo mandriles, solo
+capuchinos o solo aulladores no llegan a la línea en 40 días; capuchinos o aulladores solos dejan además 84–96 % de
+horas sin nada que comprar. La estrategia es mezclar.
+
+En el juego aparece con el primer capataz y abre su **cartel pergamino** (D67, `js/incremental/cartel.js`: molde
+reusable para las próximas mecánicas; se ve una sola vez, guardado en `monkijote.incremental.v1.carteles`).
+
 ## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
 - **Juan de la Cuesta, impresor (le gustó al usuario):** imprimió la primera edición en 1605. Cuando aparece la
   imprenta como mejora de tinta, la ley dice «Juan de la Cuesta, impresor, a su servicio».

@@ -70,5 +70,63 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   ok(cerca(G.indiceCervantes(p), G.lgTasa(p, L) + Math.log10(365.25 * 86400)), 'Índice Cervantes = −log10(años esperados)');
 }
 
+// 6) Reparto (D66): los contratos se reparten según los pesos, a precio base.
+{
+  const guardado = { reparto: G.CONF.reparto, valor: G.CONF.valor };
+  G.configurar({ reparto: true, valor: 0.5 });
+  const p = G.nuevaPartida(); p.capataz = 40; p.rep = { chimpance: 3, mandril: 1, capuchino: 0, aullador: 0 };
+  const v = G.contratosPorSeg(p), trae = G.traePorSeg(p);
+  ok(cerca(v, 40 * 0.5 * G.reclut(p)), 'contratos = capataces · valor · silbato (maravedís de precio base por segundo)');
+  ok(cerca(trae.chimpance, v * 0.75 / M.TIPOS.chimpance.precio) && cerca(trae.mandril, v * 0.25 / M.TIPOS.mandril.precio) &&
+    trae.capuchino === 0 && trae.aullador === 0, 'cada especie recibe su parte del valor / su precio base');
+  let s = 1; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) + 0.5) / 4294967296;
+  const ch0 = p.sec.plata.monos.chimpance, T = 3600;
+  for (let i = 0; i < T; i++) G.avanzar(p, 1, rnd);
+  const ch = p.sec.plata.monos.chimpance - ch0, ma = p.sec.plata.monos.mandril || 0;
+  ok(Math.abs(ch - trae.chimpance * T) <= 1 && Math.abs(ma - trae.mandril * T) <= 1 && !p.sec.plata.monos.capuchino && !p.sec.palabras.monos.aullador,
+    `en 1 h llegan ${ch} chimpancés y ${ma} mandriles (esperados ${(trae.chimpance * T).toFixed(1)} y ${(trae.mandril * T).toFixed(1)}); peso 0 no trae`);
+  p.rep = { chimpance: 0, mandril: 0, capuchino: 0, aullador: 0 };
+  ok(Object.values(G.traePorSeg(p)).every(x => x === 0), 'con todo en cero no llega nadie');
+  G.configurar(guardado);
+}
+
+// 7) Jefe de fila y capuchino aplican sus exponentes; el ritmo no toca P (regla 1).
+{
+  const guardado = { jefeFila: G.CONF.jefeFila, capuExp: G.CONF.capuExp };
+  const p = G.nuevaPartida(); p.sec.plata.monos.chimpance = 100; p.sec.plata.monos.mandril = 7; p.sec.plata.monos.capuchino = 15;
+  G.configurar({ jefeFila: 0, capuExp: 0 });
+  const h0 = G.hojas(p)[0], P0 = lgPLetras(p);
+  G.configurar({ jefeFila: 0.3, capuExp: 0.2 });
+  const h1 = G.hojas(p)[0];
+  ok(cerca(h1.R, h0.R * Math.pow(8, 0.3)), 'jefe de fila: ritmo del sector ×(1 + mandriles)^a');
+  ok(cerca(h1.plata, Math.pow(16, 0.2)) && cerca(M.plataPorSeg(h1), M.plataPorSeg(h0) * Math.pow(8, 0.3) * Math.pow(16, 0.2)),
+    'capuchino: maravedís del sector ×(1 + capuchinos)^c');
+  ok(lgPLetras(p) === P0, 'el jefe de fila no cambia P por posición');
+  G.configurar(guardado);
+}
+
+// 8) Una partida guardada sin p.rep (de antes del Reparto) carga con el reparto por defecto y sigue andando.
+{
+  const vieja = JSON.parse(JSON.stringify(G.nuevaPartida())); delete vieja.rep; delete vieja.repFrac; vieja.capataz = 5;
+  const p = G.prepararPartida(vieja);
+  ok(JSON.stringify(p.rep) === JSON.stringify(G.CONF.repDefecto) && p.repFrac && typeof p.repFrac === 'object', 'sin p.rep: toma CONF.repDefecto');
+  let s = 7; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) + 0.5) / 4294967296;
+  for (let i = 0; i < 600; i++) G.avanzar(p, 1, rnd);
+  ok(Object.values(p.sec).every(x => Object.values(x.monos).every(n => Number.isFinite(n))) && Number.isFinite(p.plata), 'y avanza sin NaN');
+  const nueva = G.prepararPartida(G.nuevaPartida());
+  ok(JSON.stringify(nueva.rep) === JSON.stringify(G.CONF.repDefecto), 'una partida nueva arranca con el mismo reparto');
+}
+
+// 9) El cartel de primera vez se marca como visto (clave base del juego + .carteles).
+{
+  const { CLAVE_BASE, yaVisto, marcarVisto, CARTELES } = await import('../js/incremental/cartel.js');
+  const datos = {}, almacen = { getItem: k => datos[k] ?? null, setItem: (k, v) => { datos[k] = String(v); } };
+  ok(CARTELES.reparto && !yaVisto(almacen, 'reparto'), 'el cartel del Reparto existe y al principio no está visto');
+  marcarVisto(almacen, 'reparto');
+  ok(yaVisto(almacen, 'reparto') && Object.keys(datos).join() === `${CLAVE_BASE}.carteles`, 'marcado: queda guardado con la clave base del juego');
+  ok(!yaVisto(almacen, 'otro'), 'marcar uno no marca los demás');
+  datos[`${CLAVE_BASE}.carteles`] = '{roto'; ok(!yaVisto(almacen, 'reparto'), 'un guardado roto no rompe (se vuelve a mostrar)');
+}
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);
