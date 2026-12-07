@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monkijote · la granja</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="assets/fonts/Web437_IBM_VGA_8x16.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="css/juego.css">
+<meta name="theme-color" content="#0f141b">
+</head>
+<body>
+<header id="arriba">
+  <h1>MONKIJOTE <small>la granja</small></h1>
+  <div id="caja">
+    <div><span class="etq">Maravedís</span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
+    <div><span class="etq">Tinta</span> <b id="tinta">0</b></div>
+  </div>
+</header>
+
+<section id="hoja" aria-label="Mejor comienzo">
+  <div class="etq">Mejor comienzo</div>
+  <div id="comienzo"></div>
+  <div id="festejo" aria-live="polite"></div>
+</section>
+
+<main>
+  <section id="tienda" aria-label="Comprar">
+    <h2>Comprar</h2>
+    <div id="compras"></div>
+    <h2>Monos</h2>
+    <div id="monos"></div>
+  </section>
+
+  <section id="derecha">
+    <section id="ley" aria-label="La ley">
+      <h2>La ley</h2>
+      <div id="leyTexto"></div>
+    </section>
+
+    <section id="borrador" aria-label="Borrador">
+      <h2>Borrador</h2>
+      <div id="borrTexto"></div>
+      <div class="barra"><div id="borrBarra"></div></div>
+      <button id="tirar" type="button">Tirar el borrador</button>
+      <div id="mejorasTinta"></div>
+    </section>
+
+    <section id="diario" aria-label="Diario">
+      <h2>Diario</h2>
+      <ol id="eventos"></ol>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <button id="borrarPartida" type="button">Empezar de cero</button>
+  <span class="tenue">Se guarda solo. La granja sigue trabajando aunque cierres la pestaña.</span>
+</footer>
+<script type="module" src="js/incremental/juego.js"></script>

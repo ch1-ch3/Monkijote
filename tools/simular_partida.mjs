@@ -5,178 +5,95 @@
 // comienzo nuevo en un paso dt es max{k : U < 1 - e^(-λ_k·dt)} con un único U (acoplamiento monótono: ver un comienzo
 // de largo k implica ver todos los más cortos). La plata usa su valor esperado (son miles de palabras por paso).
 //
-// Borradores (DISENO §6.2): tirar el borrador reinicia plata, monos y mejoras de la granja; quedan el mejor comienzo,
-// la tinta y lo que se compró con tinta. Rigor: todo lo que da la tinta es RITMO (tiros por segundo) o reclutamiento,
-// nunca la probabilidad de una letra.
+// La economía (precios, Borradores, el paso del tiempo) está en js/incremental/granja.js, la misma que usa el juego.
+// Acá quedan el jugador automático y los informes. Los modos de tinta que se descartaron en F16 (tinta exponencial
+// tipo Infinity Points, precios geométricos) están descritos en DISENO §7.5.
 import * as M from '../js/incremental/modelo.js';
+import * as G from '../js/incremental/granja.js';
 
 const args = process.argv.slice(2), flags = new Set(args.filter(a => a.startsWith('--')));
 const nums = args.filter(a => !a.startsWith('--'));
 const corridas = +nums[0] || 5, dias = +nums[1] || 30;
 const CON_BORRADORES = !flags.has('--sin-borradores');
-const L = M.LINEA.length;
+const L = G.L, E = process.env, num = (k, d) => (E[k] != null ? +E[k] : d);
 
-// Mejoras globales (precio inicial, crecimiento): bananas = ritmo x1,5 a todos; memoria = +1 letra al orangután.
-const BANANA = { precio: 2000, crece: +(process.env.B_CRECE ?? 12) };
-const MEMORIA = [5e4, 5e6, 5e8, 5e10];
-// Reclutadores (como las dimensiones de Antimatter Dimensions): capataz contrata chimpancés; gerente, capataces;
-// virrey, gerentes (CON_VIRREY=0 lo saca).
-const CAPATAZ = { precio: 2e4, crece: +(process.env.C_CRECE ?? 1.4), sueldo: 2, tasa: 0.05 }, CAPATAZ_P = { precio: 5e6, crece: +(process.env.CP_CRECE ?? 1.5), sueldo: 50, tasa: +(process.env.CP_TASA ?? 0.00012) }, GERENTE = { precio: 2e7, crece: +(process.env.G_CRECE ?? 1.6), sueldo: 200, tasa: 0.02 };
-const VIRREY = { precio: +(process.env.V_PRECIO ?? 2e11), crece: +(process.env.V_CRECE ?? 1.8), sueldo: 5000, tasa: +(process.env.V_TASA ?? 0.01) };
-const CON_VIRREY = process.env.CON_VIRREY !== '0';
+// Los parámetros viven en js/incremental/granja.js (los del juego). Acá solo se pueden pisar para probar
+// (variables de entorno), sin tocar el juego.
+const C = G.CONF;
+G.configurar({
+  banana: { crece: num('B_CRECE', C.banana.crece) },
+  capataz: { crece: num('C_CRECE', C.capataz.crece) },
+  capatazP: { crece: num('CP_CRECE', C.capatazP.crece), tasa: num('CP_TASA', C.capatazP.tasa) },
+  gerente: { crece: num('G_CRECE', C.gerente.crece) },
+  virrey: { precio: num('V_PRECIO', C.virrey.precio), crece: num('V_CRECE', C.virrey.crece), tasa: num('V_TASA', C.virrey.tasa) },
+  conVirrey: E.CON_VIRREY !== '0',
+  tinta: { desde: num('T_DESDE', C.tinta.desde), paso: num('T_PASO', C.tinta.paso) },
+  releer: num('RELEER', C.releer),
+  pluma: { efecto: num('P_EF', C.pluma.efecto) }, silbato: { efecto: num('S_EF', C.silbato.efecto) },
+  imprenta: { efecto: num('I_EF', C.imprenta.efecto) },
+});
+// El jugador automático reparte la tinta en ciclo (i imprenta, p pluma, s silbato).
+const CICLO = E.CICLO ?? 'ipis';
+const { ingreso, lgTasa, mult, reclut } = G;
 
-// ---- Borradores: parámetros a ajustar ----
-// Para tirar el borrador n (desde 0) hay que haber ganado 10^(desde + paso·n) de plata en él (como el costo creciente
-// de los Dimension Boost). Tinta: 1 + una más por cada `raiz` órdenes de magnitud por encima del requisito.
-const TINTA = { desde: +(process.env.T_DESDE ?? 9), paso: +(process.env.T_PASO ?? 0.7), raiz: +(process.env.T_RAIZ ?? 99) };
-// Modo 'ad' (como los Infinity Points de Antimatter Dimensions): tinta = floor(10^((log10 ganado − desde)/raiz)), sin
-// requisito creciente; el jugador tira cuando la tinta que ganaría es al menos FACTOR veces la que juntó en toda la partida.
-const MODO = process.env.MODO ?? 'fijo', FACTOR = +(process.env.FACTOR ?? 1);
-// Releer el borrador: cada letra del mejor comienzo que ya estaba al tirarlo multiplica el ritmo.
-const RELEER = +(process.env.RELEER ?? 1.05);
-// Mejoras de tinta: precio = base · crece^nivel.
-const PLUMA = { base: 1, crece: +(process.env.P_CRECE ?? 3), efecto: +(process.env.P_EF ?? 1.1) };     // ritmo a todos los monos
-const SILBATO = { base: 2, crece: +(process.env.S_CRECE ?? 4), efecto: +(process.env.S_EF ?? 1.3) };   // ritmo de los reclutadores
-const IMPRENTA = { base: 1, crece: +(process.env.I_CRECE ?? 1.5), efecto: +(process.env.I_EF ?? 2) };
-// Modo 'fijo': cada mejora cuesta siempre 1 tinta (como los Dimension Boost: el premio por borrador es parejo) y el
-// jugador automático reparte en ciclo según CICLO (letras: i imprenta, p pluma, s silbato).
-const CICLO = process.env.CICLO ?? 'ipis'; // plata ×2 (no toca ritmo ni P)
+const copia = p => { const { acciones, borradores, hitos, ...r } = p; const q = JSON.parse(JSON.stringify(r)); q.borradores = borradores; return q; };
+const todas = p => [...G.opciones(p), ...G.opcionesOrangutan(p)];
 
-function nuevaGranja(p) {
-  Object.assign(p, {
-    plata: 20, ganado: 0, tBorr: 0,
-    sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
-    compras: {}, bananas: 0, capataz: 0, gerente: 0, gerCompras: 0, virrey: 0, gerFrac: 0, chimpFrac: 0, capFrac: 0, capP: 0, aullFrac: 0, capCompras: 0,
-  });
-}
-function nuevaPartida() {
-  const p = { t: 0, mejor: 0, linea: null, hitos: [], tinta: 0, pluma: 0, silbato: 0, imprenta: 0, releidas: 0, borradores: [], acciones: [] };
-  nuevaGranja(p); return p;
-}
-const nCompras = (p, k) => p.compras[k] || 0;
-const precioMono = (p, t) => M.TIPOS[t].precio * Math.pow(M.TIPOS[t].crece, nCompras(p, t));
-const ritmoPerm = p => Math.pow(PLUMA.efecto, p.pluma) * Math.pow(RELEER, p.releidas);
-const reclut = p => Math.pow(SILBATO.efecto, p.silbato);
-const mult = p => Math.pow(1.5, p.bananas) * ritmoPerm(p);
-const hojas = p => Object.values(p.sec).map(s => M.hoja(s, { bananas: mult(p) }));
-function ingreso(p) {
-  let s = 0; for (const h of hojas(p)) s += M.plataPorSeg(h);
-  s *= Math.pow(IMPRENTA.efecto, p.imprenta);
-  let sueldo = 0; for (const x of Object.values(p.sec)) sueldo += M.SUELDO(x);
-  return s - sueldo - p.capataz * CAPATAZ.sueldo - p.capP * CAPATAZ_P.sueldo - p.gerente * GERENTE.sueldo - p.virrey * VIRREY.sueldo;
-}
-function lgTasa(p, k) { let lg = -Infinity; for (const h of hojas(p)) lg = M.lgSuma(lg, M.lgTasaPrefijo(h, k)); return lg; }
-
-// Compras posibles: { nombre, precio, aplicar(p) } sobre una copia.
-function opciones(p) {
-  const o = [];
-  const mono = (t, sec) => ({ nombre: `${t}→${sec}`, precio: precioMono(p, t), aplicar: q => {
-    q.sec[sec].monos[t] = (q.sec[sec].monos[t] || 0) + 1; q.compras[t] = nCompras(q, t) + 1; } });
-  o.push(mono('chimpance', 'plata'), mono('mandril', 'plata'), mono('capuchino', 'plata'), mono('macaco', 'plata'));
-  o.push(mono('aullador', 'palabras'), mono('macaco', 'palabras'), mono('orangutan', 'biblioteca'));
-  o.push({ nombre: 'banana', precio: BANANA.precio * Math.pow(BANANA.crece, p.bananas), aplicar: q => { q.bananas++; } });
-  const m = p.sec.biblioteca.memoria;
-  // el primer orangután se evalúa junto con su primera memoria (solo, sin memoria, no mueve nada)
-  if (!p.sec.biblioteca.monos.orangutan) o.push({ nombre: 'orangutan+memoria 1', precio: precioMono(p, 'orangutan') + MEMORIA[0], aplicar: q => {
-    q.sec.biblioteca.monos.orangutan = 1; q.compras.orangutan = nCompras(q, 'orangutan') + 1; q.sec.biblioteca.memoria = 1; } });
-  if (m < 4 && p.sec.biblioteca.monos.orangutan) o.push({ nombre: `memoria ${m + 1}`, precio: MEMORIA[m], aplicar: q => { q.sec.biblioteca.memoria++; } });
-  // el precio del capataz sube con los comprados, no con los que contrata el gerente
-  o.push({ nombre: 'capataz', precio: CAPATAZ.precio * Math.pow(CAPATAZ.crece, p.capCompras), aplicar: q => { q.capataz++; q.capCompras++; } });
-  // capataz de palabras: contrata aulladores (con su sueldo); se valora por los que trae en 1 h
-  o.push({ nombre: 'capataz palabras', precio: CAPATAZ_P.precio * Math.pow(CAPATAZ_P.crece, p.capP), aplicar: q => { q.capP++;
-    q.sec.palabras.monos.aullador = (q.sec.palabras.monos.aullador || 0) + CAPATAZ_P.tasa * reclut(q) * 3600; } });
-  if (p.capataz >= 5) o.push({ nombre: 'gerente', precio: GERENTE.precio * Math.pow(GERENTE.crece, p.gerCompras), aplicar: q => { q.gerente++; q.gerCompras++; } });
-  if (CON_VIRREY && p.gerente >= 5) o.push({ nombre: 'virrey', precio: VIRREY.precio * Math.pow(VIRREY.crece, p.virrey), aplicar: q => { q.virrey++; } });
-  return o;
-}
-const copia = p => { const { acciones, borradores, hitos, ...r } = p; return JSON.parse(JSON.stringify(r)); };
-
-// Jugador codicioso: primero lo que se paga solo en menos de 1 h (o de la mitad de lo que lleva el borrador, si es más:
-// una compra que se paga antes de tirarlo conviene); si no, lo que más baja el tiempo esperado de
-// la línea por cada peso (en logaritmos). Los reclutadores se valoran por los chimpancés que van a traer.
+// Jugador codicioso: primero lo que se paga solo en menos de 1 h (o de la mitad de lo que lleva el borrador, si es
+// más: una compra que se paga antes de tirarlo conviene); si no, lo que más baja el tiempo esperado de la línea por
+// cada maravedí (en logaritmos). Los reclutadores se valoran por los monos que van a traer.
 function decidir(p) {
   const base = ingreso(p), lgL = lgTasa(p, L), plazo = Math.max(3600, 0.5 * (p.t - p.tBorr));
+  const ppl = M.plataPorLetra(0, null) * G.multPlata(p);
   let mejorPlata = null, mejorCaza = null;
-  for (const op of opciones(p)) {
+  for (const op of todas(p)) {
     if (op.precio > p.plata) continue;
     const q = copia(p); op.aplicar(q);
+    // los reclutadores se valoran por lo que traen en 1 h (sobre la copia: no cambia la partida)
+    if (op.id === 'capatazP') q.sec.palabras.monos.aullador = (q.sec.palabras.monos.aullador || 0) + C.capatazP.tasa * reclut(q) * 3600;
     let dI = ingreso(q) - base;
-    if (op.nombre === 'capataz') dI += CAPATAZ.tasa * reclut(p) * 3600 * mult(p) * M.plataPorLetra(0, null) / 2;
-    if (op.nombre === 'virrey') dI += VIRREY.tasa * GERENTE.tasa * CAPATAZ.tasa * reclut(p) ** 3 * 3600 * 1800 * 1200 * mult(p) * M.plataPorLetra(0, null) / 8;
-    if (op.nombre === 'gerente') dI += GERENTE.tasa * CAPATAZ.tasa * reclut(p) ** 2 * 3600 * 1800 * mult(p) * M.plataPorLetra(0, null) / 4;
+    if (op.id === 'capataz') dI += C.capataz.tasa * reclut(p) * 3600 * mult(p) * ppl / 2;
+    if (op.id === 'gerente') dI += C.gerente.tasa * C.capataz.tasa * reclut(p) ** 2 * 3600 * 1800 * mult(p) * ppl / 4;
+    if (op.id === 'virrey') dI += C.virrey.tasa * C.gerente.tasa * C.capataz.tasa * reclut(p) ** 3 * 3600 * 1800 * 1200 * mult(p) * ppl / 8;
     if (dI > 0 && op.precio / dI < plazo && (!mejorPlata || op.precio / dI < mejorPlata.pb)) mejorPlata = { op, pb: op.precio / dI };
     const dL = lgTasa(q, L) - lgL;
     if (dL > 0.002 && ingreso(q) > 0) { const v = dL / Math.log10(op.precio + 10); if (!mejorCaza || v > mejorCaza.v) mejorCaza = { op, v }; }
   }
   const el = mejorPlata?.op ?? mejorCaza?.op;
   if (!el) return false;
-  p.plata -= el.precio; el.aplicar(p); return el.nombre;
+  G.comprar(p, el); return el.id;
 }
 
-// ---- Borradores ----
-const requisito = p => TINTA.desde + TINTA.paso * p.borradores.length; // log10 de la plata a ganar
-const tintaPorGanado = (p, g = p.ganado) => {
-  if (!(g > 0)) return 0;
-  if (MODO === 'ad') return Math.floor(Math.pow(10, (Math.log10(g) - TINTA.desde) / TINTA.raiz));
-  const e = Math.log10(g) - requisito(p); return e >= 0 ? 1 + Math.floor(e / TINTA.raiz) : 0; };
-function tirarBorrador(p) {
-  const gana = tintaPorGanado(p);
-  p.borradores.push({ t: p.t, gana, durac: p.t - p.tBorr, mejor: p.mejor });
-  p.tinta += gana; p.tintaTotal = (p.tintaTotal || 0) + gana; p.releidas = p.mejor;
-  nuevaGranja(p); p.tBorr = p.t;
-  if (MODO === 'fijo') {
-    const nom = { i: 'imprenta', p: 'pluma', s: 'silbato' };
-    while (p.tinta >= 1) { p[nom[CICLO[p.gastos = (p.gastos || 0), p.gastos % CICLO.length]]]++; p.gastos++; p.tinta--; }
-    return;
-  }
-  // gasta la tinta: lo más barato primero
-  for (;;) {
-    const ops = [['pluma', PLUMA], ['silbato', SILBATO], ['imprenta', IMPRENTA]].map(([k, c]) => [k, c.base * Math.pow(c.crece, p[k])]).sort((a, b) => a[1] - b[1]);
-    if (ops[0][1] > p.tinta) break;
-    p.tinta -= ops[0][1]; p[ops[0][0]]++;
-  }
-}
-// Cuándo tirar: ya cumple el requisito y la próxima gota de tinta tardaría (al ingreso de ahora, que es pesimista)
-// más de la mitad de lo que lleva este borrador.
+// Cuándo tirar el borrador: ya cumple el requisito y ganar un orden de magnitud más tardaría (al ingreso de ahora,
+// que es pesimista) más de la mitad de lo que lleva este borrador.
 function quiereTirar(p) {
-  const dur = p.t - p.tBorr, gana = tintaPorGanado(p);
-  if (gana < 1) return false;
-  if (MODO === 'ad') return gana >= FACTOR * (p.tintaTotal || 0);
-  const falta = Math.pow(10, requisito(p) + TINTA.raiz * gana) - p.ganado, ing = ingreso(p);
+  if (!G.puedeTirar(p)) return false;
+  const dur = p.t - p.tBorr, ing = ingreso(p);
+  const falta = Math.pow(10, G.requisito(p) + 99) - p.ganado;
   return ing <= 0 || falta / ing > 0.5 * dur;
+}
+function tirar(p) {
+  G.tirarBorrador(p);
+  const nom = { i: 'imprenta', p: 'pluma', s: 'silbato' };
+  while (p.tinta >= 1) { G.gastarTinta(p, nom[CICLO[(p.gastos = p.gastos || 0) % CICLO.length]]); p.gastos++; }
 }
 
 function correr(semilla) {
   let s = semilla >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) + 0.5) / 4294967296;
-  const p = nuevaPartida(), fin = dias * 86400;
+  const p = G.nuevaPartida(); p.acciones = [];
+  const fin = dias * 86400;
   let dt = 1, proxLog = 0; const log = [];
   while (p.t < fin && !p.linea) {
-    if (CON_BORRADORES && quiereTirar(p)) { tirarBorrador(p); p.acciones.push(p.t); }
+    if (CON_BORRADORES && quiereTirar(p)) { tirar(p); p.acciones.push(p.t); }
     let compro = false;
     for (let i = 0; i < 20 && decidir(p); i++) compro = true;
     if (compro) p.acciones.push(p.t);
-    // reclutadores: los gerentes contratan capataces y los capataces, chimpancés (con su sueldo)
-    const r = reclut(p);
-    p.gerFrac += p.virrey * VIRREY.tasa * r * dt; const ng = Math.floor(p.gerFrac); p.gerFrac -= ng; p.gerente += ng;
-    p.capFrac += p.gerente * GERENTE.tasa * r * dt; const nc = Math.floor(p.capFrac); p.capFrac -= nc; p.capataz += nc;
-    p.chimpFrac += p.capataz * CAPATAZ.tasa * r * dt; const nch = Math.floor(p.chimpFrac); p.chimpFrac -= nch;
-    p.sec.plata.monos.chimpance += nch;
-    p.aullFrac += p.capP * CAPATAZ_P.tasa * r * dt; const na = Math.floor(p.aullFrac); p.aullFrac -= na;
-    p.sec.palabras.monos.aullador = (p.sec.palabras.monos.aullador || 0) + na;
-    const ing = ingreso(p);
-    p.plata = Math.max(0, p.plata + ing * dt); if (ing > 0) p.ganado += ing * dt;
-    // hitos: un solo U para todos los largos (exacto, ver arriba)
-    const U = rnd();
-    for (let k = L; k > p.mejor; k--) {
-      const lam = Math.pow(10, lgTasa(p, k));
-      if (U < -Math.expm1(-lam * dt)) { for (let j = p.mejor + 1; j <= k; j++) p.hitos[j] = p.t; p.mejor = k; break; }
-    }
-    if (p.mejor === L) p.linea = p.t;
     if (p.t >= proxLog) { log.push({ t: p.t, plata: p.plata, ing: ingreso(p), lgL: lgTasa(p, L), mejor: p.mejor,
       m: JSON.stringify(Object.fromEntries(Object.entries(p.sec).map(([k, v]) => [k, v.monos]))), b: p.bananas, mem: p.sec.biblioteca.memoria, cap: p.capataz, ger: p.gerente, cp: p.capP,
       nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += 6 * 3600; }
     const tr = p.t - p.tBorr;
-    p.t += dt; dt = tr < 600 ? 1 : tr < 7200 ? 10 : 60;
+    G.avanzar(p, dt, rnd);
+    dt = tr < 600 ? 1 : tr < 7200 ? 10 : 60;
   }
   return { p, log };
 }
@@ -201,7 +118,7 @@ function huecos(p) {
 }
 
 const fmt = t => t == null ? '—' : t < 3600 ? (t / 60).toFixed(1) + ' min' : t < 172800 ? (t / 3600).toFixed(1) + ' h' : (t / 86400).toFixed(1) + ' d';
-console.log(CON_BORRADORES ? `Con borradores · requisito 10^(${TINTA.desde} + ${TINTA.paso}·n), +1 tinta cada ${TINTA.raiz} órdenes · releer ×${RELEER} · ` + (MODO === 'fijo' ? `modo fijo (1 tinta cada mejora, ciclo ${CICLO}): pluma ritmo ×${PLUMA.efecto} · silbato reclutadores ×${SILBATO.efecto} · imprenta plata ×${IMPRENTA.efecto}` : `modo ${MODO}: precios pluma ×${PLUMA.crece} · silbato ×${SILBATO.crece} · imprenta ×${IMPRENTA.crece}`) : 'Sin borradores');
+console.log(CON_BORRADORES ? `Con borradores · requisito 10^(${C.tinta.desde} + ${C.tinta.paso}·n), 1 tinta por borrador · releer ×${C.releer} · ciclo ${CICLO}: pluma ritmo ×${C.pluma.efecto} · silbato reclutadores ×${C.silbato.efecto} · imprenta maravedís ×${C.imprenta.efecto}${C.conVirrey ? ' · con virrey' : ''}` : 'Sin borradores');
 const res = [];
 for (let c = 0; c < corridas; c++) {
   const { p, log } = correr(12345 + c * 7919);

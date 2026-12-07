@@ -1,0 +1,140 @@
+// La granja del modo incremental: estado, precios, compras, Borradores y el paso del tiempo. Sin DOM.
+// La usan el juego (js/incremental/juego.js) y el simulador (tools/simular_partida.mjs): así el juego tiene
+// exactamente los números que se midieron (DISENO_INCREMENTAL.md §7.5–7.6).
+// Rigor (DISENO §1): ninguna mejora fija letras; todo cambia ritmo, reclutamiento, maravedís o una distribución, y
+// los hitos se sortean con las tasas exactas de modelo.js.
+import * as M from './modelo.js';
+
+export const L = M.LINEA.length;
+
+// Parámetros (los que dejó F16). `configurar` los cambia para el simulador.
+export const CONF = {
+  banana: { precio: 2000, crece: 12, efecto: 1.5 },        // ritmo ×1,5 a todos
+  memoria: [5e4, 5e6, 5e8, 5e10],
+  capataz: { precio: 2e4, crece: 1.4, sueldo: 2, tasa: 0.05 },          // contrata chimpancés
+  capatazP: { precio: 5e6, crece: 1.5, sueldo: 50, tasa: 0.00012 },     // contrata aulladores
+  gerente: { precio: 2e7, crece: 1.6, sueldo: 200, tasa: 0.02 },        // contrata capataces
+  virrey: { precio: 2e11, crece: 1.8, sueldo: 5000, tasa: 0.01 },       // contrata gerentes
+  conVirrey: true,
+  // Borrador n (desde 0): hay que haber ganado 10^(desde + paso·n) maravedís en él. Da 1 tinta.
+  tinta: { desde: 9, paso: 0.7 },
+  releer: 1.02,                                             // ritmo por cada letra del mejor comienzo ya releída
+  pluma: { efecto: 1.1 },                                   // ritmo de todos los monos
+  silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
+  imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
+  plataInicial: 20,
+};
+export function configurar(c) {
+  for (const [k, v] of Object.entries(c)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(CONF[k], v); else CONF[k] = v;
+  }
+}
+
+// ---------------- Estado ----------------
+export function nuevaGranja(p) {
+  Object.assign(p, {
+    plata: CONF.plataInicial, ganado: 0, tBorr: p.t || 0,
+    sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
+    compras: {}, bananas: 0, capataz: 0, capCompras: 0, gerente: 0, gerCompras: 0, virrey: 0, capP: 0,
+    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0,
+  });
+  return p;
+}
+export function nuevaPartida() {
+  return nuevaGranja({ t: 0, mejor: 0, linea: null, hitos: [], tinta: 0, pluma: 0, silbato: 0, imprenta: 0,
+    releidas: 0, borradores: [] });
+}
+
+// ---------------- Multiplicadores y tasas ----------------
+const nCompras = (p, k) => p.compras[k] || 0;
+export const precioMono = (p, t) => M.TIPOS[t].precio * Math.pow(M.TIPOS[t].crece, nCompras(p, t));
+export const ritmoPerm = p => Math.pow(CONF.pluma.efecto, p.pluma) * Math.pow(CONF.releer, p.releidas);
+export const reclut = p => Math.pow(CONF.silbato.efecto, p.silbato);
+export const mult = p => Math.pow(CONF.banana.efecto, p.bananas) * ritmoPerm(p);
+export const multPlata = p => Math.pow(CONF.imprenta.efecto, p.imprenta);
+export const hojas = p => Object.values(p.sec).map(s => M.hoja(s, { bananas: mult(p) }));
+
+export function sueldos(p) {
+  let s = 0; for (const x of Object.values(p.sec)) s += M.SUELDO(x);
+  return s + p.capataz * CONF.capataz.sueldo + p.capP * CONF.capatazP.sueldo + p.gerente * CONF.gerente.sueldo +
+    p.virrey * CONF.virrey.sueldo;
+}
+export function bruto(p) { let s = 0; for (const h of hojas(p)) s += M.plataPorSeg(h); return s * multPlata(p); }
+export const ingreso = p => bruto(p) - sueldos(p);
+// log10 de la tasa (apariciones por segundo) del comienzo de largo k en toda la granja (las tasas de los sectores se suman).
+export function lgTasa(p, k) { let lg = -Infinity; for (const h of hojas(p)) lg = M.lgSuma(lg, M.lgTasaPrefijo(h, k)); return lg; }
+
+// ---------------- Compras ----------------
+// Cada opción: { id, nombre, precio, visible, aplicar(q) }. `id` es estable (lo usa el juego para los botones).
+export function opciones(p) {
+  const o = [];
+  const mono = (t, sec, nombre) => ({ id: `${t}@${sec}`, nombre, tipo: t, sec, precio: precioMono(p, t), aplicar: q => {
+    q.sec[sec].monos[t] = (q.sec[sec].monos[t] || 0) + 1; q.compras[t] = nCompras(q, t) + 1; } });
+  o.push(mono('chimpance', 'plata', 'Chimpancé'), mono('mandril', 'plata', 'Mandril'),
+    mono('capuchino', 'plata', 'Capuchino'), mono('macaco', 'plata', 'Macaco (cartel)'));
+  o.push(mono('aullador', 'palabras', 'Aullador'), mono('macaco', 'palabras', 'Macaco (cartel de palabras)'));
+  o.push({ id: 'banana', nombre: 'Banana', precio: CONF.banana.precio * Math.pow(CONF.banana.crece, p.bananas), aplicar: q => { q.bananas++; } });
+  o.push({ id: 'capataz', nombre: 'Capataz', precio: CONF.capataz.precio * Math.pow(CONF.capataz.crece, p.capCompras), aplicar: q => { q.capataz++; q.capCompras++; } });
+  o.push({ id: 'capatazP', nombre: 'Capataz de aulladores', precio: CONF.capatazP.precio * Math.pow(CONF.capatazP.crece, p.capP), aplicar: q => { q.capP++; } });
+  if (p.capataz >= 5 || p.gerente > 0) o.push({ id: 'gerente', nombre: 'Mayordomo', precio: CONF.gerente.precio * Math.pow(CONF.gerente.crece, p.gerCompras), aplicar: q => { q.gerente++; q.gerCompras++; } });
+  if (CONF.conVirrey && (p.gerente >= 5 || p.virrey > 0)) o.push({ id: 'virrey', nombre: 'Virrey', precio: CONF.virrey.precio * Math.pow(CONF.virrey.crece, p.virrey), aplicar: q => { q.virrey++; } });
+  return o;
+}
+// Opciones del orangután (fuera de la primera versión jugable; las usa el simulador).
+export function opcionesOrangutan(p) {
+  const o = [], m = p.sec.biblioteca.memoria;
+  if (!p.sec.biblioteca.monos.orangutan) o.push({ id: 'orangutan+memoria', nombre: 'Orangután + memoria 1', precio: precioMono(p, 'orangutan') + CONF.memoria[0], aplicar: q => {
+    q.sec.biblioteca.monos.orangutan = 1; q.compras.orangutan = nCompras(q, 'orangutan') + 1; q.sec.biblioteca.memoria = 1; } });
+  if (m < 4 && p.sec.biblioteca.monos.orangutan) o.push({ id: 'memoria', nombre: `Memoria ${m + 1}`, precio: CONF.memoria[m], aplicar: q => { q.sec.biblioteca.memoria++; } });
+  return o;
+}
+export function comprar(p, op) {
+  if (!op || op.precio > p.plata) return false;
+  p.plata -= op.precio; op.aplicar(p); return true;
+}
+
+// ---------------- Borradores ----------------
+export const requisito = p => CONF.tinta.desde + CONF.tinta.paso * p.borradores.length; // log10 de los maravedís a ganar
+export const puedeTirar = p => p.ganado > 0 && Math.log10(p.ganado) >= requisito(p);
+export function tirarBorrador(p) {
+  if (!puedeTirar(p)) return false;
+  p.borradores.push({ t: p.t, durac: p.t - p.tBorr, mejor: p.mejor });
+  p.tinta += 1; p.releidas = p.mejor;
+  nuevaGranja(p);
+  return true;
+}
+export const MEJORAS_TINTA = {
+  pluma: { nombre: 'Pluma', desc: () => `ritmo ×${CONF.pluma.efecto} a todos los monos` },
+  imprenta: { nombre: 'Imprenta', desc: () => `maravedís ×${CONF.imprenta.efecto} (no toca la probabilidad)` },
+  silbato: { nombre: 'Silbato', desc: () => `reclutadores ×${CONF.silbato.efecto}` },
+};
+export function gastarTinta(p, cual) {
+  if (p.tinta < 1 || !MEJORAS_TINTA[cual]) return false;
+  p.tinta -= 1; p[cual]++; return true;
+}
+
+// ---------------- El tiempo ----------------
+// Avanza dt segundos: reclutadores, maravedís y el sorteo exacto del mejor comienzo (un solo U para todos los largos:
+// ver un comienzo de largo k implica ver todos los más cortos). Devuelve las letras nuevas (0 si ninguna).
+export function avanzar(p, dt, rnd) {
+  const r = reclut(p);
+  p.gerFrac += p.virrey * CONF.virrey.tasa * r * dt; const ng = Math.floor(p.gerFrac); p.gerFrac -= ng; p.gerente += ng;
+  p.capFrac += p.gerente * CONF.gerente.tasa * r * dt; const nc = Math.floor(p.capFrac); p.capFrac -= nc; p.capataz += nc;
+  p.chimpFrac += p.capataz * CONF.capataz.tasa * r * dt; const nch = Math.floor(p.chimpFrac); p.chimpFrac -= nch;
+  p.sec.plata.monos.chimpance += nch;
+  p.aullFrac += p.capP * CONF.capatazP.tasa * r * dt; const na = Math.floor(p.aullFrac); p.aullFrac -= na;
+  p.sec.palabras.monos.aullador = (p.sec.palabras.monos.aullador || 0) + na;
+  const ing = ingreso(p);
+  p.plata = Math.max(0, p.plata + ing * dt); if (ing > 0) p.ganado += ing * dt;
+  const antes = p.mejor, U = rnd();
+  for (let k = L; k > p.mejor; k--) {
+    const lam = Math.pow(10, lgTasa(p, k));
+    if (U < -Math.expm1(-lam * dt)) { for (let j = p.mejor + 1; j <= k; j++) p.hitos[j] = p.t; p.mejor = k; break; }
+  }
+  if (p.mejor === L && p.linea == null) p.linea = p.t;
+  p.t += dt;
+  return p.mejor - antes;
+}
+
+// Índice Cervantes = −log10(tiempo esperado de la línea, en años) = log10(λ_línea · segundos por año).
+export const indiceCervantes = p => lgTasa(p, L) + Math.log10(365.25 * 86400);

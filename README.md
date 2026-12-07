@@ -9,6 +9,8 @@
 
 **Tests:** `node tests/<archivo>.mjs` (Node 18 o más).
 
+**La granja (modo incremental, en construcción):** `juego.html` (en local, http://localhost:8138/juego.html). `?vel=100` acelera el tiempo; `?nueva` empieza sin lo guardado.
+
 ## Créditos
 
 - Sonidos: detalle completo y licencias en [`assets/sonidos/CREDITOS.md`](assets/sonidos/CREDITOS.md). Los gritos, shhh, bostezos, toses y el carraspeo son de autores de [Pixabay](https://pixabay.com/) (Licencia de contenido de Pixabay), recortados y procesados para esta página. El resto es CC0, CC BY 2.5 o de dominio público (Wikimedia Commons, BigSoundBank, Kenney).

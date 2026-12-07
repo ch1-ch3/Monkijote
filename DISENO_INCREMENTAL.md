@@ -245,6 +245,13 @@ Resultados (`node tools/simular_partida.mjs 15 120`, salida en `entregables/F16_
 Medianas de los hitos con virrey: «EN U» 4,3 h · «EN UN LUGAR» 9 h · «EN UN LUGAR DE» 33 h · «…DE LA» 2,5 d ·
 «…LA M» 7,6 d · «…LA MAN» 11 d · línea 15 d. Cumple el criterio de F16 con la meta nueva (D64).
 
+**Ajuste al empezar F17 (la economía pasó a `js/incremental/granja.js`, la misma que usa el juego):** el jugador
+automático valoraba mal a los reclutadores cuando había imprenta (no contaba el ×2 de maravedís). Con eso arreglado juega
+mejor y la línea bajaba a 9 días. Se bajó «releer» de ×1,05 a ×1,02 por letra: **línea 11,2 d (7,7–15,5), «EN U» 4,3 h,
+«EN UN LUGAR» 9,5 h, 1,1 % de horas vacías, peor espera 2,3 h** (15 partidas, `entregables/F17_simulador.txt`). Para
+llevarla a 14 días hay que encarecer las bananas (×20), y las horas vacías suben a ~4 %. Se deja así hasta que el
+usuario juegue: un humano no juega como el jugador automático.
+
 **Cargos de época (nombres para la pantalla; en el código siguen capataz/gerente/virrey):** capataz → **mayordomo**
 (el que manda en la hacienda) → **virrey** (el rey no puede estar en todas partes). Más arriba, para capas futuras:
 **Consejo de Indias** y **el Rey** («Felipe III firma tu granja»).
@@ -255,8 +262,8 @@ Medianas de los hitos con virrey: «EN U» 4,3 h · «EN UN LUGAR» 9 h · «EN 
 - **La ínsula Barataria:** Sancho gobierna una ínsula de mentira en la Segunda Parte. Legendario del virrey: «Sancho,
   gobernador»: reclutador carísimo que dura poco y se va con un discurso («desnudo nací, desnudo me hallo»).
 - **Sin blanca:** la blanca era medio maravedí; si la granja llega a cero, queda «sin blanca».
-- **La tasa de 1605:** la primera edición costaba 290 maravedís y medio (3,5 por pliego). Precio de Publicar. Verificar
-  el dato contra la tasa antes de mostrarlo.
+- **La tasa de 1605 (verificado en la tasa del libro):** 83 pliegos a 3,5 maravedís = 290 y medio. Precio de Publicar.
+  La Segunda Parte (1615) se tasó a 4 por pliego, 73 pliegos = 292: el precio de Publicar la Segunda Parte.
 - **El resello de 1603 (inflación real, pedido del usuario 2026-12-07):** con una cédula del 18 de septiembre de
   1603, Felipe III ordenó **duplicar el valor de la moneda de vellón** acuñada antes de 1602: se le estampaba encima un
   sello nuevo, y la pieza de 4 maravedís pasaba a valer 8. Fue mientras Cervantes terminaba la Primera Parte (salió
