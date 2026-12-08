@@ -145,7 +145,7 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
 // 11) Panfletos de ayuda («?»): cada id que usa la interfaz existe y su texto sale entero, con los números de CONF.
 {
   const fs = await import('node:fs');
-  const { AYUDAS } = await import('../js/incremental/ayudas.js');
+  const { AYUDAS, cuerpo } = await import('../js/incremental/ayudas.js');
   const { CARTELES } = await import('../js/incremental/cartel.js');
   const fuente = fs.readFileSync(new URL('../js/incremental/juego.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../juego.html', import.meta.url), 'utf8');
   const ids = new Set([...fuente.matchAll(/data-ayuda="(\w+)"|botonAyuda\('(\w+)'/g)].map(m => m[1] || m[2]));
@@ -155,12 +155,16 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   const faltan = [...ids].filter(id => !AYUDAS[id] && !CARTELES[id]);
   ok(ids.size >= 12 && !faltan.length, `los ${ids.size} «?» de la interfaz tienen panfleto${faltan.length ? ' (faltan: ' + faltan.join(', ') + ')' : ''}`);
   const p = G.nuevaPartida(); p.sec.palabras.monos.aullador = 2;
-  const malos = Object.entries(AYUDAS).filter(([, a]) => [a.titulo, a.epoca, ...a.partes(p).flat(), ...a.partes().flat()]
+  const malos = Object.entries(AYUDAS).filter(([k, a]) => [a.titulo, a.corto, ...a.puntos(p), ...a.puntos(), cuerpo(k, p), cuerpo(k)]
     .some(x => typeof x !== 'string' || !x || /\$\{|undefined|NaN|null/.test(x))).map(([k]) => k);
   ok(!malos.length, `todos los panfletos salen enteros, con y sin partida${malos.length ? ' (rotos: ' + malos.join(', ') + ')' : ''}`);
-  const txt = id => AYUDAS[id].partes(p).flat().join(' ');
-  ok(txt('mandril').includes(`^${String(G.CONF.jefeFila).replace('.', ',')}`) && txt('capuchino').includes(`^${String(G.CONF.capuExp).replace('.', ',')}`),
-    'mandril y capuchino citan los exponentes de CONF (si cambian, el panfleto cambia)');
+  const txt = id => cuerpo(id, p);
+  const x11 = e => '×' + Math.pow(11, e).toFixed(2).replace('.', ',');
+  ok(txt('mandril').includes(x11(G.CONF.jefeFila)) && txt('capuchino').includes(x11(G.CONF.capuExp)),
+    `mandril y capuchino dan ejemplos con los exponentes de CONF (10 mandriles ${x11(G.CONF.jefeFila)}, 10 capuchinos ${x11(G.CONF.capuExp)})`);
+  const largos = Object.entries(AYUDAS).filter(([, a]) => { const ps = a.puntos(p), pal = x => x.replace(/<[^>]+>/g, '').split(/\s+/).length;
+    return pal(a.corto) > 16 || ps.length < 1 || ps.length > 4 || ps.some(x => pal(x) > 22); }).map(([k]) => k);
+  ok(!largos.length, `formato simple: una frase de ≤16 palabras y 1 a 4 puntos de ≤22${largos.length ? ' (largos: ' + largos.join(', ') + ')' : ''}`);
   const atlas = JSON.parse(fs.readFileSync(new URL('../assets/titere/titere.json', import.meta.url), 'utf8'));
   const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego].filter(Boolean)
     .map(x => m.esp === 'jefe' ? `jefe/${x}` : `${m.esp}/c/${x}`).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
