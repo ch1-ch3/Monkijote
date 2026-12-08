@@ -12,3 +12,6 @@ entregables/
 desktop.ini
 *.bat
 node_modules/
+
+# Fases cerradas comprimidas (2026-12-08)
+archivo/
