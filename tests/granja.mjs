@@ -128,5 +128,19 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   datos[`${CLAVE_BASE}.carteles`] = '{roto'; ok(!yaVisto(almacen, 'reparto'), 'un guardado roto no rompe (se vuelve a mostrar)');
 }
 
+// 10) F19: formato de números chicos (el resumen del Reparto con 1 capataz) y el papel del capuchino (DISENO §7.8).
+{
+  const { fmtNum } = await import('../js/incremental/formato.js');
+  ok(fmtNum(0.03) === '0,03' && fmtNum(0.015) === '0,015', `números chicos con su valor real: 0,03 → «${fmtNum(0.03)}», 0,015 → «${fmtNum(0.015)}»`);
+  const p = G.nuevaPartida(); p.capataz = 1;
+  ok(fmtNum(G.contratosPorSeg(p)) !== '0' && fmtNum(G.contratosPorSeg(p)) === fmtNum(G.CONF.valor), `1 capataz: contratos por «${fmtNum(G.contratosPorSeg(p))}» (no «0»)`);
+  ok(fmtNum(0) === '0' && fmtNum(1234) === '1.234' && fmtNum(12.34) === '12,3' && fmtNum(2.5e7) === '2,50e7' && fmtNum(Infinity) === '∞',
+    'el resto de los formatos no cambia (0, miles, decimales, científica, ∞)');
+  const satMac = M.plataPorLetra(M.qMacacos(40), null) / M.plataPorLetra(0, null);
+  const nCap = Math.ceil(Math.pow(satMac, 1 / G.CONF.capuExp) - 1);
+  ok(satMac > 1 && satMac < 9, `el macaco satura: plata ×${satMac.toFixed(2)} con el cartel lleno (matemática real, no se toca)`);
+  ok(nCap < 1000, `con capuExp ${G.CONF.capuExp} bastan ${nCap} capuchinos para pasar a todos los macacos (con 0,2 hacían falta ${Math.ceil(Math.pow(satMac, 5) - 1)})`);
+}
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

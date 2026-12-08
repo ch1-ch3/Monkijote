@@ -46,28 +46,35 @@ const REP = !C.reparto ? null : E.REP && E.REP !== '0' && E.REP !== '1' ? leerRe
 const CICLO = E.CICLO ?? 'ipis';
 const { ingreso, lgTasa, mult, reclut } = G;
 
-const copia = p => { const { acciones, borradores, hitos, ...r } = p; const q = JSON.parse(JSON.stringify(r)); q.borradores = borradores; return q; };
+const copia = p => { const { acciones, borradores, hitos, horas, alFinal, ...r } = p; const q = JSON.parse(JSON.stringify(r)); q.borradores = borradores; return q; };
 const todas = p => [...G.opciones(p), ...G.opcionesOrangutan(p)];
 
 // Jugador codicioso: primero lo que se paga solo en menos de 1 h (o de la mitad de lo que lleva el borrador, si es
 // más: una compra que se paga antes de tirarlo conviene); si no, lo que más baja el tiempo esperado de la línea por
 // cada maravedí (en logaritmos). Los reclutadores se valoran por los monos que van a traer.
+// valorar: lo que el jugador ve en una compra, le alcance o no. pb = segundos en pagarse (null si no rinde plata);
+// v = baja del tiempo esperado de la línea por cada maravedí (null si no la mueve). quiere = la compraría si le alcanzara.
+function valorar(p, op, base = ingreso(p), lgL = lgTasa(p, L), plazo = Math.max(3600, 0.5 * (p.t - p.tBorr))) {
+  const ppl = M.plataPorLetra(0, null) * G.multPlata(p);
+  const q = copia(p); op.aplicar(q);
+  // los reclutadores se valoran por lo que traen en 1 h (sobre la copia: no cambia la partida)
+  if (op.id === 'capatazP') q.sec.palabras.monos.aullador = (q.sec.palabras.monos.aullador || 0) + C.capatazP.tasa * reclut(q) * 3600;
+  let dI = ingreso(q) - base;
+  if (op.id === 'capataz') dI += C.capataz.tasa * reclut(p) * 3600 * mult(p) * ppl / 2;
+  if (op.id === 'gerente') dI += C.gerente.tasa * C.capataz.tasa * reclut(p) ** 2 * 3600 * 1800 * mult(p) * ppl / 4;
+  if (op.id === 'virrey') dI += C.virrey.tasa * C.gerente.tasa * C.capataz.tasa * reclut(p) ** 3 * 3600 * 1800 * 1200 * mult(p) * ppl / 8;
+  const pb = dI > 0 && op.precio / dI < plazo ? op.precio / dI : null;
+  const dL = lgTasa(q, L) - lgL, v = dL > 0.002 && ingreso(q) > 0 ? dL / Math.log10(op.precio + 10) : null;
+  return { pb, v, quiere: pb != null || v != null };
+}
 function decidir(p) {
   const base = ingreso(p), lgL = lgTasa(p, L), plazo = Math.max(3600, 0.5 * (p.t - p.tBorr));
-  const ppl = M.plataPorLetra(0, null) * G.multPlata(p);
   let mejorPlata = null, mejorCaza = null;
   for (const op of todas(p)) {
     if (op.precio > p.plata) continue;
-    const q = copia(p); op.aplicar(q);
-    // los reclutadores se valoran por lo que traen en 1 h (sobre la copia: no cambia la partida)
-    if (op.id === 'capatazP') q.sec.palabras.monos.aullador = (q.sec.palabras.monos.aullador || 0) + C.capatazP.tasa * reclut(q) * 3600;
-    let dI = ingreso(q) - base;
-    if (op.id === 'capataz') dI += C.capataz.tasa * reclut(p) * 3600 * mult(p) * ppl / 2;
-    if (op.id === 'gerente') dI += C.gerente.tasa * C.capataz.tasa * reclut(p) ** 2 * 3600 * 1800 * mult(p) * ppl / 4;
-    if (op.id === 'virrey') dI += C.virrey.tasa * C.gerente.tasa * C.capataz.tasa * reclut(p) ** 3 * 3600 * 1800 * 1200 * mult(p) * ppl / 8;
-    if (dI > 0 && op.precio / dI < plazo && (!mejorPlata || op.precio / dI < mejorPlata.pb)) mejorPlata = { op, pb: op.precio / dI };
-    const dL = lgTasa(q, L) - lgL;
-    if (dL > 0.002 && ingreso(q) > 0) { const v = dL / Math.log10(op.precio + 10); if (!mejorCaza || v > mejorCaza.v) mejorCaza = { op, v }; }
+    const { pb, v } = valorar(p, op, base, lgL, plazo);
+    if (pb != null && (!mejorPlata || pb < mejorPlata.pb)) mejorPlata = { op, pb };
+    if (v != null && (!mejorCaza || v > mejorCaza.v)) mejorCaza = { op, v };
   }
   const el = mejorPlata?.op ?? mejorCaza?.op;
   if (!el) return false;
@@ -88,16 +95,35 @@ function tirar(p) {
   while (p.tinta >= 1) { G.gastarTinta(p, nom[CICLO[(p.gastos = p.gastos || 0) % CICLO.length]]); p.gastos++; }
 }
 
+// F19 (DISENO §7.8). Sobrante (S27): maravedís sin gastar (después de que el jugador automático compró lo que quiso)
+// ÷ precio de la compra más cara que el jugador haría (la que valora, le alcance o no). Sin ninguna que quiera: ∞
+// (la plata no tiene destino). ≤ 10 es sano. sobrAlc: la medida ingenua (÷ la más cara que le alcanza, aunque no la
+// quiera: un chimpancé suelto entre mil millones cuesta poco y no sirve). horasIng: la plata en horas de ingreso.
+function sobrante(p) {
+  const base = ingreso(p), lgL = lgTasa(p, L), ops = todas(p);
+  const q = ops.filter(o => valorar(p, o, base, lgL).quiere).map(o => o.precio);
+  const pr = ops.map(o => o.precio), ok = pr.filter(x => x <= p.plata);
+  return { sobr: q.length ? p.plata / Math.max(...q) : Infinity, sobrAlc: p.plata / (ok.length ? Math.max(...ok) : Math.min(...pr)) };
+}
+const horasIng = p => { const i = ingreso(p); return i > 0 ? p.plata / (i * 3600) : NaN; };
+// Multiplicadores de plata del sector de letras: los macacos (por el cartel, plataPorLetra(q)/plataPorLetra(0)) y los
+// capuchinos (el que use la hoja: (1+n)^capuExp o 1 + 0,5·n).
+function multsPlata(p) {
+  const s = p.sec.plata, h = G.hojas(p)[0];
+  return { mac: M.plataPorLetra(M.qMacacos(s.monos.macaco || 0), null) / M.plataPorLetra(0, null), cap: h.plata };
+}
+
 function correr(semilla) {
   let s = semilla >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) + 0.5) / 4294967296;
-  const p = G.nuevaPartida(); p.acciones = [];
+  const p = G.nuevaPartida(); p.acciones = []; p.horas = [];
   const fin = dias * 86400;
-  let dt = 1, proxLog = 0; const log = [];
+  let dt = 1, proxLog = 0, proxHora = 3600; const log = [];
   while (p.t < fin && !p.linea) {
     if (CON_BORRADORES && quiereTirar(p)) { tirar(p); p.acciones.push(p.t); }
     let compro = false;
     for (let i = 0; i < 20 && decidir(p); i++) compro = true;
     if (compro) p.acciones.push(p.t);
+    if (p.t >= proxHora) { p.horas.push({ t: p.t, ...sobrante(p), hi: horasIng(p), plata: p.plata, ...multsPlata(p) }); proxHora += 3600; }
     if (p.t >= proxLog) { log.push({ t: p.t, plata: p.plata, ing: ingreso(p), lgL: lgTasa(p, L), mejor: p.mejor,
       m: JSON.stringify(Object.fromEntries(Object.entries(p.sec).map(([k, v]) => [k, v.monos]))), b: p.bananas, mem: p.sec.biblioteca.memoria, cap: p.capataz, ger: p.gerente, cp: p.capP,
       nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += num("LOG_MIN", 360) * 60; }
@@ -106,6 +132,7 @@ function correr(semilla) {
     G.avanzar(p, dt, rnd);
     dt = tr < 600 ? 1 : tr < 7200 ? 10 : 60;
   }
+  p.alFinal = multsPlata(p);
   return { p, log };
 }
 
@@ -158,3 +185,23 @@ for (const p of res) {
     ` · horas vacías ${(100 * vac / Math.max(1, tot)).toFixed(1)} % · peor espera ${fmt(Math.max(...hs.map(h => h.peor)))}` +
     ` · vacías por edad del borrador <6h/6-24h/1-3d/>3d ${[0,1,2,3].map(i => hs.reduce((a, h) => a + h.cubo[i], 0)).join('/')}` +
     ` · borradores med ${med(res.map(p => p.borradores.length))} · primero ${fmt(pb[0])}–${fmt(pb.at(-1))}`); }
+
+// F19: sobrante por hora y multiplicadores de plata (DISENO §7.8).
+{ const q = (a, f) => { const v = [...a].sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(f * v.length))] : NaN; };
+  const e = x => !isFinite(x) ? String(x) : x >= 1e4 || (x > 0 && x < 1e-2) ? x.toExponential(1) : x.toFixed(2);
+  const linSob = (nom, k) => { const d3 = res.flatMap(p => p.horas.filter(h => h.t >= 3 * 86400).map(h => h[k]));
+    console.log(`${nom}, horas del día 3 en adelante (${d3.length} horas): mediana ${e(q(d3, 0.5))} · p25 ${e(q(d3, 0.25))} · p75 ${e(q(d3, 0.75))} · p90 ${e(q(d3, 0.9))} · máx ${e(q(d3, 1))} · horas >10: ${(100 * d3.filter(x => x > 10).length / Math.max(1, d3.length)).toFixed(1)} %`); };
+  console.log('');
+  linSob('Sobrante S27 (plata ÷ compra más cara que el jugador haría)', 'sobr');
+  linSob('Sobrante ingenuo (plata ÷ compra más cara que le alcanza, la quiera o no)', 'sobrAlc');
+  const hi3 = res.flatMap(p => p.horas.filter(h => h.t >= 3 * 86400 && isFinite(h.hi)).map(h => h.hi)), pl3 = res.flatMap(p => p.horas.filter(h => h.t >= 3 * 86400).map(h => h.plata));
+  console.log(`Plata sin gastar en horas de ingreso (día 3+): mediana ${e(q(hi3, 0.5))} · p90 ${e(q(hi3, 0.9))} · máx ${e(q(hi3, 1))} · plata máx ${e(q(pl3, 1))}`);
+  console.log('Sobrante mediano por día (todas las partidas): ' + Array.from({ length: dias }, (_, d) => res.flatMap(p => p.horas.filter(h => Math.floor(h.t / 86400) === d).map(h => h.sobr))).map((a, d) => a.length ? `d${d} ${e(q(a, 0.5))}` : null).filter(Boolean).join(' · '));
+  // Cuándo pasan los capuchinos a los macacos (cada borrador vuelve a empezar: se mide la última vez que cruzan) y
+  // cuánto del tiempo de juego los macacos multiplican más la plata.
+  const cruce = res.map(p => { let u = null; for (let i = 0; i < p.horas.length; i++) if (p.horas[i].cap >= p.horas[i].mac && (i === 0 || p.horas[i - 1].cap < p.horas[i - 1].mac)) u = p.horas[i].t; return u; });
+  const macGana = res.flatMap(p => p.horas.map(h => h.mac > h.cap ? 1 : 0));
+  console.log(`Horas en que macacos > capuchinos: ${(100 * macGana.reduce((a, b) => a + b, 0) / Math.max(1, macGana.length)).toFixed(1)} % · último cruce (capuchinos pasan) mediana ${fmt(med(cruce))}`);
+  const orden = [...res].sort((a, b) => (a.linea ?? Infinity) - (b.linea ?? Infinity)), pm = orden[Math.floor(orden.length / 2)];
+  console.log(`Multiplicador de plata al final (línea o fin): macacos ×mediana ${e(q(res.map(p => p.alFinal.mac), 0.5))} (máx ${e(q(res.map(p => p.alFinal.mac), 1))}) · capuchinos ×mediana ${e(q(res.map(p => p.alFinal.cap), 0.5))}`);
+  console.log(`Partida mediana (línea ${fmt(pm.linea)}): macacos ×${e(pm.alFinal.mac)} · capuchinos ×${e(pm.alFinal.cap)} · ${pm.alFinal.mac <= pm.alFinal.cap ? 'macacos ≤ capuchinos' : 'MACACOS > CAPUCHINOS'} · monos del sector ${JSON.stringify(pm.sec.plata.monos)}`); }

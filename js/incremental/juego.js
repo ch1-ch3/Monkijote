@@ -5,6 +5,7 @@ import * as M from './modelo.js';
 import * as G from './granja.js';
 import { randFloat } from '../rng.js';
 import { CLAVE_BASE, mostrarCartel, yaVisto } from './cartel.js';
+import { coma, fmtNum } from './formato.js';
 
 const CLAVE = CLAVE_BASE;
 const qs = new URLSearchParams(location.search);
@@ -12,13 +13,6 @@ const VEL = Math.max(0, +qs.get('vel') || 1);
 const $ = id => document.getElementById(id);
 
 // ---------------- Formatos ----------------
-const coma = s => s.replace('.', ',');
-function fmtNum(x) {
-  if (!isFinite(x)) return '∞';
-  if (Math.abs(x) < 1e6) return x.toLocaleString('es-AR', { maximumFractionDigits: Math.abs(x) < 100 ? 1 : 0 });
-  const e = Math.floor(Math.log10(Math.abs(x))), m = x / Math.pow(10, e);
-  return `${coma(m.toFixed(2))}e${e}`;
-}
 const fmtLg = lg => !isFinite(lg) ? '0' : lg >= -1 && lg < 6 ? fmtNum(Math.pow(10, lg)) :
   `${coma(Math.pow(10, lg - Math.floor(lg)).toFixed(2))}e${Math.floor(lg)}`;
 function fmtT(s) {

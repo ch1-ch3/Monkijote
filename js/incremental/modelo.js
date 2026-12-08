@@ -21,7 +21,7 @@ export const TIPOS = {
     poder: 'Ninguno: teclea parejo las 33 teclas. El mono del teorema.' },
   mandril: { nombre: 'Mandril', escribe: 'letras', ritmo: 4, precio: 400, crece: 1.18, sueldo: 0.6,
     poder: 'Fuerza bruta: 4 veces más rápido. Rompe teclados (1 cada ~10 min de trabajo).' },
-  capuchino: { nombre: 'Capuchino', escribe: null, precio: 1500, crece: 1.25, sueldo: 1.5,
+  capuchino: { nombre: 'Capuchino', escribe: null, precio: 500, crece: 1.15, sueldo: 1.5,   // F19: antes 1500 ×1,25
     poder: 'Economista: cada capuchino suma +50 % a los maravedís de su sector. No toca la probabilidad.' },
   macaco: { nombre: 'Macaco', escribe: null, precio: 150, crece: 1.3, sueldo: 3,
     poder: 'Cultura: enseña el cartel con la frase. Cada mono de su sector mira el cartel con probabilidad q y ahí elige al azar entre las teclas (o palabras) de la frase.' },

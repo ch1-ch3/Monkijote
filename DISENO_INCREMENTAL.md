@@ -180,11 +180,11 @@ buscamos. Ojo: es un jugador codicioso; uno humano que planifica debería tardar
 0. **[Resuelto en parte por los Borradores, §7.5]** **Dos meses esperando sin nada que comprar aburren.** Con los precios de hoy, desde el día 10 el jugador
    automático casi no compra: solo espera la letra siguiente. Para que los 2 meses sean juego y no espera, hacen falta
    **reinicios dentro de la partida** (los Borradores de §6). Es lo más importante que hay que resolver.
-1. **Plata sin destino:** a los 9 días hay 10^18 de plata sin gastar. Los monos cazadores encarecen exponencialmente y
+1. **[Resuelto: no sigue con Borradores + Reparto, §7.8]** **Plata sin destino:** a los 9 días hay 10^18 de plata sin gastar. Los monos cazadores encarecen exponencialmente y
    rinden lineal. Faltan sumideros y reclutadores por tipo.
 2. **El jugador automático nunca compra orangutanes:** con memoria 1 no se nota, y la 4 está lejos. Hay que acercar
    la memoria (precios) o mostrar en la ley cuánto va a dar con más memoria.
-3. **El macaco multiplica ×6,6 la plata** como efecto secundario (concentra las teclas en las letras comunes de la
+3. **[Resuelto en F19, §7.8: capuchino ^0,35 y más barato]** **El macaco multiplica ×6,6 la plata** como efecto secundario (concentra las teclas en las letras comunes de la
    frase). Es matemática real, pero le roba el papel al capuchino. Ajustar.
 4. **Supuestos:** las entropías del orangután (3,3 / 2,8 / 2,4 / 2,0 bits por letra) son estimadas. Para que sea
    riguroso, hay que medir n-gramas sobre el texto real del Quijote (Proyecto Gutenberg #2000, dominio público). Esa
@@ -272,7 +272,7 @@ Barrido completo en `entregables/F17_reparto_barrido.md`. Lo que se aprendió:
 - Paso de tinta 1,5 sube las horas vacías a 3–8 %; 1,0 no.
 
 **Elegido:** a = 0,15 · c = 0,2 · valor 0,03 · requisito 10^(9 + 1·n) · macaco 150 · chimpancé ×1,10 · reparto por
-defecto 1:1:1:1 (también para partidas guardadas sin reparto). Resultado (`node tools/simular_partida.mjs 15 40`,
+defecto 1:1:1:1 (también para partidas guardadas sin reparto; F19 cambió valor, c y el precio del capuchino: §7.8). Resultado (`node tools/simular_partida.mjs 15 40`,
 `entregables/F17_reparto_sim.txt`):
 
 | 15 partidas | Antes (F17, sin Reparto) | Reparto D66 crudo (a = c = 0,5) | **Reparto ajustado** |
@@ -288,6 +288,49 @@ horas sin nada que comprar. La estrategia es mezclar.
 
 En el juego aparece con el primer capataz y abre su **cartel pergamino** (D67, `js/incremental/cartel.js`: molde
 reusable para las próximas mecánicas; se ve una sola vez, guardado en `monkijote.incremental.v1.carteles`).
+
+### 7.8 Economía con el Reparto (F19, 2026-12-08)
+Se midieron de nuevo los problemas 1 y 3 de §7.4 con el Reparto prendido (`node tools/simular_partida.mjs 15 40`).
+Métricas nuevas del simulador (se imprimen al final de cada corrida):
+- **Sobrante (S27)** = maravedís sin gastar ÷ precio de la compra más cara que el jugador automático haría (la que
+  valora, le alcance o no); sin ninguna que quiera, ∞. ≤ 10 es sano. Se descartó la medida ingenua (÷ la compra más cara
+  que *le alcanza*): da 25 de mediana pero mide otra cosa: un chimpancé a mano entre 10^9 traídos por contratos cuesta
+  poco y no sirve, así que la «compra que alcanza» es casi siempre una que nadie quiere. Se imprime igual, como control.
+- **Plata en horas de ingreso**: los maravedís sin gastar divididos por lo que entra en una hora.
+- **Macacos frente a capuchinos**: multiplicador de plata de cada uno, hora por hora, y el % de horas en que los
+  macacos multiplican más.
+
+**Línea de base** (CONF de F17, `entregables/F19_base.txt`):
+- Problema 1, **no sigue**: sobrante S27 mediana 0,19 (máx 1,00) del día 3 en adelante; la plata nunca pasa de 5,5 h
+  de ingreso. Los 10^18 de §7.4 eran de antes de los Borradores (que reinician la plata) y del Reparto; hoy los
+  10^21 maravedís del final son ingreso alto, no plata quieta.
+- Problema 3, **sigue**: el criterio de la fase (en la partida mediana, al llegar a la línea, macacos ≤ capuchinos) ya
+  pasaba (×8,16 frente a ×25), pero los macacos ganaban el **77 % de las horas** y los capuchinos los pasaban recién a
+  los 12,9 d. El macaco satura en ×8,16 con ~10 (cuestan ~1000) y con (1 + n)^0,2 hacían falta 36 000 capuchinos.
+
+**Barrido** (`entregables/F19_barrido.md`, 19 combinaciones de 5 partidas): la palanca es el exponente del capuchino,
+compensado con `valor`; encarecer el macaco no cambia el % (satura igual) y rompe «EN UN» < 1 h; abaratar el capuchino
+comprado a mano hace que los primeros de cada borrador valgan la pena. Las primeras horas de cada borrador el macaco
+siempre gana: queda como mono de arranque, y el capuchino como el de la plata el resto del borrador. No hizo falta
+sumidero ni mecánica nueva (no hay cartel nuevo). La plata y P siguen siendo exactas: solo cambian precios y exponentes.
+
+**Elegido:** `capuExp` 0,2 → **0,35** · `valor` 0,03 → **0,015** · capuchino 1500 ×1,25 → **500 ×1,15**
+(`modelo.js`). Con eso bastan 403 capuchinos para pasar a todos los macacos. Resultado (`entregables/F19_sim.txt`):
+
+| 15 partidas, 40 d | F17 (línea de base) | **F19** |
+|---|---|---|
+| Línea entera | 13,8 d (12,2–15,2) | **14,3 d (12,8–14,7)** |
+| «EN UN» / «EN UN LUGAR» | 44 min / 10,1 h | **42 min / 10,1 h** |
+| Horas vacías | 0,4 % | **0,1 %** (peor espera 1,1 h) |
+| Sobrante S27, mediana día 3+ | 0,19 | **0,18** (máx 1,00) |
+| Horas con macacos > capuchinos | 76,8 % | **30,9 %** |
+| Partida mediana al llegar a la línea | ×8,16 macacos · ×25 capuchinos | **×8,16 · ×292** |
+
+Una especie sola sigue sin alcanzar a la mezcla (5 partidas, 40 d): chimpancé 0/5, mandril 0/5, capuchino 0/5 (45 %
+de horas vacías), aullador 1/5 (34,7 d, 85 % vacías).
+
+De paso: el resumen del Reparto mostraba «contratos por 0 maravedís» con 1 capataz (redondeo a 1 decimal). Los
+formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se muestran con 2 cifras («0,015»).
 
 ## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
 - **Juan de la Cuesta, impresor (le gustó al usuario):** imprimió la primera edición en 1605. Cuando aparece la

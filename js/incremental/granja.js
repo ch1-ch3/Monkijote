@@ -27,7 +27,7 @@ export const CONF = {
   // segundo, `valor` por capataz) y el jugador los reparte entre especies (p.rep). jefeFila: el mandril multiplica el
   // ritmo de su sector por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp
   // (null = +50 % lineal, el de modelo.js). Con reparto: false vuelve el capataz de chimpancés y el de aulladores.
-  reparto: true, valor: 0.03, jefeFila: 0.15, capuExp: 0.2,
+  reparto: true, valor: 0.015, jefeFila: 0.15, capuExp: 0.35,      // F19 (§7.8): valor 0,03 → 0,015, capuExp 0,2 → 0,35
   repDefecto: { chimpance: 1, mandril: 1, capuchino: 1, aullador: 1 },   // el de partidas nuevas y guardadas sin p.rep
 };
 export function configurar(c) {
