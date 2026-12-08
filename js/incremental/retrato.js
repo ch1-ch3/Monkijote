@@ -5,6 +5,8 @@ import { TIT, cargarTitere, cuadro, dibujar } from '../titere_arte.js';
 
 let carga = null;
 const listo = () => (carga ||= cargarTitere().then(ok => (ok ? TIT.cargado : null)).then(() => TIT.listo));
+// Cargar el títere antes del primer «?» (si no, la primera apertura se traba: tres tareas de 50–60 ms en plena animación).
+export const precargar = () => listo().catch(() => false);
 
 // mono: { esp, anim, luego }: anim mientras se escribe; luego, al caer el sello (1,2 s; después vuelve a anim).
 // Con esp 'jefe', anim y luego son nombres de animaciones del jefe (jparado, reta, jruge…).

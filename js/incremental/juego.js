@@ -297,6 +297,8 @@ setInterval(() => {
   dibujar();
 }, 100);
 setInterval(guardar, 5000);
+// El títere de los pergaminos se carga en un rato libre, antes del primer «?» (si no, esa primera apertura se traba).
+(globalThis.requestIdleCallback ?? (f => setTimeout(f, 1500)))(() => import('./retrato.js').then(r => r.precargar()), { timeout: 4000 });
 addEventListener('pagehide', guardar);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(); });
 
