@@ -24,7 +24,7 @@ const pot = (base, e) => c2(Math.pow(base, e));
 
 export const AYUDAS = {
   mejor: {
-    mono: { esp: 'chimpance', anim: 'pantalla#0', luego: 'aplaudir#0' },
+    mono: { esp: 'chimpance', anim: 'pantalla#0', variar: true },
     titulo: 'Mejor comienzo',
     corto: 'Lo más largo del principio de la frase que tus monos ya escribieron.',
     puntos: () => [
@@ -33,7 +33,7 @@ export const AYUDAS = {
     ],
   },
   lambda: {
-    mono: { esp: 'chimpance', anim: 'atento', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'atento', variar: true },
     titulo: 'Tasa λ',
     corto: 'Cuántas veces por segundo sale ese pedazo de la frase, en promedio.',
     puntos: () => [
@@ -44,7 +44,7 @@ export const AYUDAS = {
     ],
   },
   espera: {
-    mono: { esp: 'chimpance', anim: 'dormir', luego: 'estirarse' },
+    mono: { esp: 'chimpance', anim: 'dormir', variar: true },
     titulo: 'Se espera en',
     corto: 'Cuánto falta, en promedio, para verlo.',
     puntos: () => [
@@ -54,7 +54,7 @@ export const AYUDAS = {
     ],
   },
   cervantes: {
-    mono: { esp: 'chimpance', anim: 'aplaudir#0', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'aplaudir#0', variar: true },
     titulo: 'Índice Cervantes',
     corto: 'Una nota de qué tan cerca está la línea entera. Más alto, más cerca.',
     puntos: () => [
@@ -65,20 +65,20 @@ export const AYUDAS = {
     ],
   },
   letras: {
-    mono: { esp: 'chimpance', anim: 'teclear', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'teclear', variar: true },
     titulo: 'Letras por segundo',
     corto: 'Cuántas teclas aprietan por segundo tus monos de letras.',
     puntos: () => ['Cada tecla es un intento más de que ahí empiece la frase.', 'Más teclas por segundo, más λ.'],
     ahora: p => `Teclean ${porSector(p, 'plata')}.`,
   },
   palabrasSeg: {
-    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
+    mono: { esp: 'aullador', anim: 'gritar#0', variar: true },
     titulo: 'Palabras gritadas',
     corto: 'Cuántas palabras enteras gritan por segundo tus aulladores.',
     puntos: () => ['Cada palabra es un intento de armar la frase de a palabras.', 'Se suma a lo que hacen los monos de letras.'],
   },
   secPlata: {
-    mono: { esp: 'mandril', anim: 'teclear', luego: 'gritar#0' },
+    mono: { esp: 'mandril', anim: 'teclear', variar: true },
     titulo: 'Sector de letras',
     corto: 'La hoja donde se escribe letra por letra.',
     puntos: () => [
@@ -89,14 +89,14 @@ export const AYUDAS = {
     ahora: p => `Acá hay ${porSector(p, 'plata')}.`,
   },
   secPalabras: {
-    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
+    mono: { esp: 'aullador', anim: 'gritar#0', variar: true },
     titulo: 'Sector de palabras',
     corto: 'La hoja donde se escribe de a palabras enteras.',
     puntos: () => ['Gritan: los <b>aulladores</b>.', 'Ayuda: el <b>macaco de palabras</b> (el cartel).'],
     ahora: p => `Acá hay ${porSector(p, 'palabras')}.`,
   },
   chimpance: {
-    mono: { esp: 'chimpance', anim: 'teclear', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'teclear', variar: true },
     titulo: 'Chimpancé',
     corto: 'El mono básico: barato y teclea al azar.',
     puntos: () => [
@@ -106,7 +106,7 @@ export const AYUDAS = {
     ],
   },
   mandril: {
-    mono: { esp: 'mandril', anim: 'teclear', luego: 'gritar#0' },
+    mono: { esp: 'mandril', anim: 'teclear', variar: true },
     titulo: 'Mandril',
     corto: `Teclea ${M.TIPOS.mandril.ritmo} veces más rápido y apura a todo su sector.`,
     puntos: () => G.CONF.jefeFila ? [
@@ -115,7 +115,7 @@ export const AYUDAS = {
     ] : ['No mejora la puntería: solo la velocidad.'],
   },
   capuchino: {
-    mono: { esp: 'capuchino', anim: 'parado', luego: 'aplaudir#0' },
+    mono: { esp: 'capuchino', anim: 'parado', variar: true },
     titulo: 'Capuchino',
     corto: 'No teclea: multiplica la plata de su sector.',
     puntos: () => [
@@ -124,7 +124,7 @@ export const AYUDAS = {
     ],
   },
   macaco: {
-    mono: { esp: 'macaco', anim: 'parado', luego: 'gritar#0' },
+    mono: { esp: 'macaco', anim: 'parado', variar: true },
     titulo: 'Macaco',
     corto: 'Cuelga un cartel con la frase: mejora la puntería.',
     puntos: () => [
@@ -134,7 +134,7 @@ export const AYUDAS = {
     ],
   },
   aullador: {
-    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
+    mono: { esp: 'aullador', anim: 'gritar#0', variar: true },
     titulo: 'Aullador',
     corto: 'Grita palabras enteras al azar, no letras.',
     puntos: () => [
@@ -144,7 +144,7 @@ export const AYUDAS = {
     ],
   },
   banana: {
-    mono: { esp: 'chimpance', anim: 'comer', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'comer', variar: true },
     titulo: 'Banana',
     corto: `Todos los monos teclean ×${coma(String(G.CONF.banana.efecto))} más rápido.`,
     puntos: () => [
@@ -153,7 +153,7 @@ export const AYUDAS = {
     ],
   },
   capataz: {
-    mono: { esp: 'jefe', anim: 'reta', luego: 'jparado' },
+    mono: { esp: 'jefe', anim: 'reta', variar: true },
     titulo: 'Capataz',
     corto: 'Te trae monos solo, sin que los compres.',
     puntos: () => [
@@ -162,19 +162,19 @@ export const AYUDAS = {
     ],
   },
   capatazP: {
-    mono: { esp: 'jefe', anim: 'reta', luego: 'jparado' },
+    mono: { esp: 'jefe', anim: 'reta', variar: true },
     titulo: 'Capataz de aulladores',
     corto: 'Te trae aulladores solo, sin que los compres.',
     puntos: () => [`${fmtNum(G.CONF.capatazP.tasa * 3600)} por hora cada uno.`],
   },
   gerente: {
-    mono: { esp: 'jefe', anim: 'jparado', luego: 'reta' },
+    mono: { esp: 'jefe', anim: 'jparado', variar: true },
     titulo: 'Mayordomo',
     corto: 'Te trae capataces solo.',
     puntos: () => [`Uno cada ${n(1 / G.CONF.gerente.tasa)} segundos por mayordomo.`, 'Aparece cuando tenés 5 capataces.'],
   },
   virrey: {
-    mono: { esp: 'jefe', anim: 'jparado', luego: 'jruge' },
+    mono: { esp: 'jefe', anim: 'jparado', variar: true },
     titulo: 'Virrey',
     corto: 'Te trae mayordomos solo.',
     puntos: () => [
@@ -184,7 +184,7 @@ export const AYUDAS = {
     ],
   },
   borrador: {
-    mono: { esp: 'chimpance', anim: 'tirar#bollo', luego: 'gritar#0' },
+    mono: { esp: 'chimpance', anim: 'tirar#bollo', variar: true },
     titulo: 'Borrador',
     corto: 'Empezar de nuevo, pero más fuerte.',
     puntos: () => [

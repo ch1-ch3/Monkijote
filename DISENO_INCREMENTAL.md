@@ -403,6 +403,11 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   (ropa, color, sombrero o accesorio) para que se distingan de un vistazo. **Aparecen de vez en cuando en la sala**
   (paseo, inspección), no fijos. Hoy los panfletos «?» usan el mismo jefe para los tres (`AYUDAS` en
   `js/incremental/ayudas.js`, campo `mono`): cambiarlos cuando estén los sprites.
+- **Poses nuevas del títere (pedido del usuario, 2026-12-08):** los panfletos «?» ya van cambiando entre las poses que
+  existen (mira a la cámara, aplaude, se para a señalar, se estira, come, arma el cubo, dobla una hoja, tira un
+  avioncito, duerme; `VARIEDAD` en `js/incremental/retrato.js`). Falta, para el arte: **sentado arriba de la mesa** y
+  otras que no están horneadas. Se agregan en `POSES` de `js/titere3d.js` y se hornean con
+  `node tools/hornear_titere.mjs` (cambia el atlas que usa la sala: revisar la sala después).
 - **10^9 monos en 100 lugares:** hasta 100 se ven uno por uno. Después la sala muestra 100, y un cartel o la ventana
   cuenta «En otras salas: 1,3e9 chimpancés». Los de la sala tipean de verdad y el resto se sortea exacto (regla 4).
 - Al tirar el borrador, la sala se vacía (los monos se van) y vuelve el chimpancé solo: el reinicio se ve.

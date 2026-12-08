@@ -166,9 +166,10 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
     return pal(a.corto) > 16 || ps.length < 1 || ps.length > 4 || ps.some(x => pal(x) > 22); }).map(([k]) => k);
   ok(!largos.length, `formato simple: una frase de ≤16 palabras y 1 a 4 puntos de ≤22${largos.length ? ' (largos: ' + largos.join(', ') + ')' : ''}`);
   const atlas = JSON.parse(fs.readFileSync(new URL('../assets/titere/titere.json', import.meta.url), 'utf8'));
-  const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego].filter(Boolean)
+  const { VARIEDAD } = await import('../js/incremental/retrato.js');
+  const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego, ...(m.variar ? VARIEDAD[m.esp === 'jefe' ? 'jefe' : 'mono'] : [])].filter(Boolean)
     .map(x => m.esp === 'jefe' ? `jefe/${x}` : `${m.esp}/c/${x}`).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
-  ok(!sinPose.length, `cada panfleto tiene su mono del títere y sus poses existen en assets/titere/${sinPose.length ? ' (faltan: ' + sinPose.join(', ') + ')' : ''}`);
+  ok(!sinPose.length, `cada panfleto tiene su mono del títere y todas sus poses (las que va variando incluidas) existen en assets/titere/${sinPose.length ? ' (faltan: ' + sinPose.join(', ') + ')' : ''}`);
   ok(txt('secPalabras').includes('2 aulladores') && txt('secPlata').includes('1 chimpancé'), 'el renglón «Ahora» dice qué monos hay en cada sector');
 }
 
