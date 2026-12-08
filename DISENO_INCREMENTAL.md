@@ -398,6 +398,11 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
 - Pestaña **«Granja»** en la sala (al lado de La ley, Palabras, Bitácora, Créditos) con la tienda de `juego.html`.
 - Cada mono comprado **entra caminando, busca un lugar libre, se sienta y tipea letras reales**. Se usan los 6 tipos del
   títere. Capataz, mayordomo y virrey se pasean controlando; son los únicos sprites nuevos, en el estilo de la sala (D63).
+- **Capataz, mayordomo y virrey: tres sprites distintos (pedido del usuario, 2026-12-08).** No pueden ser el mismo mono.
+  Base: el jefe actual del títere (`JEFE` en `js/titere3d.js`), con otro estilo para cada uno, de menos a más rango
+  (ropa, color, sombrero o accesorio) para que se distingan de un vistazo. **Aparecen de vez en cuando en la sala**
+  (paseo, inspección), no fijos. Hoy los panfletos «?» usan el mismo jefe para los tres (`AYUDAS` en
+  `js/incremental/ayudas.js`, campo `mono`): cambiarlos cuando estén los sprites.
 - **10^9 monos en 100 lugares:** hasta 100 se ven uno por uno. Después la sala muestra 100, y un cartel o la ventana
   cuenta «En otras salas: 1,3e9 chimpancés». Los de la sala tipean de verdad y el resto se sortea exacto (regla 4).
 - Al tirar el borrador, la sala se vacía (los monos se van) y vuelve el chimpancé solo: el reinicio se ve.
