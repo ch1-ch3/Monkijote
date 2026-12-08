@@ -63,7 +63,20 @@ const gagUnaVez = (k, texto) => { if (gags[k]) return; gags[k] = true; anotar(te
 function correrTiempo(s, paso = 1) {
   let nuevas = 0;
   while (s > 1e-9) { const dt = Math.min(s, paso); nuevas += G.avanzar(p, dt, randFloat); s -= dt; }
+  contarRenuncias();
   return nuevas;
+}
+// Los que renunciaron por falta de paga (G.avanzar): a la bitácora, juntos.
+const QUIEN = { chimpance: ['chimpancé', 'chimpancés'], mandril: ['mandril', 'mandriles'], capuchino: ['capuchino', 'capuchinos'],
+  macaco: ['macaco', 'macacos'], aullador: ['aullador', 'aulladores'], orangutan: ['orangután', 'orangutanes'],
+  capataz: ['capataz', 'capataces'], capatazP: ['capataz de aulladores', 'capataces de aulladores'],
+  gerente: ['mayordomo', 'mayordomos'], virrey: ['virrey', 'virreyes'] };
+function contarRenuncias() {
+  if (!p.renuncias?.length) return;
+  const n = {}; for (const q of p.renuncias) n[q] = (n[q] || 0) + 1; p.renuncias = [];
+  const lista = Object.entries(n).map(([q, k]) => `${fmtNum(k)} ${(QUIEN[q] ?? [q, q])[k > 1 ? 1 : 0]}`).join(', ');
+  const tot = Object.values(n).reduce((a, b) => a + b, 0);
+  anotar(`Huelga: no alcanzaba para los sueldos y ${tot > 1 ? 'renunciaron' : 'renunció'} ${lista}. ¡Uh-uh-uh!`, 'gag');
 }
 // Progreso sin conexión (regla 4): la granja siguió trabajando con lo que tenía; no compra sola.
 function ponerseAlDia(desde) {
@@ -139,7 +152,8 @@ function dibujarTienda() {
     b.fila.hidden = false;
     b.querySelector('.nom').textContent = `${op.nombre} · ${fmtNum(cuantos(op))}`;
     b.querySelector('.precio').textContent = fmtNum(op.precio);
-    const d = op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '';
+    const su = op.tipo ? M.TIPOS[op.tipo].sueldo : G.CONF[op.id]?.sueldo;
+    const d = (op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '') + (su ? ` Cobra ${fmtNum(su)}/s.` : '');
     const desc = b.querySelector('.desc'); if (desc.textContent !== d) desc.textContent = d;
     b.disabled = op.precio > p.plata;
   }

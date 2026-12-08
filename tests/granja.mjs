@@ -74,7 +74,7 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
 {
   const guardado = { reparto: G.CONF.reparto, valor: G.CONF.valor };
   G.configurar({ reparto: true, valor: 0.5 });
-  const p = G.nuevaPartida(); p.capataz = 40; p.rep = { chimpance: 3, mandril: 1, capuchino: 0, aullador: 0 };
+  const p = G.nuevaPartida(); p.capataz = 40; p.plata = 1e9; p.rep = { chimpance: 3, mandril: 1, capuchino: 0, aullador: 0 }; // con plata: sin huelga
   const v = G.contratosPorSeg(p), trae = G.traePorSeg(p);
   ok(cerca(v, 40 * 0.5 * G.reclut(p)), 'contratos = capataces · valor · silbato (maravedís de precio base por segundo)');
   ok(cerca(trae.chimpance, v * 0.75 / M.TIPOS.chimpance.precio) && cerca(trae.mandril, v * 0.25 / M.TIPOS.mandril.precio) &&
@@ -171,6 +171,21 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
     .map(x => m.esp === 'jefe' ? `jefe/${x}` : `${m.esp}/c/${x}`).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
   ok(!sinPose.length, `cada panfleto tiene su mono del títere y todas sus poses (las que va variando incluidas) existen en assets/titere/${sinPose.length ? ' (faltan: ' + sinPose.join(', ') + ')' : ''}`);
   ok(txt('secPalabras').includes('2 aulladores') && txt('secPlata').includes('1 chimpancé'), 'el renglón «Ahora» dice qué monos hay en cada sector');
+}
+
+// 12. Sin blanca no se traba (pedido del usuario, 2026-12-08: plata en 0 con −0,31/s y sin poder comprar nada).
+{
+  console.log('\n12. Sin blanca: renuncian hasta volver a positivo');
+  const q = G.nuevaPartida(); q.plata = 0; q.sec.plata.monos.macaco = 3; q.capataz = 2; q.sec.palabras.monos.aullador = 1;
+  ok(G.ingreso(q) < 0, `la granja de prueba arranca perdiendo (${G.ingreso(q).toFixed(2)}/s)`);
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 600; i++) G.avanzar(q, 1, rnd);
+  ok(G.ingreso(q) >= 0, `en 10 minutos vuelve a cerrar en positivo (${G.ingreso(q).toFixed(3)}/s; renunciaron: ${(q.renuncias || []).join(', ')})`);
+  ok(q.sec.plata.monos.chimpance >= 1, 'el último chimpancé nunca renuncia');
+  for (let i = 0; i < 3600; i++) G.avanzar(q, 1, rnd);
+  ok(q.plata > 0, `después junta plata otra vez (${q.plata.toFixed(1)} en una hora)`);
+  const sana = G.nuevaPartida(); for (let i = 0; i < 3600; i++) G.avanzar(sana, 1, rnd);
+  ok(!sana.renuncias?.length, 'una granja que gana no pierde a nadie');
 }
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');

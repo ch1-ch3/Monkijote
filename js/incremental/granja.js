@@ -23,6 +23,7 @@ export const CONF = {
   silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
   imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
   plataInicial: 20,
+  renuncia: 10,     // con la plata en 0 y sueldos sin pagar, cada tantos segundos renuncia el de sueldo más alto
   // Reparto (D66, ajustado en F17: DISENO §7.7): los capataces traen contratos por valor (maravedís de precio base por
   // segundo, `valor` por capataz) y el jugador los reparte entre especies (p.rep). jefeFila: el mandril multiplica el
   // ritmo de su sector por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp
@@ -42,7 +43,7 @@ export function nuevaGranja(p) {
     plata: CONF.plataInicial, ganado: 0, tBorr: p.t || 0,
     sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
     compras: {}, bananas: 0, capataz: 0, capCompras: 0, gerente: 0, gerCompras: 0, virrey: 0, capP: 0,
-    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0, repFrac: {},
+    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0, repFrac: {}, sinPaga: 0,
   });
   return p;
 }
@@ -53,6 +54,7 @@ export function prepararPartida(p) {
   if (!p.rep || typeof p.rep !== 'object') p.rep = { ...CONF.repDefecto };
   for (const t of REPARTIBLES) if (!(p.rep[t] >= 0)) p.rep[t] = 0;
   if (!p.repFrac || typeof p.repFrac !== 'object') p.repFrac = {};
+  if (!(p.sinPaga >= 0)) p.sinPaga = 0;
   return p;
 }
 export function nuevaPartida() {
@@ -91,6 +93,20 @@ export function sueldos(p) {
 }
 export function bruto(p) { let s = 0; for (const h of hojas(p)) s += M.plataPorSeg(h); return s * multPlata(p); }
 export const ingreso = p => bruto(p) - sueldos(p);
+// El que más cobra deja la granja (nunca el último chimpancé). Lo anota en p.renuncias (el juego lo pasa a la bitácora).
+const RECLUTADORES = { virrey: 'virrey', gerente: 'gerente', capP: 'capatazP', capataz: 'capataz' };
+export function renunciar(p) {
+  let mejor = null;
+  for (const [k, c] of Object.entries(RECLUTADORES)) if (p[k] > 0 && (!mejor || CONF[c].sueldo > mejor.s)) mejor = { s: CONF[c].sueldo, quien: c, k };
+  for (const [sec, x] of Object.entries(p.sec)) for (const [t, n] of Object.entries(x.monos)) {
+    if (!(n > 0) || (t === 'chimpance' && sec === 'plata' && n <= 1)) continue;
+    if (!mejor || M.TIPOS[t].sueldo > mejor.s) mejor = { s: M.TIPOS[t].sueldo, quien: t, sec };
+  }
+  if (!mejor) return false;
+  if (mejor.k) p[mejor.k]--; else p.sec[mejor.sec].monos[mejor.quien]--;
+  (p.renuncias ||= []).push(mejor.quien);
+  return true;
+}
 // log10 de la tasa (apariciones por segundo) del comienzo de largo k en toda la granja (las tasas de los sectores se suman).
 export function lgTasa(p, k) { let lg = -Infinity; for (const h of hojas(p)) lg = M.lgSuma(lg, M.lgTasaPrefijo(h, k)); return lg; }
 
@@ -164,6 +180,12 @@ export function avanzar(p, dt, rnd) {
   p.sec.palabras.monos.aullador = (p.sec.palabras.monos.aullador || 0) + na;
   const ing = ingreso(p);
   p.plata = Math.max(0, p.plata + ing * dt); if (ing > 0) p.ganado += ing * dt;
+  // Sin blanca (§5.1, «huelga del sindicato simio»): si los sueldos no se pagan, renuncia de a uno el que más cobra,
+  // hasta que la granja vuelva a cerrar en positivo. Así una compra de más nunca deja la partida trabada en 0.
+  if (p.plata <= 0 && ing < 0) {
+    p.sinPaga = (p.sinPaga || 0) + dt;
+    while (p.sinPaga >= CONF.renuncia && ingreso(p) < 0 && renunciar(p)) p.sinPaga -= CONF.renuncia;
+  } else p.sinPaga = 0;
   const antes = p.mejor, U = rnd();
   for (let k = L; k > p.mejor; k--) {
     const lam = Math.pow(10, lgTasa(p, k));
