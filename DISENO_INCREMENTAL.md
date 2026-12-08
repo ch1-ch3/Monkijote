@@ -339,7 +339,9 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   (§7.4, 1): con mucha plata quieta, el mercado sube el precio de la banana a la vista. Medir antes de prenderlo.
 - **Panfletos «?» (pedido del usuario, 2026-12-08, hecho):** al lado de cada cosa técnica (λ, se espera en, Índice
   Cervantes, letras por segundo, sectores, cada mono, Reparto, Borrador) un «?» abre un pergamino que lo explica sin
-  probabilidades (`js/incremental/ayudas.js`). Toda mecánica nueva trae su panfleto además de su cartel (D67).
+  probabilidades (`js/incremental/ayudas.js`), con la tienda incluida. Abajo se ve el títere de la sala de cada
+  especie (el jefe para capataz, mayordomo y virrey; `js/incremental/retrato.js`); el escribano de los carteles también
+  pasó al títere (ya no usa el arte de Gemini). Toda mecánica nueva trae su panfleto además de su cartel (D67).
 - **Juan de la Cuesta, impresor (le gustó al usuario):** imprimió la primera edición en 1605. Cuando aparece la
   imprenta como mejora de tinta, la ley dice «Juan de la Cuesta, impresor, a su servicio».
 - **La ínsula Barataria:** Sancho gobierna una ínsula de mentira en la Segunda Parte. Legendario del virrey: «Sancho,

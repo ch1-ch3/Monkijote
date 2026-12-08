@@ -127,13 +127,16 @@ function dibujarTienda() {
     if (!b) {
       b = document.createElement('button'); b.type = 'button'; b.className = 'compra';
       b.innerHTML = '<span class="nom"></span><span class="precio"></span><span class="desc"></span>';
+      // el «?» va al costado (un botón no puede ir dentro de otro): la fila lleva los dos
+      const fila = document.createElement('div'); fila.className = 'compraFila';
+      fila.innerHTML = botonAyuda(op.tipo || op.id, op.nombre); fila.prepend(b); b.fila = fila;
       b.addEventListener('click', () => {
         const o = G.opciones(p).find(x => x.id === op.id);
         if (G.comprar(p, o)) { dibujar(); }
       });
-      caja.appendChild(b); botones.set(op.id, b);
+      caja.appendChild(fila); botones.set(op.id, b);
     }
-    b.hidden = false;
+    b.fila.hidden = false;
     b.querySelector('.nom').textContent = `${op.nombre} · ${fmtNum(cuantos(op))}`;
     b.querySelector('.precio').textContent = fmtNum(op.precio);
     const d = op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '';
@@ -141,7 +144,7 @@ function dibujarTienda() {
     b.disabled = op.precio > p.plata;
   }
   const vivos = new Set(ops.map(o => o.id));
-  for (const [id, b] of botones) if (!vivos.has(id)) b.hidden = true;
+  for (const [id, b] of botones) if (!vivos.has(id)) b.fila.hidden = true;
 }
 // ---------------- Reparto (D66) ----------------
 // Aparece con el primer capataz (o si ya se vio su cartel). Los pesos van de 0 a 10; lo que trae cada especie sale de

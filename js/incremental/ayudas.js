@@ -2,7 +2,7 @@
 // pergamino (el mismo molde que los carteles de primera vez, js/incremental/cartel.js) que lo explica para alguien
 // que no sabe de probabilidades. Se abren todas las veces que se quiera. Los números salen de CONF y del modelo: si
 // cambia un precio o un exponente, el panfleto dice el nuevo (DISENO §1, regla 5).
-// Cada entrada: titulo, epoca (la línea de bando de arriba) y partes(p) → [[rótulo, html], ...]; p es la partida
+// Cada entrada: mono (el títere que se ve abajo, ver retrato.js), titulo, epoca (la línea de bando de arriba) y partes(p) → [[rótulo, html], ...]; p es la partida
 // (para el renglón «Ahora», que muestra lo que pasa en esta granja). Sin p, el renglón «Ahora» no sale.
 import * as M from './modelo.js';
 import * as G from './granja.js';
@@ -18,6 +18,7 @@ const porSector = (p, sec) => Object.entries(p.sec[sec].monos).filter(([, k]) =>
 
 export const AYUDAS = {
   mejor: {
+    mono: { esp: 'chimpance', anim: 'pantalla#0', luego: 'aplaudir#0' },
     titulo: 'Mejor comienzo',
     epoca: 'Se hace saber que el escribano no inventa: anota solamente lo que los monos teclearon de verdad.',
     partes: () => [
@@ -27,6 +28,7 @@ export const AYUDAS = {
     ],
   },
   lambda: {
+    mono: { esp: 'chimpance', anim: 'atento', luego: 'gritar#0' },
     titulo: 'Tasa λ (lambda)',
     epoca: 'Se hace saber que λ es una letra griega y no muerde.',
     partes: () => [
@@ -36,6 +38,7 @@ export const AYUDAS = {
     ],
   },
   espera: {
+    mono: { esp: 'chimpance', anim: 'dormir', luego: 'estirarse' },
     titulo: 'Se espera en',
     epoca: 'Se hace saber que esperar no es lo mismo que merecer.',
     partes: () => [
@@ -45,6 +48,7 @@ export const AYUDAS = {
     ],
   },
   cervantes: {
+    mono: { esp: 'chimpance', anim: 'aplaudir#0', luego: 'gritar#0' },
     titulo: 'Índice Cervantes',
     epoca: 'Se hace saber que don Miguel tardó unos diez años en escribir la Primera Parte, y sin monos.',
     partes: () => [
@@ -54,6 +58,7 @@ export const AYUDAS = {
     ],
   },
   letras: {
+    mono: { esp: 'chimpance', anim: 'teclear', luego: 'gritar#0' },
     titulo: 'Letras por segundo',
     epoca: 'Se hace saber que un mono que no teclea no escribe.',
     partes: p => [
@@ -63,6 +68,7 @@ export const AYUDAS = {
     ],
   },
   palabrasSeg: {
+    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
     titulo: 'Palabras gritadas por segundo',
     epoca: 'Se hace saber que en el sector de palabras se grita, y se grita mucho.',
     partes: () => [
@@ -71,6 +77,7 @@ export const AYUDAS = {
     ],
   },
   secPlata: {
+    mono: { esp: 'mandril', anim: 'teclear', luego: 'gritar#0' },
     titulo: 'Sector de letras',
     epoca: 'Se hace saber que cada sector escribe en su propia hoja y no copia de la del vecino.',
     partes: p => [
@@ -80,6 +87,7 @@ export const AYUDAS = {
     ],
   },
   secPalabras: {
+    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
     titulo: 'Sector de palabras',
     epoca: 'Se hace saber que los aulladores no saben deletrear, pero saben gritar.',
     partes: p => [
@@ -89,6 +97,7 @@ export const AYUDAS = {
     ],
   },
   chimpance: {
+    mono: { esp: 'chimpance', anim: 'teclear', luego: 'gritar#0' },
     titulo: 'Chimpancé',
     epoca: 'Se hace saber que este es el mono del teorema: con tiempo infinito, lo escribe todo.',
     partes: () => [
@@ -98,6 +107,7 @@ export const AYUDAS = {
     ],
   },
   mandril: {
+    mono: { esp: 'mandril', anim: 'teclear', luego: 'gritar#0' },
     titulo: 'Mandril',
     epoca: 'Se hace saber que el mandril no es más listo: es más rápido y más mandón.',
     partes: () => {
@@ -110,6 +120,7 @@ export const AYUDAS = {
     },
   },
   capuchino: {
+    mono: { esp: 'capuchino', anim: 'parado', luego: 'aplaudir#0' },
     titulo: 'Capuchino',
     epoca: 'Se hace saber que el capuchino no escribe una palabra, pero las cobra todas.',
     partes: () => {
@@ -122,6 +133,7 @@ export const AYUDAS = {
     },
   },
   macaco: {
+    mono: { esp: 'macaco', anim: 'parado', luego: 'gritar#0' },
     titulo: 'Macaco',
     epoca: 'Se hace saber que el macaco sabe leer un solo cartel, y lo cuelga.',
     partes: () => [
@@ -131,6 +143,7 @@ export const AYUDAS = {
     ],
   },
   aullador: {
+    mono: { esp: 'aullador', anim: 'gritar#0', luego: 'gritar#1' },
     titulo: 'Aullador',
     epoca: 'Se hace saber que el aullador no sabe qué grita, pero lo grita entero.',
     partes: () => [
@@ -139,7 +152,58 @@ export const AYUDAS = {
       ['Con cartel.', `Con el macaco de palabras, el que mira el cartel elige solo entre las ${M.FILTRADO.length} palabras que se arman con las letras de la frase. No cobra maravedís.`],
     ],
   },
+  banana: {
+    mono: { esp: 'chimpance', anim: 'comer', luego: 'gritar#0' },
+    titulo: 'Banana',
+    epoca: 'Se hace saber que mono comido teclea más ligero.',
+    partes: () => [
+      ['Qué hace.', `Todos los monos de la granja, en todos los sectores, teclean ×${coma(String(G.CONF.banana.efecto))} más seguido. Se acumula: 2 bananas, ×${c2(G.CONF.banana.efecto ** 2)}; 3, ×${c2(G.CONF.banana.efecto ** 3)}.`],
+      ['Lo que no hace.', 'No cambia hacia qué teclas tiran: más intentos por segundo, la misma suerte en cada uno. Sube λ y también la plata.'],
+      ['Precio.', `Cada banana cuesta ${G.CONF.banana.crece} veces la anterior: las primeras rinden mucho, después conviene otra cosa.`],
+    ],
+  },
+  capataz: {
+    mono: { esp: 'jefe', anim: 'reta', luego: 'jparado' },
+    titulo: 'Capataz',
+    epoca: 'Se hace saber que el capataz no teclea: silba, y los monos vienen.',
+    partes: () => [
+      ['Qué hace.', G.CONF.reparto
+        ? `Trae monos solo, sin que los compres. Cada capataz trae <b>contratos</b> por ${fmtNum(G.CONF.valor)} maravedís de precio base por segundo, y vos decidís en el Reparto a qué especie van.`
+        : `Contrata ${fmtNum(G.CONF.capataz.tasa)} chimpancés por segundo.`],
+      ['Cuánto rinde.', 'Un contrato por un mono caro (un aullador) trae pocos; por uno barato (un chimpancé), muchos. Por eso conviene mezclar en el Reparto.'],
+      ['Sueldo.', `Cobra ${G.CONF.capataz.sueldo} maravedís por segundo: con pocos monos puede no convenir todavía.`],
+    ],
+  },
+  capatazP: {
+    mono: { esp: 'jefe', anim: 'reta', luego: 'jparado' },
+    titulo: 'Capataz de aulladores',
+    epoca: 'Se hace saber que hay capataces que solo saben gritar.',
+    partes: () => [
+      ['Qué hace.', `Contrata aulladores solo, para el sector de palabras (${fmtNum(G.CONF.capatazP.tasa * 3600)} por hora cada uno).`],
+    ],
+  },
+  gerente: {
+    mono: { esp: 'jefe', anim: 'jparado', luego: 'reta' },
+    titulo: 'Mayordomo',
+    epoca: 'Se hace saber que el mayordomo manda en la hacienda y no se ensucia las manos.',
+    partes: () => [
+      ['Qué hace.', `Contrata capataces solo: ${fmtNum(G.CONF.gerente.tasa)} por segundo cada mayordomo (uno cada ${n(1 / G.CONF.gerente.tasa)} segundos).`],
+      ['Para qué.', 'Es la cadena: el mayordomo trae capataces, los capataces traen monos. Rinde de a poco al principio y mucho después.'],
+      ['Cuándo.', 'Aparece cuando tenés 5 capataces.'],
+    ],
+  },
+  virrey: {
+    mono: { esp: 'jefe', anim: 'jparado', luego: 'jruge' },
+    titulo: 'Virrey',
+    epoca: 'Se hace saber que el rey no puede estar en todas partes, y para eso tiene virreyes.',
+    partes: () => [
+      ['Qué hace.', `Contrata mayordomos solo: ${fmtNum(G.CONF.virrey.tasa)} por segundo cada virrey (uno cada ${n(1 / G.CONF.virrey.tasa)} segundos).`],
+      ['Para qué.', 'Un piso más de la cadena: virrey → mayordomos → capataces → monos. Caro, lento al empezar y enorme al final.'],
+      ['Cuándo.', 'Aparece cuando tenés 5 mayordomos.'],
+    ],
+  },
   borrador: {
+    mono: { esp: 'chimpance', anim: 'tirar#bollo', luego: 'gritar#0' },
     titulo: 'Borrador',
     epoca: 'Se hace saber que el que tacha también escribe.',
     partes: () => [
@@ -154,7 +218,7 @@ export const AYUDAS = {
 export function mostrarAyuda(id, p) {
   const a = AYUDAS[id];
   if (!a) return CARTELES[id] ? mostrarCartel(id, { forzar: true }) : false;
-  return !!abrirPergamino({ titulo: a.titulo, epoca: a.epoca, partes: a.partes(p), globo: '¿uh?', boton: 'Entendido', clase: 'panfleto', demora: 500 });
+  return !!abrirPergamino({ titulo: a.titulo, epoca: a.epoca, partes: a.partes(p), globo: '¿uh?', boton: 'Entendido', clase: 'panfleto', demora: 500, mono: a.mono });
 }
 // El botón: <button class="ayuda" data-ayuda="id">?</button> (juego.js escucha los clics de todos).
 export const botonAyuda = (id, que = '') => `<button type="button" class="ayuda" data-ayuda="${id}" aria-label="Qué es${que ? ' ' + que : ''}">?</button>`;

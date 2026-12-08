@@ -1,6 +1,6 @@
 // Carteles de primera vez (D66, D67): cada mecánica nueva abre un pergamino sellado la primera vez que aparece.
 // Arriba una línea de época («Por cuanto…»); abajo, en criollo, qué es, para qué sirve y qué hacer. Un mono
-// escribano (el mismo sprite de la sala, D63) pone el sello y grita «¡uh-uh!». Los monos no dicen palabras.
+// escribano (el títere de la sala, js/incremental/retrato.js) pone el sello y grita «¡uh-uh!». Los monos no dicen palabras.
 // Lo visto se guarda en localStorage con la clave base del juego + '.carteles', para que salga una sola vez.
 // La parte sin DOM (vistos, yaVisto, marcarVisto) la usan los tests con un almacén falso.
 
@@ -29,7 +29,8 @@ export const CARTELES = {
 
 // El pergamino en sí (lo usan los carteles de primera vez y los panfletos de ayuda de js/incremental/ayudas.js).
 // partes: [[rótulo, html], ...]. Devuelve el fondo, o null si ya hay uno abierto.
-export function abrirPergamino({ titulo, epoca, partes, globo = '¡uh-uh!', boton = 'Acatar', clase = '', demora = 1400, alCerrar }) {
+// mono: qué mono se ve abajo (ver retrato.js; sin mono, el escribano).
+export function abrirPergamino({ titulo, epoca, partes, globo = '¡uh-uh!', boton = 'Acatar', clase = '', demora = 1400, alCerrar, mono }) {
   if (document.querySelector('.cartel-fondo')) return null;
   const fondo = document.createElement('div');
   fondo.className = `cartel-fondo ${clase}`.trim();
@@ -41,7 +42,7 @@ export function abrirPergamino({ titulo, epoca, partes, globo = '¡uh-uh!', boto
       <hr>
       ${partes.map(([r, h]) => `<p><span class="pregunta">${r}</span> ${h}</p>`).join('')}
       <div class="pie">
-        <div class="escribano" aria-hidden="true"><span class="globo">${globo}</span></div>
+        <div class="escribano" aria-hidden="true"><canvas></canvas><span class="globo">${globo}</span></div>
         <div class="sello" aria-hidden="true">M</div>
         <button type="button" class="entendido">${boton}</button>
       </div>
@@ -52,6 +53,7 @@ export function abrirPergamino({ titulo, epoca, partes, globo = '¡uh-uh!', boto
   // el mono teclea, pone el sello y grita (todo con CSS: ver css/juego.css, «Cartel pergamino»)
   requestAnimationFrame(() => fondo.classList.add('abierto'));
   setTimeout(() => fondo.classList.add('sellado'), demora);
+  import('./retrato.js').then(r => r.retrato(fondo.querySelector('.escribano canvas'), mono ?? r.ESCRIBANO, fondo)).catch(() => {});
   const cerrar = () => { fondo.remove(); removeEventListener('keydown', tecla); alCerrar?.(); };
   const tecla = e => { if (e.key === 'Escape' || e.key === 'Enter') cerrar(); };
   btn.addEventListener('click', cerrar);

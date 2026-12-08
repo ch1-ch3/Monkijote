@@ -91,13 +91,10 @@ footer { margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-w
 .pergamino .pie { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-top: 10px; min-height: 100px; }
 .pergamino .entendido { background: #7a1f12; color: #f4e4bc; border-color: #3b2a17; padding: 6px 18px; }
 .pergamino .entendido:hover { background: #962a19; }
-/* El escribano: el mismo mono de la sala (assets/arte/mono.webp, cuadros de 200×190) a media escala. */
-.escribano { position: relative; width: 100px; height: 95px; flex: none; image-rendering: pixelated;
-  background: url('../assets/arte/mono.webp') 0 0 / 400px 950px no-repeat; animation: teclea .5s steps(4) infinite; }
-@keyframes teclea { to { background-position-x: -400px; } }
-.sellado .escribano { animation: grita .3s steps(2) 4; background-position-y: -190px; }
-@keyframes grita { from { background-position-x: 0; } to { background-position-x: -200px; } }
-.escribano .globo { position: absolute; left: 64px; top: -14px; padding: 0 6px; background: #fff; color: #222;
+/* El escribano: el títere de la sala (assets/titere/, dibujado por js/incremental/retrato.js), no el arte de Gemini. */
+.escribano { position: relative; width: 170px; height: 140px; flex: none; }
+.escribano canvas { width: 100%; height: 100%; display: block; }
+.escribano .globo { position: absolute; left: 112px; top: -10px; padding: 0 6px; background: #fff; color: #222;
   border: 2px solid #222; white-space: nowrap; opacity: 0; }
 .sellado .escribano .globo { opacity: 1; transition: opacity .1s; }
 .sello { width: 74px; height: 74px; flex: none; display: grid; place-items: center; border-radius: 50%;
@@ -113,3 +110,7 @@ footer { margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-w
 .panfleto .pergamino { width: min(520px, 100%); }
 .pergamino { overflow-x: hidden; }   /* el sello entra grande y girado: sin esto asoma una barra horizontal */
 .panfleto .pergamino h2 { font-size: 26px; line-height: 28px; }
+.compraFila { display: flex; align-items: flex-start; gap: 0; margin-bottom: 4px; }
+.compraFila[hidden] { display: none; }
+.compraFila .compra { flex: 1; margin-bottom: 0; }
+.compraFila .ayuda { flex: none; margin: 4px 0 0 6px; }

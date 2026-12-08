@@ -150,6 +150,8 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   const fuente = fs.readFileSync(new URL('../js/incremental/juego.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../juego.html', import.meta.url), 'utf8');
   const ids = new Set([...fuente.matchAll(/data-ayuda="(\w+)"|botonAyuda\('(\w+)'/g)].map(m => m[1] || m[2]));
   for (const t of G.REPARTIBLES.concat('macaco')) ids.add(t);   // los «?» de cada mono en «Monos»
+  { const q = G.nuevaPartida(); q.capataz = 5; q.gerente = 5; for (const o of G.opciones(q)) ids.add(o.tipo || o.id); }   // los «?» de la tienda
+  G.configurar({ reparto: false }); for (const o of G.opciones(G.nuevaPartida())) ids.add(o.tipo || o.id); G.configurar({ reparto: true });
   const faltan = [...ids].filter(id => !AYUDAS[id] && !CARTELES[id]);
   ok(ids.size >= 12 && !faltan.length, `los ${ids.size} «?» de la interfaz tienen panfleto${faltan.length ? ' (faltan: ' + faltan.join(', ') + ')' : ''}`);
   const p = G.nuevaPartida(); p.sec.palabras.monos.aullador = 2;
@@ -159,6 +161,10 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   const txt = id => AYUDAS[id].partes(p).flat().join(' ');
   ok(txt('mandril').includes(`^${String(G.CONF.jefeFila).replace('.', ',')}`) && txt('capuchino').includes(`^${String(G.CONF.capuExp).replace('.', ',')}`),
     'mandril y capuchino citan los exponentes de CONF (si cambian, el panfleto cambia)');
+  const atlas = JSON.parse(fs.readFileSync(new URL('../assets/titere/titere.json', import.meta.url), 'utf8'));
+  const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego].filter(Boolean)
+    .map(x => m.esp === 'jefe' ? `jefe/${x}` : `${m.esp}/c/${x}`).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
+  ok(!sinPose.length, `cada panfleto tiene su mono del títere y sus poses existen en assets/titere/${sinPose.length ? ' (faltan: ' + sinPose.join(', ') + ')' : ''}`);
   ok(txt('secPalabras').includes('2 aulladores') && txt('secPlata').includes('1 chimpancé'), 'el renglón «Ahora» dice qué monos hay en cada sector');
 }
 
