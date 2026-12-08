@@ -104,3 +104,12 @@ footer { margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-w
   background: radial-gradient(circle at 40% 35%, #c8402c, #8e1d12 70%); color: #f2b8a8; font-size: 40px;
   box-shadow: 0 0 0 4px #8e1d12, 0 0 0 7px rgba(142,29,18,.35); opacity: 0; transform: scale(2.4) rotate(-25deg); }
 .sellado .sello { opacity: 1; transform: scale(1) rotate(-12deg); transition: transform .18s steps(3), opacity .05s; }
+
+/* ---------------- Panfletos de ayuda («?», js/incremental/ayudas.js): el mismo pergamino, más rápido ---------------- */
+.ayuda { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; margin-left: 6px;
+  border-radius: 50%; border-width: 1px; font-size: 16px; line-height: 16px; color: var(--banana); vertical-align: 1px;
+  text-transform: none; cursor: help; }
+.ayuda:hover:not(:disabled) { color: #fff; }
+.panfleto .pergamino { width: min(520px, 100%); }
+.pergamino { overflow-x: hidden; }   /* el sello entra grande y girado: sin esto asoma una barra horizontal */
+.panfleto .pergamino h2 { font-size: 26px; line-height: 28px; }

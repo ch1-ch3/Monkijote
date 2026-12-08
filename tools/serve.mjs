@@ -10,4 +10,4 @@ http.createServer((q, r) => {
     if (e) { r.writeHead(404); return r.end('no'); }
     r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); r.end(d);
   });
-}).listen(8138, () => console.log('http://localhost:8138'));
+}).listen(+process.env.PORT || 8138, function () { console.log(`http://localhost:${this.address().port}`); });

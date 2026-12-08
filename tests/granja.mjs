@@ -142,5 +142,25 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   ok(nCap < 1000, `con capuExp ${G.CONF.capuExp} bastan ${nCap} capuchinos para pasar a todos los macacos (con 0,2 hacían falta ${Math.ceil(Math.pow(satMac, 5) - 1)})`);
 }
 
+// 11) Panfletos de ayuda («?»): cada id que usa la interfaz existe y su texto sale entero, con los números de CONF.
+{
+  const fs = await import('node:fs');
+  const { AYUDAS } = await import('../js/incremental/ayudas.js');
+  const { CARTELES } = await import('../js/incremental/cartel.js');
+  const fuente = fs.readFileSync(new URL('../js/incremental/juego.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../juego.html', import.meta.url), 'utf8');
+  const ids = new Set([...fuente.matchAll(/data-ayuda="(\w+)"|botonAyuda\('(\w+)'/g)].map(m => m[1] || m[2]));
+  for (const t of G.REPARTIBLES.concat('macaco')) ids.add(t);   // los «?» de cada mono en «Monos»
+  const faltan = [...ids].filter(id => !AYUDAS[id] && !CARTELES[id]);
+  ok(ids.size >= 12 && !faltan.length, `los ${ids.size} «?» de la interfaz tienen panfleto${faltan.length ? ' (faltan: ' + faltan.join(', ') + ')' : ''}`);
+  const p = G.nuevaPartida(); p.sec.palabras.monos.aullador = 2;
+  const malos = Object.entries(AYUDAS).filter(([, a]) => [a.titulo, a.epoca, ...a.partes(p).flat(), ...a.partes().flat()]
+    .some(x => typeof x !== 'string' || !x || /\$\{|undefined|NaN|null/.test(x))).map(([k]) => k);
+  ok(!malos.length, `todos los panfletos salen enteros, con y sin partida${malos.length ? ' (rotos: ' + malos.join(', ') + ')' : ''}`);
+  const txt = id => AYUDAS[id].partes(p).flat().join(' ');
+  ok(txt('mandril').includes(`^${String(G.CONF.jefeFila).replace('.', ',')}`) && txt('capuchino').includes(`^${String(G.CONF.capuExp).replace('.', ',')}`),
+    'mandril y capuchino citan los exponentes de CONF (si cambian, el panfleto cambia)');
+  ok(txt('secPalabras').includes('2 aulladores') && txt('secPlata').includes('1 chimpancé'), 'el renglón «Ahora» dice qué monos hay en cada sector');
+}
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

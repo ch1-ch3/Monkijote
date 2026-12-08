@@ -6,6 +6,7 @@ import * as G from './granja.js';
 import { randFloat } from '../rng.js';
 import { CLAVE_BASE, mostrarCartel, yaVisto } from './cartel.js';
 import { coma, fmtNum } from './formato.js';
+import { botonAyuda, mostrarAyuda } from './ayudas.js';
 
 const CLAVE = CLAVE_BASE;
 const qs = new URLSearchParams(location.search);
@@ -174,11 +175,11 @@ function dibujarReparto() {
 }
 function dibujarMonos() {
   const filas = [];
-  const nombre = { plata: 'Sector de letras', palabras: 'Sector de palabras' };
+  const nombre = { plata: 'Sector de letras', palabras: 'Sector de palabras' }, ayudaSec = { plata: 'secPlata', palabras: 'secPalabras' };
   for (const [k, s] of Object.entries(p.sec)) {
     const m = Object.entries(s.monos).filter(([, n]) => n >= 1);
     if (!m.length) continue;
-    filas.push(`<div class="etq">${nombre[k] || k}</div>` + m.map(([t, n]) => `<div class="fila"><span>${M.TIPOS[t].nombre}</span><b>${fmtNum(Math.floor(n))}</b></div>`).join(''));
+    filas.push(`<div class="etq">${nombre[k] || k}${ayudaSec[k] ? botonAyuda(ayudaSec[k], nombre[k]) : ''}</div>` + m.map(([t, n]) => `<div class="fila"><span>${M.TIPOS[t].nombre}${botonAyuda(t, M.TIPOS[t].nombre)}</span><b>${fmtNum(Math.floor(n))}</b></div>`).join(''));
   }
   const html = filas.join('');
   if ($('monos').innerHTML !== html) $('monos').innerHTML = html;
@@ -190,15 +191,17 @@ function dibujarLey() {
   let R = 0, Rw = 0; for (const h of G.hojas(p)) { R += h.R; Rw += h.Rw; }
   const f = (a, b) => `<div class="fila"><span>${a}</span><b>${b}</b></div>`;
   const ic = G.indiceCervantes(p);
-  $('leyTexto').innerHTML =
-    (p.mejor < G.L ? f(`Próximo comienzo «${M.LINEA.slice(0, k)}»`, `se espera en ${fmtEsperaLg(lgK)}`) +
-      f('&nbsp;&nbsp;tasa λ', `${fmtLg(lgK)} por segundo`) : f('La línea', '¡escrita!')) +
-    f('La línea entera', `se espera en ${fmtEsperaLg(lgL)}`) +
-    f('&nbsp;&nbsp;tasa λ', `${fmtLg(lgL)} por segundo`) +
-    f('Letras por segundo', fmtNum(R)) +
-    (Rw > 0 ? f('Palabras gritadas por segundo', fmtNum(Rw)) : '') +
-    f('Índice Cervantes', isFinite(ic) ? coma(ic.toFixed(2)) : '—') +
+  const html =
+    (p.mejor < G.L ? f(`Próximo comienzo «${M.LINEA.slice(0, k)}»${botonAyuda('espera', 'se espera en')}`, `se espera en ${fmtEsperaLg(lgK)}`) +
+      f(`&nbsp;&nbsp;tasa λ${botonAyuda('lambda', 'la tasa λ')}`, `${fmtLg(lgK)} por segundo`) : f('La línea', '¡escrita!')) +
+    f(`La línea entera${botonAyuda('espera', 'se espera en')}`, `se espera en ${fmtEsperaLg(lgL)}`) +
+    f(`&nbsp;&nbsp;tasa λ${botonAyuda('lambda', 'la tasa λ')}`, `${fmtLg(lgL)} por segundo`) +
+    f(`Letras por segundo${botonAyuda('letras', 'letras por segundo')}`, fmtNum(R)) +
+    (Rw > 0 ? f(`Palabras gritadas por segundo${botonAyuda('palabrasSeg', 'palabras gritadas')}`, fmtNum(Rw)) : '') +
+    f(`Índice Cervantes${botonAyuda('cervantes', 'el Índice Cervantes')}`, isFinite(ic) ? coma(ic.toFixed(2)) : '—') +
     `<div class="tenue">El tiempo esperado es 1/λ. Ninguna letra está fija: cada compra cambia el ritmo o el azar, y esto lo calcula con la fórmula exacta.</div>`;
+  // solo si cambió: si se redibuja en cada cuadro, un clic en un «?» cae entre dos botones y se pierde
+  if ($('leyTexto').dataset.html !== html) { $('leyTexto').innerHTML = html; $('leyTexto').dataset.html = html; }
 }
 
 // ---------------- Borrador ----------------
@@ -220,6 +223,11 @@ function dibujarBorrador() {
   if (!hay) { mt.innerHTML = ''; return; }
   if (mt.dataset.html !== html) { mt.innerHTML = html; mt.dataset.html = html; }
 }
+// Los «?» (panfletos de ayuda, js/incremental/ayudas.js): uno solo escucha todos, aunque se redibujen.
+document.addEventListener('click', e => {
+  const b = e.target.closest('.ayuda[data-ayuda]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); mostrarAyuda(b.dataset.ayuda, p);
+});
 $('tirar').addEventListener('click', () => {
   if (!G.puedeTirar(p)) return;
   if (!gags.tiroAntes && !confirm('Tirar el borrador: se pierden los maravedís, los monos y los reclutadores. Quedan el mejor comienzo y 1 tinta. ¿Seguro?')) return;

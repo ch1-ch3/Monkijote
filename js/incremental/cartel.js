@@ -27,38 +27,47 @@ export const CARTELES = {
   },
 };
 
-// Muestra el cartel `id` si nunca se vio. Devuelve true si lo mostró. `alCerrar` corre al cerrarlo.
-export function mostrarCartel(id, { almacen = globalThis.localStorage, base = CLAVE_BASE, alCerrar } = {}) {
-  const c = CARTELES[id];
-  if (!c || yaVisto(almacen, id, base) || document.querySelector('.cartel-fondo')) return false;
+// El pergamino en sí (lo usan los carteles de primera vez y los panfletos de ayuda de js/incremental/ayudas.js).
+// partes: [[rótulo, html], ...]. Devuelve el fondo, o null si ya hay uno abierto.
+export function abrirPergamino({ titulo, epoca, partes, globo = '¡uh-uh!', boton = 'Acatar', clase = '', demora = 1400, alCerrar }) {
+  if (document.querySelector('.cartel-fondo')) return null;
   const fondo = document.createElement('div');
-  fondo.className = 'cartel-fondo';
+  fondo.className = `cartel-fondo ${clase}`.trim();
   fondo.innerHTML = `
     <div class="pergamino" role="dialog" aria-modal="true" aria-labelledby="cartel-titulo">
       <div class="rollo arriba"></div>
-      <h2 id="cartel-titulo">${c.titulo}</h2>
-      <p class="epoca">${c.epoca}</p>
+      <h2 id="cartel-titulo">${titulo}</h2>
+      <p class="epoca">${epoca}</p>
       <hr>
-      <p><span class="pregunta">Qué es.</span> ${c.que}</p>
-      <p><span class="pregunta">Para qué.</span> ${c.para}</p>
-      <p><span class="pregunta">Qué hacer.</span> ${c.hacer}</p>
+      ${partes.map(([r, h]) => `<p><span class="pregunta">${r}</span> ${h}</p>`).join('')}
       <div class="pie">
-        <div class="escribano" aria-hidden="true"><span class="globo">¡uh-uh!</span></div>
+        <div class="escribano" aria-hidden="true"><span class="globo">${globo}</span></div>
         <div class="sello" aria-hidden="true">M</div>
-        <button type="button" class="entendido">Acatar</button>
+        <button type="button" class="entendido">${boton}</button>
       </div>
       <div class="rollo abajo"></div>
     </div>`;
   document.body.appendChild(fondo);
-  const boton = fondo.querySelector('.entendido');
+  const btn = fondo.querySelector('.entendido');
   // el mono teclea, pone el sello y grita (todo con CSS: ver css/juego.css, «Cartel pergamino»)
   requestAnimationFrame(() => fondo.classList.add('abierto'));
-  setTimeout(() => fondo.classList.add('sellado'), 1400);
-  marcarVisto(almacen, id, base);
+  setTimeout(() => fondo.classList.add('sellado'), demora);
   const cerrar = () => { fondo.remove(); removeEventListener('keydown', tecla); alCerrar?.(); };
   const tecla = e => { if (e.key === 'Escape' || e.key === 'Enter') cerrar(); };
-  boton.addEventListener('click', cerrar);
+  btn.addEventListener('click', cerrar);
+  fondo.addEventListener('click', e => { if (e.target === fondo) cerrar(); });
   addEventListener('keydown', tecla);
-  boton.focus();
+  btn.focus();
+  return fondo;
+}
+
+// Muestra el cartel `id` si nunca se vio (o siempre, con forzar: el «?» lo vuelve a abrir). Devuelve true si lo mostró.
+export function mostrarCartel(id, { almacen = globalThis.localStorage, base = CLAVE_BASE, alCerrar, forzar = false } = {}) {
+  const c = CARTELES[id];
+  if (!c || (!forzar && yaVisto(almacen, id, base))) return false;
+  const f = abrirPergamino({ titulo: c.titulo, epoca: c.epoca, alCerrar,
+    partes: [['Qué es.', c.que], ['Para qué.', c.para], ['Qué hacer.', c.hacer]] });
+  if (!f) return false;
+  marcarVisto(almacen, id, base);
   return true;
 }

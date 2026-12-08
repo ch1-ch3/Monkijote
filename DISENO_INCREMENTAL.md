@@ -333,6 +333,13 @@ De paso: el resumen del Reparto mostraba «contratos por 0 maravedís» con 1 ca
 formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se muestran con 2 cifras («0,015»).
 
 ## 8. Banco de ideas y gags (con la regla 2: la ley dice si sirve)
+- **El capuchino cobra el cartel (le gustó al usuario, 2026-12-08):** cuando los capuchinos pasan a los macacos en
+  plata (§7.8), el capuchino les cobra el cartel con un «¡uh-uh!» y les deja una moneda en el banquito.
+- **Inflación de bananas (le gustó al usuario, 2026-12-08):** sumidero de reserva por si vuelve la plata sin destino
+  (§7.4, 1): con mucha plata quieta, el mercado sube el precio de la banana a la vista. Medir antes de prenderlo.
+- **Panfletos «?» (pedido del usuario, 2026-12-08, hecho):** al lado de cada cosa técnica (λ, se espera en, Índice
+  Cervantes, letras por segundo, sectores, cada mono, Reparto, Borrador) un «?» abre un pergamino que lo explica sin
+  probabilidades (`js/incremental/ayudas.js`). Toda mecánica nueva trae su panfleto además de su cartel (D67).
 - **Juan de la Cuesta, impresor (le gustó al usuario):** imprimió la primera edición en 1605. Cuando aparece la
   imprenta como mejora de tinta, la ley dice «Juan de la Cuesta, impresor, a su servicio».
 - **La ínsula Barataria:** Sancho gobierna una ínsula de mentira en la Segunda Parte. Legendario del virrey: «Sancho,
