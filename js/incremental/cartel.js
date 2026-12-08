@@ -62,7 +62,7 @@ function sello() {
 // El pergamino en sí (lo usan los carteles de primera vez y los panfletos de ayuda de js/incremental/ayudas.js).
 // Siempre del mismo tamaño: el texto arriba (con barra si no entra) y el pie abajo, con el mono, su globo, el sello y
 // el botón siempre en el mismo lugar. html: el cuerpo ya armado. Devuelve el fondo, o null si ya hay uno abierto.
-// mono: qué mono se ve abajo (ver retrato.js; sin mono, el escribano).
+// mono: qué mono se ve abajo (ver retrato.js; sin mono, el escribano). globo: lo que grita (null: nada).
 export function abrirPergamino({ titulo, epoca = '', html, globo = '¡uh-uh!', boton = 'Acatar', clase = '', demora = 1400, alCerrar, mono }) {
   if (document.querySelector('.cartel-fondo')) return null;
   const fondo = document.createElement('div');
@@ -77,7 +77,7 @@ export function abrirPergamino({ titulo, epoca = '', html, globo = '¡uh-uh!', b
         ${html}
       </div>
       <div class="pie">
-        <div class="escribano" aria-hidden="true"><canvas></canvas><span class="globo">${globo}</span></div>
+        <div class="escribano" aria-hidden="true"><canvas></canvas>${globo ? `<span class="globo">${globo}</span>` : ''}</div>
         ${sello()}
         <button type="button" class="entendido">${boton}</button>
       </div>

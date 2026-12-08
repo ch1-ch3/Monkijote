@@ -207,7 +207,7 @@ export function cuerpo(id, p) {
 export function mostrarAyuda(id, p) {
   const a = AYUDAS[id];
   if (!a) return CARTELES[id] ? mostrarCartel(id, { forzar: true }) : false;
-  return !!abrirPergamino({ titulo: a.titulo, html: cuerpo(id, p), globo: '¿uh?', boton: 'Entendido', clase: 'panfleto', demora: 450, mono: a.mono });
+  return !!abrirPergamino({ titulo: a.titulo, html: cuerpo(id, p), globo: null, boton: 'Entendido', clase: 'panfleto', demora: 450, mono: a.mono });
 }
 // El botón: <button class="ayuda" data-ayuda="id">?</button> (juego.js escucha los clics de todos).
 export const botonAyuda = (id, que = '') => `<button type="button" class="ayuda" data-ayuda="${id}" aria-label="Qué es${que ? ' ' + que : ''}">?</button>`;
