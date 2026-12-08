@@ -2,13 +2,19 @@
 // lo que no cambió vuelve enseguida sin bajarse de nuevo). Lo bajado se guarda y se usa solo si no hay conexión.
 // GitHub Pages deja guardar cada archivo 10 minutos; con esto el celu no se queda con una versión vieja.
 const CACHE = 'random-monkeys';
+// En la compu (localhost) no guarda nada: si el servidor no arrancó todavía, la copia guardada mostraba una versión
+// vieja sin avisar (2026-12-08: la granja sin los «?»). Ahí, mejor el error del navegador que una versión vieja.
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  if (LOCAL) await caches.delete(CACHE);
+  await self.clients.claim();
+})()));
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (LOCAL || req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
     try {
       const red = await fetch(req, { cache: 'no-cache' });
