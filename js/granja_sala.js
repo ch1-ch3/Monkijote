@@ -21,6 +21,7 @@ import { botonAyuda } from './incremental/ayudas.js';
 const ENTRADA = { x: 320, y: 372 };          // la puerta (la misma de los eventos y del jefe)
 const VEL = 30, ESCALON = 450;               // px/s a escala 1 (el mono nuevo del Quijote va a 28); ms entre uno y otro
 const A_LA_VEZ = 6, MUCHOS = 24;             // caminantes a la vez; con más en la cola, el resto se sienta directo
+const SALIDA_MS = 6000, SALE_MAX = 400;      // los que sobran se levantan de a uno: todos en ≤ 6 s (de a 0,4 s si son pocos)
 const TOPE_RITMO = 8;                        // teclas/s por mono en la sala (con 10 bananas serían 57: la pantalla no se lee)
 const FUERA = 'granja:fuera', APOYO = 'granja:apoyo';
 const TECLEAN = new Set(['chimpance', 'mandril']);
@@ -51,10 +52,14 @@ export class GranjaSala {
   }
 
   // Entra en modo granja con la partida p. animar: los que faltan entran caminando (si no, aparecen sentados).
+  // Con animar, los 100 de la sala de siempre cuentan como sentados: los que la partida no tiene se levantan y se van.
   activar(p, { animar = false } = {}) {
     if (!this.activo) {
       this.activo = true;
-      for (const s of this.scene.slots) this._vaciar(s.id);
+      for (const s of this.scene.slots) {
+        if (animar) { const L = this.lug[s.id]; L.esp = ESPECIES_SALA[s.variant % ESPECIES_SALA.length]; L.estado = 'sentado'; }
+        else this._vaciar(s.id);
+      }
     }
     this.sincronizar(p, performance.now(), animar);
   }
@@ -64,14 +69,25 @@ export class GranjaSala {
     if (!this.activo) return;
     const r = this.ultimo = repartir(p), quiere = r.adentro, hay = Object.fromEntries(ESPECIES_SALA.map(t => [t, 0]));
     for (const L of this.lug) if (L.esp) hay[L.esp]++;
-    // sobran: se van (renuncias, borrador tirado). Primero los que todavía no llegaron a sentarse.
+    // sobran: se van (renuncias, borrador tirado). Primero los que todavía no llegaron a sentarse (esos desaparecen de
+    // la cola o del pasillo); los sentados se levantan y salen caminando por la puerta, de a uno.
+    const salen = [];
     for (const t of ESPECIES_SALA) {
       let n = hay[t] - quiere[t]; if (n <= 0) continue;
       const suyos = this.orden.filter(id => this.lug[id].esp === t).sort((a, b) => (this.lug[a].estado === 'sentado') - (this.lug[b].estado === 'sentado'));
-      for (let i = 0; i < suyos.length && n > 0; i++, n--) { this._vaciar(suyos[i], now); hay[t]--; }
+      for (let i = 0; i < suyos.length && n > 0; i++, n--) {
+        if (this.lug[suyos[i]].estado === 'sentado' && animar) salen.push(suyos[i]); else this._vaciar(suyos[i], now);
+        hay[t]--;
+      }
     }
-    // faltan: entran, a los lugares libres en el orden fijo
-    const libres = this.orden.filter(id => !this.lug[id].esp);
+    if (salen.length) {
+      const paso = Math.min(SALE_MAX, SALIDA_MS / salen.length);
+      let t0 = Math.max(now, this._proxSale || 0);
+      for (const id of salen) { const L = this.lug[id]; L.sale = L.esp; L.esp = null; L.estado = 'sale'; L.tSale = t0; t0 += paso; }
+      this._proxSale = t0;
+    }
+    // faltan: entran, a los lugares libres en el orden fijo (no los que se están yendo)
+    const libres = this.orden.filter(id => !this.lug[id].esp && this.lug[id].estado !== 'sale');
     for (const t of ESPECIES_SALA) for (let n = quiere[t] - hay[t]; n > 0 && libres.length; n--) {
       const id = libres.shift(), L = this.lug[id];
       L.esp = t; L.estado = 'cola'; this.scene.slots[id].variant = ESPECIES_SALA.indexOf(t);
@@ -86,6 +102,11 @@ export class GranjaSala {
     if (!this.activo) return;
     let caminan = 0;
     for (const [id, L] of this.lug.entries()) {
+      if (L.estado === 'sale') { // se levanta cuando le toca y, al llegar a la puerta, la silla queda libre
+        if (!L.w && now >= L.tSale) this._salir(id, now);
+        else if (L.w && now >= L.w.end) this._vaciar(id, now);
+        continue;
+      }
       if (L.estado !== 'entra') continue;
       if (now >= L.w.end) { this._sentar(id, now, true); continue; }
       caminan++;
@@ -105,8 +126,8 @@ export class GranjaSala {
 
   // Cuántos se ven y cuántos están afuera (para las pruebas y la consola).
   estado() {
-    const n = { sentados: 0, caminando: 0, cola: 0, vacios: 0 };
-    for (const L of this.lug) n[L.estado === 'sentado' ? 'sentados' : L.estado === 'entra' ? 'caminando' : L.estado === 'cola' ? 'cola' : 'vacios']++;
+    const n = { sentados: 0, caminando: 0, cola: 0, saliendo: 0, vacios: 0 };
+    for (const L of this.lug) n[L.estado === 'sentado' ? 'sentados' : L.estado === 'entra' ? 'caminando' : L.estado === 'cola' ? 'cola' : L.estado === 'sale' ? 'saliendo' : 'vacios']++;
     return { ...n, afuera: this.ultimo?.totalAfuera ?? 0, total: this.ultimo?.total ?? 0, cartel: this.cartel.hidden ? null : this.cartel.textContent };
   }
 
@@ -144,9 +165,20 @@ export class GranjaSala {
   _vaciar(id, now = performance.now()) {
     const L = this.lug[id];
     if (L.w) this.eventos.walkers = this.eventos.walkers.filter(w => w !== L.w);
-    L.esp = null; L.estado = 'vacio'; L.w = null;
+    L.esp = null; L.estado = 'vacio'; L.w = null; L.sale = null;
     this.engine.removeModifiers(id, { tag: APOYO });
     this.engine.addModifier(id, { type: 'caminar', tag: FUERA, rateMul: 0, now });
+  }
+  // Se levanta y camina hasta la puerta (el mismo caminante de los eventos, al revés que el que entra).
+  _salir(id, now) {
+    const L = this.lug[id], s = this.scene.slots[id];
+    this.eventos._sacarDeEventos(id, now); // si estaba en un evento (comiendo, durmiendo…), lo deja
+    for (const x of [...this.engine.monkeys[id].mods]) if (x.tag !== FUERA && x.type !== 'jefe') this.engine.removeModifiers(id, { tag: x.tag });
+    this.engine.addModifier(id, { type: 'caminar', tag: FUERA, rateMul: 0, now });
+    const { pts, cum } = tiempos(camino(enLugar(s), enPiso(ENTRADA)), VEL);
+    L.w = { id, pts, cum, t0: now, fallAt: Infinity, fallEnd: Infinity, end: now + cum[cum.length - 1], variant: ESPECIES_SALA.indexOf(L.sale), granja: true };
+    this.eventos.walkers.push(L.w);
+    if (now - (this._sonoSale || -1e9) > 1500) { this._sonoSale = now; this.cue('entra', id); } // los pasos, no uno por mono
   }
   _entrar(id, now) {
     const L = this.lug[id], s = this.scene.slots[id];

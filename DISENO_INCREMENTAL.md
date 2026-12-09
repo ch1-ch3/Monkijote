@@ -427,7 +427,8 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
     ≥10^6 o es tinta); el número que salta; y el papelito con el antes → después de la ley (`js/incremental/compra.js`:
     la misma fórmula, con decimales de más si el redondeo escondería la diferencia). Lo que no mueve la línea
     (capuchino, capataz…) lo dice («línea: igual») y muestra lo que sí cambia (maravedís, contratos).
-  - Al tirar el borrador o renunciar, los que sobran desaparecen de su silla (sin caminar todavía).
+  - Los que sobran (borrador tirado, huelga, o la sala de siempre al abrir la Granja por primera vez) se levantan de a
+    uno (todos en ≤ 6 s) y salen caminando por la puerta (pedido del usuario, 2026-12-09).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
