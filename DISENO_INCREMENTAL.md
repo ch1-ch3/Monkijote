@@ -429,6 +429,10 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
     (capuchino, capataz…) lo dice («línea: igual») y muestra lo que sí cambia (maravedís, contratos).
   - Los que sobran (borrador tirado, huelga, o la sala de siempre al abrir la Granja por primera vez) se levantan de a
     uno (todos en ≤ 6 s) y salen caminando por la puerta (pedido del usuario, 2026-12-09).
+  - El aullador grita palabras reales: a su ritmo del juego (R_w del sector de palabras ÷ aulladores, tope 1/s cada
+    uno), sorteadas como en el modelo (con q de los macacos, de las palabras de la frase; si no, del diccionario). La
+    palabra sale de golpe en la pantalla grande, en naranja, y el globo es un aullido («¡AUUU!»), nunca la palabra.
+    Son letras forzadas: no cuentan para la estadística ni para el detector. Macaco y capuchino esperan arte (F18b).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,

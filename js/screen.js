@@ -128,7 +128,7 @@ export class Screen {
           k = eng.keyAt(i);
           if (k !== SPACE || mk) { // espacio sin marca: nada que dibujar
             color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
-            if (tintOn && !mk && age >= golpe) { const tc = forz ? tint.get('forzadas') : tint.get(eng.monkeyAt(i)); if (tc) color = tc; }
+            if (tintOn && !mk && age >= golpe) { const tc = forz ? (tint.get('f' + eng.monkeyAt(i)) ?? tint.get('forzadas')) : tint.get(eng.monkeyAt(i)); if (tc) color = tc; } // F18a: 'f'+id = forzadas de un mono con color propio (el aullador)
             firma = 1 + (k | mk << 8 | colorId(color) << 10);
           }
         }

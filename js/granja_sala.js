@@ -10,7 +10,7 @@
 // - Teclean con el motor de siempre: chimpancé y mandril a su ritmo del juego (× bananas, pluma, releer y jefe de fila)
 //   y con los pesos de tecla reales del cartel del macaco (modelo.pTecla). Capuchino, macaco y aullador no teclean letras
 //   (en el juego tampoco): se sientan quietos con un modificador 'apoyo' ×0 que no los saca de los eventos.
-import { KEYS } from './engine.js';
+import { KEYS, KEY_INDEX } from './engine.js';
 import { camino, tiempos, enLugar, enPiso } from './sala.js';
 import * as M from './incremental/modelo.js';
 import * as G from './incremental/granja.js';
@@ -25,6 +25,13 @@ const SALIDA_MS = 6000, SALE_MAX = 400;      // los que sobran se levantan de a 
 const TOPE_RITMO = 8;                        // teclas/s por mono en la sala (con 10 bananas serían 57: la pantalla no se lee)
 const FUERA = 'granja:fuera', APOYO = 'granja:apoyo';
 const TECLEAN = new Set(['chimpance', 'mandril']);
+// El aullador (pedido del usuario, 2026-12-09): grita palabras enteras a su ritmo real del juego (R_w del sector de
+// palabras ÷ aulladores) y la palabra, sorteada con la distribución real (modelo.pPalabra: con q del cartel elige entre
+// las palabras de la frase, si no entre todas), sale en la pantalla grande en su color. Son letras «forzadas» para el
+// motor: se ven, pero no cuentan para la estadística de la sala ni para el detector (no son tecleo al azar de 33 teclas).
+const AULLA = { tinta: '#ff9f43', letrasSeg: 1e5, graznidoMs: 1300, topeSeg: 1, globos: ['¡AUUU!', '¡UUUH!', '¡AUAUU!', '¡UAAU!'] };
+const sinTecla = w => [...w].every(ch => KEY_INDEX.has(ch));
+const DICC_OK = M.DICC.filter(sinTecla), FILTRADO_OK = M.FILTRADO.filter(sinTecla);
 // El orden en que se llenan los lugares: al azar pero fijo (si no, se llenan por filas y la sala queda torcida).
 function orden(n) {
   let a = 1605; const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
@@ -116,6 +123,7 @@ export class GranjaSala {
       const id = this.cola.shift(); if (this.lug[id].estado !== 'cola') continue;
       this._entrar(id, now); caminan++; this._proximo = now + ESCALON;
     }
+    this._aullar(now);
     // el pelaje lo pone la especie: si un evento (el Quijote) cambió el mono del lugar, al sentarse vuelve el de la granja
     if ((this._n = (this._n || 0) + 1) % 30 === 0) for (const [id, L] of this.lug.entries()) {
       if (L.estado !== 'sentado') continue;
@@ -201,8 +209,34 @@ export class GranjaSala {
       this.cue('sentarse', id);
     }
   }
+  // Los aulladores sentados gritan cuando les toca (proceso de Poisson con su ritmo real, tope 1 por segundo cada uno).
+  _aullar(now) {
+    if (!(this.rAull > 0)) return;
+    const r = Math.min(AULLA.topeSeg, this.rAull);
+    for (const [id, L] of this.lug.entries()) {
+      if (L.estado !== 'sentado' || L.esp !== 'aullador') { L.prox = null; continue; }
+      if (L.prox == null) { L.prox = now + -Math.log(Math.random()) / r * 1000; continue; }
+      if (now < L.prox) continue;
+      L.prox = now + -Math.log(Math.random()) / r * 1000;
+      if (this.eventos.ocupado(id, now) || this.engine.monkeys[id].forced) continue; // en otro evento: este grito no se ve
+      if (now < (this._gritoLibre || 0)) { L.prox = this._gritoLibre + 30; continue; } // otro está gritando: espera su turno (si no, las palabras se mezclan)
+      this._gritoLibre = now + 120;
+      const w = Math.random() < this.qAull ? FILTRADO_OK[Math.floor(Math.random() * FILTRADO_OK.length)] : DICC_OK[Math.floor(Math.random() * DICC_OK.length)];
+      // la palabra sale de golpe (un grito): así queda junta en la pantalla y no mezclada con las letras de los demás
+      this.engine.forzar(id, w + ' ', { from: now, rate: AULLA.letrasSeg, jitter: 0 });
+      const fin = now + AULLA.graznidoMs;
+      this.engine.addModifier(id, { type: 'grito', tag: 'granja:grito', rateMul: 0, now, until: fin });
+      this.eventos._bubble(null, id, AULLA.globos[Math.floor(Math.random() * AULLA.globos.length)], now, fin, 'grito', true);
+      (this.eventos.tintasExtra ||= new Map()).set('f' + id, AULLA.tinta); this.eventos.ver++;
+      if (now - (this._sonoGrito || -1e9) > 1500) { this._sonoGrito = now; this.cue('grito', id); }
+      this.gritos = (this.gritos || 0) + 1; this.ultimaPalabra = w;
+    }
+  }
   // Ritmo y pesos de tecla reales (los del sector de letras), recalculados solo si cambiaron.
   _ritmos(p) {
+    // aullador: palabras por segundo de su sector ÷ aulladores (con bananas, pluma, releer), y q de los macacos de palabras
+    const pal = p.sec.palabras?.monos || {}, nA = pal.aullador || 0;
+    if (nA >= 1) { const h = G.hojas({ ...p, sec: { palabras: p.sec.palabras } })[0]; this.rAull = h.Rw / nA; this.qAull = h.q; } else this.rAull = 0;
     const c = p.sec.plata.monos, f = G.CONF.jefeFila && c.mandril ? Math.pow(1 + c.mandril, G.CONF.jefeFila) : 1;
     const m = G.mult(p) * f, q = M.qMacacos(c.macaco || 0), clave = m + ':' + q;
     if (clave === this.clave) return;

@@ -1819,6 +1819,7 @@ export class Eventos {
   // F11: la clave 'forzadas' colorea las letras que no son al azar (las del Quijote), aunque el evento ya haya terminado.
   tintas(now = this.last) {
     const t = new Map([['forzadas', TINTA_QUIJOTE]]);
+    for (const [k, c] of this.tintasExtra || []) t.set(k, c); // F18a: las palabras del aullador de la granja (js/granja_sala.js)
     for (const i of this.activos) {
       if (i.name === 'dormido') t.set(i.ids[0], '#7fb4ff');
       else if (i.name === 'paignton') t.set(i.ids[0], '#ffa24d');
