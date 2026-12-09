@@ -946,7 +946,7 @@ export class Eventos {
     this._at(w.end, inst, t => this._end(inst, t));
     return w;
   }
-  // Capataz: va hasta un mono (de las filas de adelante, que se vea), se para atrás de él y anota en la planilla. El mono
+  // Capataz: va hasta un mono (de las filas de adelante, que se vea), se para atrás de él y lo vigila con la vara. El mono
   // sigue tecleando (no se le toca el ritmo: solo se pone nervioso).
   _capataz(now, { id } = {}) {
     if (this.activo('capataz') || this.activo('apagon')) return null;
@@ -956,10 +956,10 @@ export class Eventos {
     const w = this._paseo(inst, 'capataz', [{ a: enParada(s), ms: c.anotaMs, x: s.ax, y: s.ay }], c.vel, t0), q = w.pausas[0], tq = t0 + q.at;
     this.cue('entra', -1);
     this._at(tq, inst, t => { this._bubble(inst, { walker: w }, '¡HM HM!', t + 300, t + 1500); this._bubble(inst, id, '¡IH!', t + 1000, t + 1900); });
-    this._log(now, `Pasa el capataz y anota al ${mono(id)}`, `Capataz: anota a #${id + 1}`);
+    this._log(now, `Pasa el capataz y vigila al ${mono(id)}`, `Capataz: vigila a #${id + 1}`);
     return inst;
   }
-  // Mayordomo: recorre un pasillo hasta una fila del medio, estirado y con la bandeja en alto, hace una reverencia y se va.
+  // Mayordomo: recorre un pasillo hasta una fila del medio, con el bastón de puño dorado, asiente mirando la fila y se va.
   _mayordomo(now) {
     if (this.activo('mayordomo') || this.activo('apagon')) return null;
     const c = this.cfg.reclutas.mayordomo, carril = this._pick(CARRILES.filter(x => Math.abs(x) <= 141)), Z = zFila(Math.floor(this._u(c.filas)));
@@ -967,7 +967,7 @@ export class Eventos {
     const w = this._paseo(inst, 'mayordomo', [{ a: { X: carril, Z, carril }, ms: c.reverenciaMs }], c.vel, t0);
     this.cue('entra', -1);
     this._at(t0 + w.pausas[0].at + 1800, inst, t => this._bubble(inst, { walker: w }, '¡HMM!', t, t + 1100));
-    this._log(now, 'Pasa el mayordomo con la bandeja', 'Pasa el mayordomo');
+    this._log(now, 'Pasa el mayordomo con su bastón', 'Pasa el mayordomo');
     return inst;
   }
   // Virrey: entra lento por el pasillo del medio hasta el fondo, saluda y vuelve. Los monos cerca de su camino se paran

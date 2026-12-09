@@ -441,25 +441,30 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   pasa lento y los monos por donde pasa se paran y aplauden. Aparecen solo si hay al menos uno comprado, más seguido
   cuantos más haya (capataz cada 1–2 min, virrey cada 5–10). Ideas para después: el jefe se acomoda la corbata cuando
   pasa el virrey; el mayordomo deja una banana al dormido.
-- **Hecho en F18b (2026-12-09), falta que el usuario apruebe el aspecto:**
-  - `CAPATAZ`, `MAYORDOMO` y `VIRREY` en `js/titere3d.js`, chimpancés derivados de `JEFE` (sin barbita). Capataz: camisa
-    caqui arremangada (antebrazo con pelo), cinto con hebilla, pantalón gris, casco amarillo con cresta y planilla contra el
-    pecho; parado, anota con el lápiz y levanta la vista. Mayordomo: frac negro con colas, moño, guantes blancos, paño en
-    el antebrazo de adelante y la bandeja de plata en alto (con una banana servida) en la otra mano: así de costado se ve
-    arriba, detrás de la cabeza, y no le tapa la cara; parado, reverencia. Virrey: casaca roja larga con borde dorado,
-    charreteras con flecos, banda azul cruzada con la medalla, chorrera, calzas claras con botas altas, tricornio con
-    galón, escarapela y pluma, y bastón con puño dorado; parado, saluda con la mano en alto.
+- **Hecho en F18b (2026-12-09), aspecto aprobado por el usuario en la v3:**
+  - `CAPATAZ`, `MAYORDOMO` y `VIRREY` en `js/titere3d.js`, chimpancés derivados de `JEFE` (sin barbita). Una escalera de
+    mando, no oficios sueltos: los tres con el mismo uniforme (casaca larga y tricornio) y grados que suben con el color,
+    el dorado, la pluma y la altura (`escala`: crece desde el piso). Capataz ×1,04: casaca marrón lisa, nada dorado,
+    tricornio simple, botas y vara de madera; parado, vigila con la vara plantada y cada tanto golpea el piso. Mayordomo
+    ×1,08: casaca azul noche con galón dorado en puños y solapa, botones dorados, chaleco claro, tricornio con borde
+    dorado y bastón de puño dorado; parado, asiente. Virrey ×1,12: casaca roja con borde dorado, charreteras, banda azul
+    con la medalla, chorrera, calzas claras con botas, tricornio con galón, escarapela y pluma, y bastón; parado, saluda.
+    Descartadas: v1 (obra: casco y planilla; mozo: frac y bandeja) y v2 (hacienda: sombrero, faja, levita): se leían
+    como personajes sueltos, por debajo del jefe.
   - Horneados con el barrendero (página «resto»): `<rango>/caminar/{frente,espalda,der}` y `<rango>/parado`. +49 KB
-    (atlas 1975 KB); los 8034 cuadros que ya había salen idénticos píxel a píxel (la sala se ve igual).
+    (atlas ~1980 KB); los 8034 cuadros que ya había salen idénticos píxel a píxel (la sala se ve igual).
   - Paseos: eventos `capataz`, `mayordomo` y `virrey` de `js/eventos.js` (también en la botonera de prueba). Capataz: va
-    hasta un mono de las filas de adelante, se para detrás y anota 3,6 s (el mono sigue tecleando: no se le toca el
-    ritmo). Mayordomo: por un pasillo hasta una fila del medio, reverencia y vuelve. Virrey: lento (18 px/s) por el pasillo
+    hasta un mono de las filas de adelante, se para detrás y lo vigila 3,6 s (el mono sigue tecleando: no se le toca el
+    ritmo). Mayordomo: por un pasillo hasta una fila del medio, asiente y vuelve. Virrey: lento (18 px/s) por el pasillo
     del medio hasta la fila 9; los monos a menos de 95 unidades del pasillo se paran y aplauden cuando llega a su fila
     (2,4–3,6 s cada uno, modificador «de pie aplaudiendo al virrey ×0», que La ley muestra); unos 40. No entran con apagón.
   - Cuándo (`js/granja_sala.js`, `PASEOS`): solo si la partida tiene alguno de ese rango; cada [a, b] ÷ (1 + log10 n):
     capataz 1–2 min (capataces de los dos tipos), mayordomo 2,5–5 min, virrey 5–10 min; con 10 de un rango, el doble de
     seguido. Comprar uno lo hace pasar ya (reemplaza al jefe de F18a).
   - Los «?» de capataz, capataz de aulladores, mayordomo y virrey muestran su títere (parado y caminando).
+  - Ideas para después (gags visuales, no tocan la matemática): comitiva que crece (el mayordomo con 2 capataces detrás;
+    el virrey con 2 mayordomos y 2 guardias con alabarda) y reacción de la sala que crece (capataz: los monos cercanos
+    teclean más rápido un momento; mayordomo: la fila se endereza; virrey: se para toda la sala y el jefe hace una reverencia).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
