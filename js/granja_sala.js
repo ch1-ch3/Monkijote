@@ -40,11 +40,24 @@ function orden(n) {
   return o;
 }
 const BANANA_GLOBOS = ['¡UH UH!', '¡AH AH!', '¡UUH!', '¡IH IH!'];
-const JEFES = new Set(['capataz', 'capatazP', 'gerente', 'virrey']);
+// F18b (DISENO §10.1): los reclutadores pasean por la sala (eventos.js: _capataz, _mayordomo, _virrey) solo si la
+// partida tiene alguno de ese rango, y más seguido cuantos más haya: cada ms ÷ (1 + log10 n) (con 1, el rango tal cual;
+// con 10, la mitad; con 100, un tercio). campo: dónde los cuenta la partida (el mayordomo es «gerente» en el código).
+export const PASEOS = {
+  capataz: { campos: ['capataz', 'capP'], ms: [60000, 120000] },
+  mayordomo: { campos: ['gerente'], ms: [150000, 300000] },
+  virrey: { campos: ['virrey'], ms: [300000, 600000] },
+};
+const REINTENTO = 5000;
+// La compra de un reclutador hace pasar al suyo (la respuesta a la compra, D70).
+const RANGO = { capataz: 'capataz', capatazP: 'capataz', gerente: 'mayordomo', virrey: 'virrey' };
+export const cuantos = (p, rango) => PASEOS[rango].campos.reduce((s, k) => s + (p?.[k] || 0), 0);
+export const esperaPaseo = (rango, n, u = Math.random()) => { const [a, b] = PASEOS[rango].ms; return (a + (b - a) * u) / (1 + Math.log10(n)); };
 
 export class GranjaSala {
-  constructor({ engine, scene, eventos, stage, cue = () => {}, llamarJefe = () => false }) {
-    Object.assign(this, { engine, scene, eventos, stage, cue, llamarJefe });
+  constructor({ engine, scene, eventos, stage, cue = () => {} }) {
+    Object.assign(this, { engine, scene, eventos, stage, cue });
+    this.prox = { capataz: null, mayordomo: null, virrey: null }; // cuándo pasa cada reclutador (null: la partida no tiene)
     this.activo = false;
     this.orden = orden(scene.slots.length);
     this.lug = scene.slots.map(() => ({ esp: null, estado: 'vacio', w: null }));
@@ -74,6 +87,7 @@ export class GranjaSala {
   // Lleva los lugares al reparto de la partida. Lo llama la tienda en cada tic (100 ms) y después de cada compra.
   sincronizar(p, now = performance.now(), animar = true) {
     if (!this.activo) return;
+    this.n = Object.fromEntries(Object.keys(PASEOS).map(k => [k, cuantos(p, k)]));
     const r = this.ultimo = repartir(p), quiere = r.adentro, hay = Object.fromEntries(ESPECIES_SALA.map(t => [t, 0]));
     for (const L of this.lug) if (L.esp) hay[L.esp]++;
     // sobran: se van (renuncias, borrador tirado). Primero los que todavía no llegaron a sentarse (esos desaparecen de
@@ -124,6 +138,7 @@ export class GranjaSala {
       this._entrar(id, now); caminan++; this._proximo = now + ESCALON;
     }
     this._aullar(now);
+    this._paseos(now);
     // el pelaje lo pone la especie: si un evento (el Quijote) cambió el mono del lugar, al sentarse vuelve el de la granja
     if ((this._n = (this._n || 0) + 1) % 30 === 0) for (const [id, L] of this.lug.entries()) {
       if (L.estado !== 'sentado') continue;
@@ -141,11 +156,11 @@ export class GranjaSala {
 
   // ---------------- La respuesta a la compra (D70) ----------------
   // efecto: compra.js. op: la opción comprada (o { nombre } para la tinta). En menos de 1 s: el papelito y, si no es un
-  // mono (ese ya entra caminando), algo que se vea: el jefe pasa por los reclutadores y la banana se festeja.
+  // mono (ese ya entra caminando), algo que se vea: pasa el reclutador comprado (F18b) y la banana se festeja.
   respuesta(op, efecto, now = performance.now()) {
     this.papelito(op.nombre, efecto);
     if (op.tipo) return;
-    if (JEFES.has(op.id)) this.llamarJefe(now);
+    if (RANGO[op.id]) this.paseo(RANGO[op.id], now);
     else if (op.id === 'banana') {
       const sentados = this.lug.map((L, id) => (L.estado === 'sentado' ? id : -1)).filter(id => id >= 0 && !this.eventos.ocupado(id, now));
       for (let i = 0; i < Math.min(8, sentados.length); i++) {
@@ -154,6 +169,24 @@ export class GranjaSala {
         this.eventos._bubble(null, sentados[i], BANANA_GLOBOS[i % BANANA_GLOBOS.length], t, t + 1200, 'normal', true);
       }
       if (sentados.length) this.cue('aplauso', sentados[0]);
+    }
+  }
+  // Hace pasar ya al reclutador de ese rango (si no hay uno paseando); el próximo paseo se cuenta desde este.
+  paseo(rango, now = performance.now()) {
+    const inst = this.eventos.disparar(rango, now);
+    const n = Math.max(1, this.n?.[rango] || 0);
+    if (inst) this.prox[rango] = now + esperaPaseo(rango, n);
+    return inst;
+  }
+  // Cada cuadro: los que tocan pasan; sin ninguno de ese rango en la partida, no pasa nunca.
+  _paseos(now) {
+    if (!this.n) return;
+    for (const r of Object.keys(PASEOS)) {
+      const n = this.n[r];
+      if (!(n >= 1)) { this.prox[r] = null; continue; }
+      if (this.prox[r] == null) { this.prox[r] = now + esperaPaseo(r, n); continue; }
+      if (now < this.prox[r]) continue;
+      if (!this.paseo(r, now)) this.prox[r] = now + REINTENTO; // otro igual paseando o un apagón: reintenta
     }
   }
   // El papelito que sube: qué se compró y cómo cambió la ley (exacto; compra.js).

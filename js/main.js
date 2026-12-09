@@ -158,7 +158,7 @@ const paneles = new Paneles(document.getElementById('tabs'), document.getElement
 // F18a (D65, D70): la granja dentro de la sala. La tienda es la de juego.html (js/incremental/tienda.js), con la misma
 // partida guardada. Modo granja: si ya hay partida, desde el arranque (los monos aparecen sentados); si no, al abrir la
 // pestaña Granja (la sala se vacía y queda el chimpancé del principio). Sin partida, la sala de siempre con sus 100.
-granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id), llamarJefe: now => tools.callBoss(now) });
+granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id) });
 let tienda = null;
 function abrirGranja() {
   if (tienda) return tienda;

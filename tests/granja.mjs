@@ -166,9 +166,12 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
     return pal(a.corto) > 16 || ps.length < 1 || ps.length > 4 || ps.some(x => pal(x) > 22); }).map(([k]) => k);
   ok(!largos.length, `formato simple: una frase de ≤16 palabras y 1 a 4 puntos de ≤22${largos.length ? ' (largos: ' + largos.join(', ') + ')' : ''}`);
   const atlas = JSON.parse(fs.readFileSync(new URL('../assets/titere/titere.json', import.meta.url), 'utf8'));
-  const { VARIEDAD } = await import('../js/incremental/retrato.js');
-  const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego, ...(m.variar ? VARIEDAD[m.esp === 'jefe' ? 'jefe' : 'mono'] : [])].filter(Boolean)
-    .map(x => m.esp === 'jefe' ? `jefe/${x}` : `${m.esp}/c/${x}`).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
+  const { variedad, nombre } = await import('../js/incremental/retrato.js');
+  const sinPose = Object.entries(AYUDAS).flatMap(([k, { mono: m }]) => !m ? [k] : [m.anim, m.luego, ...(m.variar ? variedad(m.esp) : [])].filter(Boolean)
+    .map(x => nombre(m.esp, x)).filter(x => !atlas.anims[x]).map(x => `${k}: ${x}`));
+  // F18b: cada reclutador muestra su propio títere en el «?» (no el jefe)
+  const suyo = { capataz: 'capataz', capatazP: 'capataz', gerente: 'mayordomo', virrey: 'virrey' };
+  ok(Object.entries(suyo).every(([k, e]) => AYUDAS[k]?.mono?.esp === e), 'el «?» de capataz, mayordomo y virrey muestra a cada uno su títere');
   ok(!sinPose.length, `cada panfleto tiene su mono del títere y todas sus poses (las que va variando incluidas) existen en assets/titere/${sinPose.length ? ' (faltan: ' + sinPose.join(', ') + ')' : ''}`);
   ok(txt('secPalabras').includes('2 aulladores') && txt('secPlata').includes('1 chimpancé'), 'el renglón «Ahora» dice qué monos hay en cada sector');
 }
@@ -253,6 +256,20 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
     const marcas = s => [...s.matchAll(/id="(\w+)"|data-ayuda="(\w+)"/g)].map(m => m[1] || 'ayuda:' + m[2]).sort().join(',');
     ok(marcas(plantilla) === marcas(html.slice(html.indexOf('<header'), html.indexOf('</footer>'))), 'la plantilla de tienda.js y juego.html tienen los mismos ids y «?»');
   }
+}
+
+// 14. F18b (DISENO §10.1): los reclutadores pasean solo si la partida tiene alguno de su rango, y más seguido cuantos más hay.
+{
+  const { PASEOS, cuantos, esperaPaseo } = await import('../js/granja_sala.js');
+  const p = G.nuevaPartida();
+  ok(['capataz', 'mayordomo', 'virrey'].every(r => cuantos(p, r) === 0), 'partida nueva: no pasa ningún reclutador');
+  p.capataz = 3; p.capP = 1; p.gerente = 2; p.virrey = 1;
+  ok(cuantos(p, 'capataz') === 4 && cuantos(p, 'mayordomo') === 2 && cuantos(p, 'virrey') === 1, 'cuenta capataces (los dos tipos), mayordomos (gerente) y virreyes');
+  const rango = (r, n) => [esperaPaseo(r, n, 0), esperaPaseo(r, n, 1)].map(x => x / 60000);
+  const [c1, c2] = rango('capataz', 1), [v1, v2] = rango('virrey', 1), [d1, d2] = rango('capataz', 10);
+  ok(c1 === 1 && c2 === 2 && v1 === 5 && v2 === 10, `con uno: el capataz cada ${c1}–${c2} min y el virrey cada ${v1}–${v2} min`);
+  ok(d1 === c1 / 2 && esperaPaseo('capataz', 100, 0) < esperaPaseo('capataz', 10, 0), `con 10 capataces pasa el doble de seguido (cada ${d1}–${d2} min), con 100 más todavía`);
+  ok(Object.keys(PASEOS).length === 3, 'los tres rangos: capataz, mayordomo y virrey');
 }
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');

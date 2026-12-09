@@ -306,6 +306,33 @@ const resumen = {};
   ok(fin.every(x => x.endsWith('limpio')), 'Cada evento termina sin modificadores colgados: ' + fin.join(' · '));
 }
 
+// 9) F18b (DISENO §10.1): los reclutadores pasean. Capataz: se para atrás de un mono y anota (el mono sigue tecleando);
+// virrey: los del pasillo del medio se paran a aplaudir cuando pasa, sin teclear, y después vuelven solos; todos
+// entran y salen por la puerta.
+{
+  const w = mundo(31, false, 3, { jefe: false }); run(w, 1000);
+  const c = w.ev.disparar('capataz', w.t), id = c?.mono, wc = c?.w, q = wc?.pausas[0];
+  const enPausa = q && walkerPos(wc, wc.t0 + q.at + 500), s = slots[id];
+  ok(c && enPausa?.pausa && Math.hypot(enPausa.x - s.parada.x, enPausa.y - s.parada.y) < 1, `Capataz: va hasta el mono #${id + 1} y se para atrás de él a anotar`);
+  const letras = run(w, wc.t0 + q.at + q.ms).filter(e => e.monkeyId === id && e.t > wc.t0 + q.at).length;
+  ok(letras > 0 && !w.eng.monkeys[id].mods.length, `Capataz: el mono anotado sigue tecleando (${letras} letras mientras anota)`);
+  run(w, c.end + 500, { step: 50 });
+  const fin = walkerPos(wc, wc.end);
+  ok(c.done && limpio(w).ok && Math.hypot(fin.x - wc.pts[0].x, fin.y - wc.pts[0].y) < 1, 'Capataz: vuelve a la puerta y no deja nada colgado');
+  const v = w.ev.disparar('virrey', w.t), vistos = new Set(); let maxPie = 0, tecleanDePie = 0;
+  const de = run(w, v.end + 500, { step: 50, onFrame: t => {
+    let n = 0; for (const m of w.eng.monkeys) if (m.mods.some(x => x.type === 'virrey' && x.from <= t && x.until > t)) { vistos.add(m.id); n++; }
+    maxPie = Math.max(maxPie, n);
+  } });
+  for (const e of de) { const m = w.eng.monkeys[e.monkeyId]; if (m.mods.some(x => x.type === 'virrey' && x.from <= e.t && x.until > e.t)) tecleanDePie++; }
+  const lejos = [...vistos].filter(i => Math.abs(slots[i].wx) > CFG.reclutas.virrey.radio).length;
+  ok(vistos.size >= 20 && lejos === 0, `Virrey: ${vistos.size} monos del pasillo del medio se paran a aplaudir (a la vez, hasta ${maxPie}); ninguno lejos`);
+  ok(tecleanDePie === 0 && v.done && limpio(w).ok, 'Virrey: mientras aplauden no teclean, y después vuelven todos a su lugar');
+  const m = w.ev.disparar('mayordomo', w.t); run(w, m.end + 500, { step: 50 });
+  ok(m.done && limpio(w).ok && m.w.pausas.length === 1, 'Mayordomo: recorre un pasillo, hace la reverencia y se va');
+  ok(w.ev.disparar('apagon', w.t) && !w.ev.disparar('virrey', w.t + 100), 'Con un apagón no entra ningún reclutador');
+}
+
 mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F7_tests_eventos.json', import.meta.url), JSON.stringify(resumen, null, 1));
 console.log(fallos ? `\n${fallos} FALLA(S)` : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

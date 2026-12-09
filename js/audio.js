@@ -283,7 +283,7 @@ export class Audio {
     else if (tool === 'molestar') { this.tocar('pinchazo', { id, gain: NIVEL.pinchazo }); this.tocar(this.bolsa.grito.sacar(), { id, gain: NIVEL.grito * 0.6, rate: 1.2, cuando: 0.1, bus: 'voces' }); }
     else if (tool === 'jefe') { this.tocar('carraspeo', { x: W / 2, gain: NIVEL.carraspeo, bus: 'voces' }); }
   }
-  _xWalker(id) { const w = this.eventos?.walkers?.find(v => v.id === id); if (w?.barre) return walkerPos(w, performance.now()).x; return w ? w.pts[w.pts.length - 1].x : this.xMono(id); } // el barrendero: donde está ahora
+  _xWalker(id) { const w = this.eventos?.walkers?.find(v => v.id === id); if (w?.barre || w?.recluta) return walkerPos(w, performance.now()).x; return w ? w.pts[w.pts.length - 1].x : this.xMono(id); } // el barrendero: donde está ahora
   _roncar(id, on) {
     const r = this.ronquidos.get(id);
     if (on && !r) this.ronquidos.set(id, this.tocar('ronquido', { id, gain: NIVEL.ronquido, loop: true, varTono: 0.08, bus: 'voces' }));

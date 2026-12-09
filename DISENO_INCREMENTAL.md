@@ -402,7 +402,7 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   Base: el jefe actual del títere (`JEFE` en `js/titere3d.js`), con otro estilo para cada uno, de menos a más rango
   (ropa, color, sombrero o accesorio) para que se distingan de un vistazo. **Aparecen de vez en cuando en la sala**
   (paseo, inspección), no fijos. Hoy los panfletos «?» usan el mismo jefe para los tres (`AYUDAS` en
-  `js/incremental/ayudas.js`, campo `mono`): cambiarlos cuando estén los sprites.
+  `js/incremental/ayudas.js`, campo `mono`): cambiarlos cuando estén los sprites (hecho en F18b).
 - **Poses nuevas del títere (pedido del usuario, 2026-12-08):** los panfletos «?» ya van cambiando entre las poses que
   existen (mira a la cámara, aplaude, se para a señalar, se estira, come, arma el cubo, dobla una hoja, tira un
   avioncito, duerme; `VARIEDAD` en `js/incremental/retrato.js`). Falta, para el arte: **sentado arriba de la mesa** y
@@ -441,6 +441,25 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   pasa lento y los monos por donde pasa se paran y aplauden. Aparecen solo si hay al menos uno comprado, más seguido
   cuantos más haya (capataz cada 1–2 min, virrey cada 5–10). Ideas para después: el jefe se acomoda la corbata cuando
   pasa el virrey; el mayordomo deja una banana al dormido.
+- **Hecho en F18b (2026-12-09), falta que el usuario apruebe el aspecto:**
+  - `CAPATAZ`, `MAYORDOMO` y `VIRREY` en `js/titere3d.js`, chimpancés derivados de `JEFE` (sin barbita). Capataz: camisa
+    caqui arremangada (antebrazo con pelo), cinto con hebilla, pantalón gris, casco amarillo con cresta y planilla contra el
+    pecho; parado, anota con el lápiz y levanta la vista. Mayordomo: frac negro con colas, moño, guantes blancos, paño en
+    el antebrazo de adelante y la bandeja de plata en alto (con una banana servida) en la otra mano: así de costado se ve
+    arriba, detrás de la cabeza, y no le tapa la cara; parado, reverencia. Virrey: casaca roja larga con borde dorado,
+    charreteras con flecos, banda azul cruzada con la medalla, chorrera, calzas claras con botas altas, tricornio con
+    galón, escarapela y pluma, y bastón con puño dorado; parado, saluda con la mano en alto.
+  - Horneados con el barrendero (página «resto»): `<rango>/caminar/{frente,espalda,der}` y `<rango>/parado`. +49 KB
+    (atlas 1975 KB); los 8034 cuadros que ya había salen idénticos píxel a píxel (la sala se ve igual).
+  - Paseos: eventos `capataz`, `mayordomo` y `virrey` de `js/eventos.js` (también en la botonera de prueba). Capataz: va
+    hasta un mono de las filas de adelante, se para detrás y anota 3,6 s (el mono sigue tecleando: no se le toca el
+    ritmo). Mayordomo: por un pasillo hasta una fila del medio, reverencia y vuelve. Virrey: lento (18 px/s) por el pasillo
+    del medio hasta la fila 9; los monos a menos de 95 unidades del pasillo se paran y aplauden cuando llega a su fila
+    (2,4–3,6 s cada uno, modificador «de pie aplaudiendo al virrey ×0», que La ley muestra); unos 40. No entran con apagón.
+  - Cuándo (`js/granja_sala.js`, `PASEOS`): solo si la partida tiene alguno de ese rango; cada [a, b] ÷ (1 + log10 n):
+    capataz 1–2 min (capataces de los dos tipos), mayordomo 2,5–5 min, virrey 5–10 min; con 10 de un rango, el doble de
+    seguido. Comprar uno lo hace pasar ya (reemplaza al jefe de F18a).
+  - Los «?» de capataz, capataz de aulladores, mayordomo y virrey muestran su títere (parado y caminando).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,

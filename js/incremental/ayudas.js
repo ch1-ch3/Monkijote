@@ -169,7 +169,7 @@ export const AYUDAS = {
     ],
   },
   capataz: {
-    mono: { esp: 'jefe', anim: 'reta', variar: true },
+    mono: { esp: 'capataz', anim: 'parado', variar: true },
     titulo: 'Capataz',
     corto: 'Te trae monos solo, sin que los compres.',
     puntos: () => [
@@ -178,19 +178,19 @@ export const AYUDAS = {
     ],
   },
   capatazP: {
-    mono: { esp: 'jefe', anim: 'reta', variar: true },
+    mono: { esp: 'capataz', anim: 'parado', variar: true },
     titulo: 'Capataz de aulladores',
     corto: 'Te trae aulladores solo, sin que los compres.',
     puntos: () => [`${fmtNum(G.CONF.capatazP.tasa * 3600)} por hora cada uno.`],
   },
   gerente: {
-    mono: { esp: 'jefe', anim: 'jparado', variar: true },
+    mono: { esp: 'mayordomo', anim: 'parado', variar: true },
     titulo: 'Mayordomo',
     corto: 'Te trae capataces solo.',
     puntos: () => [`Uno cada ${n(1 / G.CONF.gerente.tasa)} segundos por mayordomo.`, 'Aparece cuando tenés 5 capataces.'],
   },
   virrey: {
-    mono: { esp: 'jefe', anim: 'jparado', variar: true },
+    mono: { esp: 'virrey', anim: 'parado', variar: true },
     titulo: 'Virrey',
     corto: 'Te trae mayordomos solo.',
     puntos: () => [

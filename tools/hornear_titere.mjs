@@ -152,6 +152,13 @@ for (const [n, p, ts, o] of JEFE) anim('jefe/' + n, 'jefe', ts, t => jefe(p, t, 
 // El barrendero (enterito azul, gorra y escoba): camina en las tres direcciones y barre de costado
 for (const d of Object.keys(DIRS)) anim(`barrendero/caminar/${d}`, 'resto', rango(0, 70, 8), t => puesto('barrendero', 'bcaminar', t, { ang: DIRS[d], cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
 anim('barrendero/barre', 'resto', rango(0, 60, 10), t => puesto('barrendero', 'barrer', t, { ang: 0, cabeza: 0.45, mesa: false }), Q.mono, [0, 0, 0]);
+// F18b (DISENO §10.1): capataz, mayordomo y virrey pasean por la sala (caminan en las tres direcciones) y tienen su pose
+// de parado (anota junto a un mono / reverencia con la bandeja / saluda apoyado en el bastón); también los usa el «?».
+const RECLUTA = { capataz: ['ccaminar', 600, 'anota', 120, 20], mayordomo: ['mcaminar', 700, 'mparado', 150, 20], virrey: ['vcaminar', 1000, 'vparado', 160, 20] };
+for (const [r, [cam, per, par, paso, n]] of Object.entries(RECLUTA)) {
+  for (const d of Object.keys(DIRS)) anim(`${r}/caminar/${d}`, 'resto', rango(0, per / 8, 8), t => puesto(r, cam, t, { ang: DIRS[d], cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
+  anim(`${r}/parado`, 'resto', rango(0, paso, n), t => puesto(r, par, t, { ang: 0, cabeza: 0.45, mesa: false }), Q.mono, [0, 0, 0]);
+}
 console.log('total:', cuadros.length, 'cuadros', ((Date.now() - t0) / 1000).toFixed(1), 's');
 
 // ---- empaquetado en estantes (por grupo; páginas de hasta 2048 × 4096) ----
