@@ -188,5 +188,72 @@ const lgPLetras = p => M.lgPrefijoLetras(G.hojas(p)[0], L);
   ok(!sana.renuncias?.length, 'una granja que gana no pierde a nadie');
 }
 
+// 13. F18a (D70, D58): el antes → después de cada compra sale de la misma fórmula que la ley, exacto.
+{
+  console.log('\n13. Compras que se sienten: el antes → después es el de la fórmula');
+  const { efectoCompra } = await import('../js/incremental/compra.js');
+  const F = await import('../js/incremental/formato.js');
+  const op = (p, id) => G.opciones(p).find(o => o.id === id);
+  // tiempo esperado de la línea según modelo.js, sin pasar por compra.js: 1/λ con λ = Σ sectores R·P (lgTasaPrefijo)
+  const espera = p => { let lg = -Infinity; for (const h of G.hojas(p)) lg = M.lgSuma(lg, M.lgTasaPrefijo(h, L)); return F.esperaLg(lg); };
+  const muestra = e => { const t = e.cambios[0].txt; return e.cambios[0].clave === 'linea' && ([0, 1, 2, 3, 4].some(x => t === `línea: ${F.fmtEsperaLg(e.linea.lgAntes, x)} → ${F.fmtEsperaLg(e.linea.lgDespues, x)}`) || t === `línea: igual (${F.fmtEsperaLg(e.linea.lgAntes)})`); };
+  const caso = (nombre, p, id, comprobar) => {
+    const antes = espera(p), e = efectoCompra(p, op(p, id)), q = JSON.parse(JSON.stringify(p));
+    ok(G.comprar(q, op(q, id)), `${nombre}: se puede comprar`);
+    const despues = espera(q);
+    ok(e.linea.antes === antes && e.linea.despues === despues, `${nombre}: lo que se muestra = modelo.js antes y después (${F.fmtT(antes)} → ${F.fmtT(despues)})`);
+    ok(muestra(e), `${nombre}: el texto es ese número formateado («${e.cambios[0].txt}»)`);
+    comprobar(e, p, q, antes, despues);
+  };
+  // a) el primer chimpancé comprado: R pasa de 1 a 2 letras por segundo y P = (1/33)^24 queda igual → 33^24 s → 33^24/2 s
+  caso('primer chimpancé', G.nuevaPartida(), 'chimpance@plata', (e, p, q, a, d) => {
+    ok(cerca(a, Math.pow(33, L), 1e-12) && cerca(d, Math.pow(33, L) / 2, 1e-12), 'primer chimpancé: 33^24 s → 33^24/2 s, la fórmula a mano');
+    ok(e.cambios[0].mejora && e.cambios.some(c => c.clave === 'ingreso'), 'primer chimpancé: la línea mejora y también se muestran los maravedís');
+  });
+  // b) un capuchino: no teclea ni toca P → la línea queda igual; cambian los maravedís, con la fórmula de CONF
+  {
+    const p = G.nuevaPartida(); p.plata = 1e4; p.sec.plata.monos.chimpance = 30; p.sec.plata.monos.capuchino = 2;
+    caso('capuchino', p, 'capuchino@plata', (e, p, q, a, d) => {
+      ok(a === d && e.cambios[0].txt.startsWith('línea: igual'), 'capuchino: la línea queda igual y lo dice («igual», no un número inventado)');
+      const ing = e.cambios.find(c => c.clave === 'ingreso');
+      const esperado = G.bruto(p) * Math.pow(4 / 3, G.CONF.capuExp) - G.sueldos(p) - M.TIPOS.capuchino.sueldo;
+      ok(ing && cerca(ing.antes, G.ingreso(p)) && cerca(ing.despues, esperado, 1e-12), `capuchino: maravedís ${ing?.txt} = bruto·(4/3)^${G.CONF.capuExp} − sueldos`);
+    });
+  }
+  // c) un capataz: no cambia P ni el ritmo de hoy; trae contratos (monos por venir). La línea igual, los contratos exactos.
+  {
+    const p = G.nuevaPartida(); p.plata = 1e6; p.sec.plata.monos.chimpance = 50;
+    caso('capataz', p, 'capataz', (e, p, q, a, d) => {
+      ok(a === d, 'capataz: la línea de hoy no cambia (no teclea: trae monos con el tiempo)');
+      const c = e.cambios.find(x => x.clave === 'contratos');
+      ok(c && c.antes === 0 && cerca(c.despues, G.CONF.valor * G.reclut(p)), `capataz: contratos ${c?.txt} (= valor · silbato de CONF)`);
+    });
+  }
+  // d) el redondeo nunca esconde una diferencia real: se agregan decimales
+  {
+    const p = G.nuevaPartida(); p.sec.plata.monos.chimpance = 5000; p.plata = 1e9;
+    const e = efectoCompra(p, op(p, 'chimpance@plata')), t = e.cambios[0].txt, [x, y] = t.replace('línea: ', '').split(' → ');
+    ok(e.linea.antes !== e.linea.despues && x !== y, `el chimpancé 5001 cambia poco y con decimales de más se ve la diferencia: «${t}»`);
+  }
+  // e) la granja de afuera: adentro + afuera = la granja, 100 lugares
+  {
+    const { repartir } = await import('../js/incremental/asientos.js');
+    const p = G.nuevaPartida(); Object.assign(p.sec.plata.monos, { chimpance: 120, mandril: 20, capuchino: 6, macaco: 2 }); p.sec.palabras.monos.aullador = 2;
+    const r = repartir(p), suma = o => Object.values(o).reduce((a, b) => a + b, 0);
+    ok(r.total === 150 && suma(r.adentro) === 100 && r.totalAfuera === 50 && suma(r.afuera) === 50, `150 monos: 100 adentro y 50 afuera (${JSON.stringify(r.adentro)})`);
+    ok(Object.keys(r.adentro).every(t => r.adentro[t] + r.afuera[t] === (t === 'aullador' ? 2 : p.sec.plata.monos[t] || 0)), 'por especie, adentro + afuera = lo que hay');
+    const q = G.nuevaPartida(); q.sec.plata.monos.chimpance = 37;
+    ok(repartir(q).adentro.chimpance === 37 && repartir(q).totalAfuera === 0, 'con 37 se ven los 37 y no hay afuera');
+  }
+  // f) la tienda de la sala y la de juego.html son la misma: mismos ids y mismos «?»
+  {
+    const { readFileSync: leer } = await import('node:fs');
+    const html = leer(new URL('../juego.html', import.meta.url), 'utf8'), js = leer(new URL('../js/incremental/tienda.js', import.meta.url), 'utf8');
+    const plantilla = js.slice(js.indexOf('export const HTML = `'), js.indexOf('</footer>`'));
+    const marcas = s => [...s.matchAll(/id="(\w+)"|data-ayuda="(\w+)"/g)].map(m => m[1] || 'ayuda:' + m[2]).sort().join(',');
+    ok(marcas(plantilla) === marcas(html.slice(html.indexOf('<header'), html.indexOf('</footer>'))), 'la plantilla de tienda.js y juego.html tienen los mismos ids y «?»');
+  }
+}
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

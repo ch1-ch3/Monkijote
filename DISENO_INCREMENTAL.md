@@ -411,6 +411,23 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
 - **10^9 monos en 100 lugares:** hasta 100 se ven uno por uno. Después la sala muestra 100, y un cartel o la ventana
   cuenta «En otras salas: 1,3e9 chimpancés». Los de la sala tipean de verdad y el resto se sortea exacto (regla 4).
 - Al tirar el borrador, la sala se vacía (los monos se van) y vuelve el chimpancé solo: el reinicio se ve.
+- **Hecho en F18a (2026-12-09):**
+  - La tienda es una sola (`js/incremental/tienda.js`), montada en `juego.html` y en la pestaña «Granja» de la sala
+    (primera pestaña). Misma partida guardada (`monkijote.incremental.v1`): lo de una página abre igual en la otra.
+  - Modo granja: si hay partida, desde el arranque; si no, al abrir la pestaña (la sala se vacía y queda el chimpancé
+    del principio). Sin partida, la sala de siempre con sus 100.
+  - Las 6 especies del títere son los 6 tipos del juego: cada mono entra con la suya. Lugar vacío = silla vacía (los
+    eventos lo saltean). Chimpancé y mandril teclean a su ritmo del juego (× bananas, pluma, releer, jefe de fila; tope
+    8 teclas/s por mono para que la pantalla se lea) y con los pesos reales del cartel del macaco. Capuchino, macaco y
+    aullador se sientan sin teclear (en el juego tampoco escriben letras), pero entran en los eventos.
+  - Más de 100: los lugares se reparten en proporción (restos mayores, al menos uno por especie;
+    `js/incremental/asientos.js`) y el cartel de madera «La granja de afuera» cuenta el resto exacto, con su «?».
+  - Respuesta a cada compra (<1 s): el mono que entra caminando (6 a la vez, de a uno cada 0,45 s); el jefe pasa por
+    capataz, mayordomo y virrey; globos de mono y aplauso por la banana; sonido «compra» (dos notas; cuatro si cuesta
+    ≥10^6 o es tinta); el número que salta; y el papelito con el antes → después de la ley (`js/incremental/compra.js`:
+    la misma fórmula, con decimales de más si el redondeo escondería la diferencia). Lo que no mueve la línea
+    (capuchino, capataz…) lo dice («línea: igual») y muestra lo que sí cambia (maravedís, contratos).
+  - Al tirar el borrador o renunciar, los que sobran desaparecen de su silla (sin caminar todavía).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,

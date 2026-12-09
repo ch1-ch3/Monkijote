@@ -224,6 +224,9 @@ export class Audio {
       case 'ahem': this.tocar('carraspeo', { x: this.scene?.boss?.x ?? this.xMono(id), gain: NIVEL.carraspeo * 1.3, bus: 'voces' }); break;
       case 'entra': this.tocar('pasos', { x: W / 2, gain: NIVEL.pasos * 0.5, dur: 2.5 }); break;
       case 'sentarse': this.clic(id, 2); break;
+      // F18a (D70): comprar en la granja: dos notas cortas que suben, como una moneda en la alcancía
+      case 'compra': this._tono({ x: W / 2, tipo: 'square', f: [988, 988], dur: 0.07, gain: 0.035, filtro: 3000 }); this._tono({ x: W / 2, tipo: 'square', f: [1319, 1319], dur: 0.16, cuando: 0.07, gain: 0.035, filtro: 3000 }); break;
+      case 'compraGrande': for (const [i, n] of [784, 988, 1175, 1568].entries()) this._tono({ x: W / 2, tipo: 'square', f: [n, n], dur: i === 3 ? 0.22 : 0.08, cuando: i * 0.07, gain: 0.035, filtro: 3200 }); break;
       // impresora, casilleros, pollo de goma y almohadón pedorro: sintetizados (osciladores y ruido)
       case 'impresora': for (let i = 0; i < 4; i++) this._tono({ id, tipo: 'sawtooth', f: [180, 240], dur: 0.38, cuando: i * 0.62, gain: 0.05, filtro: 900, trino: 32 }); this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 0.8, cuando: 2.2 }); break;
       case 'atasco': for (let i = 0; i < 3; i++) this._tono({ id, tipo: 'square', f: [140, 90], dur: 0.12, cuando: i * 0.16, gain: 0.045, filtro: 700 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.55, gain: 0.03 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.75, gain: 0.03 }); break;

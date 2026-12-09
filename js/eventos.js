@@ -320,7 +320,7 @@ export class Eventos {
   // Un mono está ocupado si participa de un evento o tiene un efecto activo o por venir (banana, molestar…).
   ocupado(id, now = this.last) {
     if (this.taken.has(id)) return true;
-    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe' && x.type !== 'divertido') return true;
+    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe' && x.type !== 'divertido' && x.type !== 'apoyo') return true; // F18a: 'apoyo' = mono de la granja que no teclea (capuchino, macaco, aullador)
     return false;
   }
   libres(now = this.last, filtro = null) {

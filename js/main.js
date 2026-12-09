@@ -20,6 +20,8 @@ import { PanelPrueba, modoPrueba } from './prueba.js';
 import { botonPantalla } from './pantalla.js';
 import { Medidor } from './medidor.js';
 import { VistaGrande } from './vista.js';
+import { montarTienda, leerGuardado } from './incremental/tienda.js';
+import { GranjaSala } from './granja_sala.js';
 
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;
@@ -54,11 +56,12 @@ scene.eventos = eventos;
 cargarArte().then(ok => { if (ok) scene.arteListo(); }); // F10: pared de Gemini (si no carga, queda la de prueba)
 // F11: el lugar del mono echado por el Quijote queda con el pelaje del nuevo (se guarda por lugar)
 for (const [id, v] of Object.entries(ui.pelajes || {})) if (scene.slots[id]) scene.slots[id].variant = v;
-eventos.onPelaje = (id, v) => { ui.pelajes = { ...(ui.pelajes || {}), [id]: v }; saveUI(ui); };
+let granja = null; // F18a (D65): la granja dentro de la sala (más abajo)
+eventos.onPelaje = (id, v) => { if (granja?.activo) return; ui.pelajes = { ...(ui.pelajes || {}), [id]: v }; saveUI(ui); };
 
 // F5 (D20): paneles desplegables, cerrados al inicio (o como se dejaron la última vez)
 const el = (tag, id) => { const e = document.createElement(tag); if (id) e.id = id; return e; };
-const lawEl = el('aside', 'law'), wordsEl = el('aside', 'words'), bitEl = el('aside', 'bitacora'), credEl = el('aside', 'creditos');
+const granjaEl = el('aside', 'granja'), lawEl = el('aside', 'law'), wordsEl = el('aside', 'words'), bitEl = el('aside', 'bitacora'), credEl = el('aside', 'creditos');
 const law = new LawPanel(lawEl, engine);
 law.eventos = now => eventos.resumen(now);
 const bitacora = new BitacoraPanel(bitEl, eventos);
@@ -145,11 +148,37 @@ addEventListener('pagehide', save);
 setInterval(save, 10000);
 
 const paneles = new Paneles(document.getElementById('tabs'), document.getElementById('panels'), [
+  { id: 'granja', titulo: 'Granja', el: granjaEl },
   { id: 'ley', titulo: 'La ley', el: lawEl },
   { id: 'palabras', titulo: 'Palabras', el: wordsEl },
   { id: 'bitacora', titulo: 'Bitácora', el: bitEl },
   { id: 'creditos', titulo: 'Créditos', el: credEl },
-], ui, { onChange: id => { if (id === 'ley') law.update(); if (id === 'palabras') { wordsPanel.dirty = true; wordsPanel.render(); } if (id === 'bitacora') bitacora.render(); } });
+], ui, { onChange: id => { if (id === 'granja') queueMicrotask(abrirGranja); if (id === 'ley') law.update(); if (id === 'palabras') { wordsPanel.dirty = true; wordsPanel.render(); } if (id === 'bitacora') bitacora.render(); } });
+
+// F18a (D65, D70): la granja dentro de la sala. La tienda es la de juego.html (js/incremental/tienda.js), con la misma
+// partida guardada. Modo granja: si ya hay partida, desde el arranque (los monos aparecen sentados); si no, al abrir la
+// pestaña Granja (la sala se vacía y queda el chimpancé del principio). Sin partida, la sala de siempre con sus 100.
+granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id), llamarJefe: now => tools.callBoss(now) });
+let tienda = null;
+function abrirGranja() {
+  if (tienda) return tienda;
+  const habia = !!leerGuardado();
+  tienda = montarTienda(granjaEl, {
+    alComprar: (op, efecto) => {
+      if (!audio && !audioPrefs.mute) activarSonido(); // el clic de comprar vale como el gesto que pide el navegador
+      eventos.cue(op.precio >= 1e6 ? 'compraGrande' : 'compra', null);
+      granja.sincronizar(tienda.p);                   // el mono que se compró ya sale a caminar
+      granja.respuesta(op, efecto);
+    },
+    alTinta: (k, efecto) => { eventos.cue('compraGrande', null); granja.respuesta({ nombre: { pluma: 'Pluma', imprenta: 'Imprenta', silbato: 'Silbato' }[k] }, efecto); },
+    alTirar: () => granja.sincronizar(tienda.p),
+    alBorrar: () => granja.sincronizar(tienda.p),
+    alTic: () => granja.sincronizar(tienda.p),
+  });
+  granja.activar(tienda.p, { animar: !habia });
+  if (window.RM) window.RM.granja = { tienda, sala: granja };
+  return tienda;
+}
 
 // Escalado: entero desde x2; entre x1 y x2 (notebooks con 1366–1536 px), fraccionario para no quedar diminuto (F4).
 // F5: la capa de texto va en píxeles reales del dispositivo (D = k · devicePixelRatio) con glifos a escala entera f.
@@ -257,6 +286,7 @@ function cuadro(now) {
   if (now - stT > 250) { stT = now; status(now); }
   if (paneles.abierto === 'palabras' && wordsPanel.dirty && now - wordsT > 250) { wordsT = now; wordsPanel.render(); }
   if (paneles.abierto === 'bitacora') bitacora.render();
+  granja.cuadro(now);
   scene.render(now);
   vista.cuadro(now, eventos);
   prueba?.update(now);
@@ -268,3 +298,4 @@ requestAnimationFrame(loop);
 
 window.RM = { engine, scene, screen, law, debug, KEYS, detector, quijote, wordsPanel, state, save, tools, hallazgos, INTER, eventos,
   paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba, medidor, vista };
+if (leerGuardado() || paneles.abierto === 'granja') abrirGranja(); // F18a: ya había partida: modo granja desde el arranque

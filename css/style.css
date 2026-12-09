@@ -29,7 +29,7 @@ b, strong { font-weight: normal; }
 .tab:focus-visible, #tools button:focus-visible, #arriba button:focus-visible, .panel-x:focus-visible { outline: calc(var(--u) * 2) solid #3a8fe0; outline-offset: calc(var(--u) * 1); }
 
 /* ---- Paneles: cosas de la oficina (pizarrón, cuaderno, corcho, hoja). Cerrados no existen (hidden) ---- */
-#panels { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 96);
+#panels { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 119); /* F18a: 5 pestañas */
   bottom: calc(var(--k) * 18px); width: min(calc(var(--u) * 500), calc(100% - var(--k) * 8px)); z-index: 3; pointer-events: none;
   display: flex; flex-direction: column; align-items: stretch; }
 .panel { pointer-events: auto; box-sizing: border-box; max-height: 100%; display: flex; flex-direction: column; --tinta: #2a2433; --tenue: #6d6478; --resalta: #b8860b;
@@ -175,7 +175,7 @@ b, strong { font-weight: normal; }
 
 /* ---- MODO PRUEBA (temporal, js/prueba.js): botonera para disparar eventos. Se borra con el modo prueba. ---- */
 /* debajo de las pestañas; cerrado es una solapa del ancho de las pestañas (así no tapa la pantalla) */
-#prueba { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 96); width: calc(var(--k) * 160px);
+#prueba { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 119); /* F18a: 5 pestañas */ width: calc(var(--k) * 160px);
   box-sizing: border-box; z-index: 2; padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2);
   background: rgba(21, 27, 36, .93); border: calc(var(--u) * 2) dashed var(--c-naranja); }
 #prueba .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: calc(var(--u) * 2); }

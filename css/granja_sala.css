@@ -1,0 +1,82 @@
+/* F18a (D65): la granja dentro de la sala. La tienda de juego.html (js/incremental/tienda.js) en el panel «Granja», en
+   una columna y medida en --u (el «píxel de texto» de la sala), como el resto de los paneles. Libro de cuentas: tapa de
+   cuero y hojas oscuras con letra de la tienda (Jersey 10, D66). */
+@font-face { font-family: 'Jersey'; src: url('../assets/fonts/Jersey10.woff2') format('woff2'); font-display: block; }
+#panel-granja { --tinta: #c9d2de; --tenue: #8492a6; --resalta: #f3d34a; --banana: #f3d34a; --led: #5fe08f; --rara: #f39ad6; --peor: #ff8f7a;
+  --fondoG: #151b24; --borde: #4b586b; --bordeClaro: #8796ab; --hover: #2b3646;
+  background: #1e2632; border: calc(var(--u) * 6) solid #6b2d1f; border-top-color: #84402c; border-bottom-color: #4e1f15;
+  font-family: 'Jersey', 'VGA', monospace; font-size: calc(var(--u) * 19); line-height: calc(var(--u) * 20); }
+#panel-granja .panel-head .etq { font-family: 'VGA', monospace; font-size: var(--fs); }
+#panel-granja .panel-body { padding: calc(var(--u) * 2) calc(var(--u) * 6) calc(var(--u) * 8); scrollbar-color: #84402c #151b24; }
+#panel-granja button { font-family: inherit; font-size: inherit; line-height: inherit; }
+#granja h1 { display: none; }
+#granja h2 { margin: 0 0 calc(var(--u) * 4); font-size: calc(var(--u) * 21); font-weight: normal; color: var(--banana); text-transform: uppercase; }
+#granja b { color: #fff; }
+#granja .tenue { color: var(--tenue); }
+#granja .etq { all: unset; color: var(--tenue); text-transform: uppercase; }
+#granja .bien { color: var(--led); } #granja .mal { color: var(--peor); }
+#granja section { background: #1e2632; border: calc(var(--u) * 2) solid var(--borde); padding: calc(var(--u) * 5) calc(var(--u) * 7); margin-bottom: calc(var(--u) * 6); }
+#granja #derecha, #granja main { background: none; border: 0; padding: 0; margin: 0; display: block; }
+#granja #cabecera { display: flex; justify-content: space-between; margin-bottom: calc(var(--u) * 4); position: sticky; top: calc(var(--u) * -2); z-index: 2;
+  background: #1e2632; padding: calc(var(--u) * 2) 0; }
+#granja #caja { display: flex; gap: calc(var(--u) * 14); flex-wrap: wrap; }
+#granja #caja b { font-size: calc(var(--u) * 23); }
+#granja #hoja { text-align: center; }
+#granja #comienzo { font-family: 'VGA', monospace; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); white-space: pre; overflow-x: auto; }
+#granja #comienzo .ya { color: #fff; } #granja #comienzo .falta { color: #3a4556; }
+#granja #comienzo .nueva { color: var(--banana); }
+#granja #festejo { min-height: calc(var(--u) * 16); color: var(--banana); }
+#granja button { background: var(--fondoG); color: var(--tinta); border: calc(var(--u) * 2) solid var(--borde); padding: calc(var(--u) * 2) calc(var(--u) * 6); cursor: pointer; }
+#granja button:hover:not(:disabled) { background: var(--hover); border-color: var(--bordeClaro); }
+#granja button:disabled { opacity: .45; cursor: default; }
+#granja .compra { display: grid; grid-template-columns: 1fr auto; gap: 0 calc(var(--u) * 6); width: 100%; text-align: left; margin-bottom: calc(var(--u) * 3); }
+#granja .compra .nom { color: #fff; justify-self: start; }
+#granja .compra .precio { text-align: right; color: var(--banana); }
+#granja .compra .desc { grid-column: 1 / -1; color: var(--tenue); font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 18); }
+#granja .compraFila { display: flex; align-items: flex-start; margin-bottom: calc(var(--u) * 3); }
+#granja .compraFila[hidden] { display: none; }
+#granja .compraFila .compra { flex: 1; margin-bottom: 0; }
+#granja .ayuda, .granja-afuera .ayuda { display: inline-grid; place-items: center; width: calc(var(--u) * 18); height: calc(var(--u) * 18); padding: 0;
+  margin-left: calc(var(--u) * 5); border-radius: 50%; border: var(--u) solid var(--borde, #4b586b); background: #151b24;
+  font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 15); color: #f3d34a; vertical-align: var(--u); cursor: help; text-transform: none; }
+#granja .compraFila .ayuda { flex: none; margin: calc(var(--u) * 4) 0 0 calc(var(--u) * 5); }
+#granja .fila { display: flex; justify-content: space-between; gap: calc(var(--u) * 6); }
+#granja #leyTexto .fila b { white-space: nowrap; }
+#granja .barra { height: calc(var(--u) * 8); background: var(--fondoG); border: var(--u) solid var(--borde); margin: calc(var(--u) * 4) 0; }
+#granja #borrBarra { height: 100%; width: 0; background: var(--led); }
+#granja #tirar { width: 100%; }
+#granja #mejorasTinta { display: grid; gap: calc(var(--u) * 3); margin-top: calc(var(--u) * 4); }
+#granja #mejorasTinta:empty { display: none; }
+#granja #eventos { list-style: none; margin: 0; padding: 0; max-height: calc(var(--u) * 200); overflow-y: auto; }
+#granja #eventos li { padding: var(--u) 0; border-bottom: var(--u) solid var(--fondoG); }
+#granja #eventos .cuando { color: var(--tenue); margin-right: calc(var(--u) * 5); }
+#granja #eventos .gag { color: var(--rara); }
+#granja footer { display: flex; gap: calc(var(--u) * 8); align-items: center; flex-wrap: wrap; color: var(--tenue); }
+#granja #reparto[hidden] { display: none; }
+#granja .rep { display: grid; grid-template-columns: 7em 1fr 2em; align-items: center; gap: 0 calc(var(--u) * 6); }
+#granja .rep input[type=range] { width: 100%; accent-color: var(--banana); }
+#granja .rep .peso { text-align: right; color: #fff; }
+#granja .rep .trae { grid-column: 1 / -1; color: var(--tenue); }
+#granja #reparto .aviso { color: var(--peor); }
+
+/* El antes → después de cada compra (D70, D58): un papelito que sube en la sala, arriba de las herramientas. */
+.granja-efecto { position: absolute; left: 32%; bottom: calc(var(--k) * 26px); z-index: 5; pointer-events: none;
+  transform: translate(-50%, 0); font-family: 'Jersey', 'VGA', monospace; font-size: calc(var(--u) * 21); line-height: calc(var(--u) * 22);
+  padding: calc(var(--u) * 4) calc(var(--u) * 10); color: #3b2a17; white-space: nowrap;
+  background: linear-gradient(#f4e4bc, #e6cc93); border: calc(var(--u) * 2) solid #8a6534; box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 rgba(30, 24, 40, .45);
+  animation: efectoSube 3.2s ease-out forwards; }
+.granja-efecto .que { color: #7a1f12; text-transform: uppercase; margin-right: calc(var(--u) * 6); }
+.granja-efecto .mejora { color: #1f6b33; } .granja-efecto .peor { color: #9a2414; } .granja-efecto .igual { color: #6b4b26; }
+.granja-efecto div + div { font-size: calc(var(--u) * 18); }
+@keyframes efectoSube { 0% { opacity: 0; transform: translate(-50%, calc(var(--u) * 14)) scale(.9); } 8% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  14% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; transform: translate(-50%, calc(var(--u) * -6)); } 100% { opacity: 0; transform: translate(-50%, calc(var(--u) * -14)); } }
+@media (prefers-reduced-motion: reduce) { .granja-efecto { animation-duration: 3.2s; animation-timing-function: steps(1); } }
+
+/* La granja de afuera (regla 4): cartel de madera colgado en la pared de la izquierda, arriba de los casilleros. */
+.granja-afuera { position: absolute; left: calc(var(--k) * 26px); top: calc(var(--k) * 46px); z-index: 2;
+  font-family: 'Jersey', 'VGA', monospace; font-size: calc(var(--u) * 19); line-height: calc(var(--u) * 19); color: #f4e4bc; text-align: center;
+  padding: calc(var(--u) * 4) calc(var(--u) * 8); background: linear-gradient(#7a4a26, #5c351a); border: calc(var(--u) * 2) solid #3b2410;
+  box-shadow: inset 0 var(--u) 0 #9a6638, calc(var(--u) * 2) calc(var(--u) * 3) 0 rgba(20, 14, 10, .45); }
+.granja-afuera[hidden] { display: none; }
+.granja-afuera .n { display: block; color: #ffe46a; font-size: calc(var(--u) * 24); line-height: calc(var(--u) * 24); }
+.granja-afuera.salta-n .n { animation: salta .45s cubic-bezier(.3, 1.6, .5, 1); }

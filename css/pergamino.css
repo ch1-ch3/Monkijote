@@ -1,0 +1,71 @@
+/* Lo que comparten la granja (juego.html) y la sala (pestaña «Granja», F18a): los carteles pergamino, los panfletos «?»
+   y el número que salta al comprar. */
+@font-face { font-family: 'Jersey'; src: url('../assets/fonts/Jersey10.woff2') format('woff2'); font-display: block; }
+.cartel-fondo, .cartel-fondo button { font-family: 'Jersey', 'VGA', monospace; -webkit-font-smoothing: none; }
+/* en la sala no está el «button» de juego.css: el botón del pergamino lleva su borde propio */
+.cartel-fondo button { border: 2px solid; cursor: pointer; font-size: 20px; line-height: 22px; }
+
+/* F18a (D70): el número que salta al comprar */
+.salta { display: inline-block; animation: salta .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes salta { 0% { transform: scale(1); color: inherit; } 35% { transform: scale(1.35) translateY(-3px); color: #fff36b; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .salta { animation: none; } }
+
+/* ---------------- Cartel pergamino (D67): molde de los carteles y de los panfletos «?» ----------------
+   Siempre del mismo tamaño: texto arriba (con barra si no entra) y el pie fijo abajo, con el mono y su globo, el sello
+   y el botón siempre en el mismo lugar (pedido del usuario, 2026-12-08). */
+.cartel-fondo { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 12px;
+  background: rgba(8, 10, 14, 0); transition: background .25s ease-out; }
+.cartel-fondo.abierto { background: rgba(8, 10, 14, .78); }
+.pergamino { position: relative; display: flex; flex-direction: column;
+  width: min(520px, calc(100vw - 24px)); height: min(520px, calc(100vh - 24px));
+  color: #3b2a17; font-size: 20px; line-height: 23px;
+  background: radial-gradient(ellipse at 50% 40%, #f4e4bc 0%, #ead29b 62%, #d4b373 100%);
+  border: 4px solid #8a6534; box-shadow: 0 0 0 4px #3b2a17, 8px 8px 0 4px rgba(0,0,0,.45);
+  /* se desenrolla: suave y corto */
+  transform: scaleY(.04); opacity: .6; transform-origin: 50% 50%; will-change: transform;
+  transition: transform .3s cubic-bezier(.2, .9, .3, 1), opacity .15s ease-out; }
+.cartel-fondo.abierto .pergamino { transform: scaleY(1); opacity: 1; }
+.panfleto .pergamino { transition-duration: .22s, .12s; }
+@media (prefers-reduced-motion: reduce) { .pergamino, .cartel-fondo, .sello { transition: none !important; } }
+.pergamino .rollo { position: absolute; left: -10px; right: -10px; height: 12px; background: #b88a4a; z-index: 1;
+  border: 3px solid #3b2a17; box-shadow: inset 0 3px 0 #d9ae68, inset 0 -3px 0 #8a6534; }
+.pergamino .rollo.arriba { top: -9px; } .pergamino .rollo.abajo { bottom: -9px; }
+.pergamino .texto { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 30px 8px; }
+.pergamino h2 { color: #7a1f12; text-align: center; font-size: 30px; line-height: 32px; margin: 0 0 6px; }
+.pergamino .epoca { font-style: italic; color: #6b4b26; text-align: center; font-size: 17px; line-height: 19px; margin: 0 0 4px; }
+.pergamino hr { border: 0; border-top: 2px dashed #8a6534; margin: 8px 0 10px; }
+.pergamino p { margin: 6px 0; }
+.pergamino b { color: #7a1f12; }
+/* el formato: la frase que lo dice todo, 2 a 4 puntos cortos y el recuadro «Ahora» */
+.pergamino .corto { font-size: 23px; line-height: 26px; margin: 0 0 10px; color: #2e1f10; }
+.pergamino .puntos { list-style: none; margin: 0; padding: 0; }
+.pergamino .puntos li { position: relative; padding-left: 20px; margin: 0 0 7px; }
+.pergamino .puntos li::before { content: '◆'; position: absolute; left: 0; top: 0; color: #8e1b12; font-size: 13px; }
+.pergamino .ahora { margin-top: 10px; padding: 6px 10px; background: rgba(122, 31, 18, .08); border-left: 4px solid #8e1b12; }
+.pergamino .ahora b { margin-right: 4px; text-transform: uppercase; }
+/* el pie: siempre igual (mono 170 px, sello 96 px, botón); arriba deja lugar para el globo, que no pisa el texto */
+.pergamino .pie { flex: none; height: 168px; display: grid; grid-template-columns: 170px 1fr auto; align-items: end;
+  gap: 8px; padding: 0 12px 18px; margin: 0 18px; border-top: 2px dashed #8a6534; }
+.pergamino .entendido { width: 130px; background: #7a1f12; color: #f4e4bc; border-color: #3b2a17; padding: 6px 0; margin-bottom: 8px; }
+.pergamino .entendido:hover { background: #962a19; }
+
+/* El escribano: el títere de la sala (assets/titere/, dibujado por js/incremental/retrato.js), no el arte de Gemini. */
+.escribano { position: relative; width: 170px; height: 140px; }
+.escribano canvas { width: 100%; height: 100%; display: block; }
+.escribano .globo { position: absolute; left: 104px; top: -6px; padding: 0 6px; background: #fff; color: #222;
+  border: 2px solid #222; white-space: nowrap; opacity: 0; }
+.sellado .escribano .globo { opacity: 1; transition: opacity .1s; }
+/* El sello: tinta roja vieja sobre el papel (SVG de cartel.js, con tinta comida y borde gastado), no un botón. */
+.sello { justify-self: center; width: 108px; height: 108px; margin-bottom: 4px; color: #7d140d; mix-blend-mode: multiply;
+  opacity: 0; transform: scale(1.6) rotate(-14deg); }
+.sellado .sello { opacity: .92; transform: scale(1) rotate(-14deg); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), opacity .06s; }
+
+/* ---------------- Panfletos de ayuda («?», js/incremental/ayudas.js): el mismo pergamino, más rápido ---------------- */
+.ayuda { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; margin-left: 6px;
+  border-radius: 50%; border-width: 1px; font-size: 16px; line-height: 16px; color: var(--banana); vertical-align: 1px;
+  text-transform: none; cursor: help; }
+.ayuda:hover:not(:disabled) { color: #fff; }
+.compraFila { display: flex; align-items: flex-start; gap: 0; margin-bottom: 4px; }
+.compraFila[hidden] { display: none; }
+.compraFila .compra { flex: 1; margin-bottom: 0; }
+.compraFila .ayuda { flex: none; margin: 4px 0 0 6px; }

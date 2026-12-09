@@ -13,6 +13,7 @@ import * as G from './granja.js';
 import { abrirPergamino, CARTELES, mostrarCartel } from './cartel.js';
 import { coma, fmtNum } from './formato.js';
 import { N } from '../engine.js';
+import { repartir, ESPECIES_SALA, LUGARES } from './asientos.js';
 
 const c2 = x => coma(x.toFixed(2));
 const n = (x, d = 0) => coma(x.toFixed(d));
@@ -76,6 +77,21 @@ export const AYUDAS = {
     titulo: 'Palabras gritadas',
     corto: 'Cuántas palabras enteras gritan por segundo tus aulladores.',
     puntos: () => ['Cada palabra es un intento de armar la frase de a palabras.', 'Se suma a lo que hacen los monos de letras.'],
+  },
+  // F18a (D65, regla 4): el cartel de la sala cuando la granja pasa de 100 monos.
+  afuera: {
+    mono: { esp: 'chimpance', anim: 'pantalla#0', variar: true },
+    titulo: 'La granja de afuera',
+    corto: 'Los monos que no entran en esta sala: trabajan en otras salas iguales.',
+    puntos: () => [
+      `En la sala hay ${LUGARES} lugares. Los demás teclean igual, en otras salas.`,
+      'Cuentan todos: sus letras y sus maravedís suman como los de acá.',
+      'Lo de afuera se calcula con la misma cuenta, sin mirar letra por letra.',
+    ],
+    ahora: p => {
+      const r = repartir(p), lista = o => ESPECIES_SALA.filter(t => o[t] > 0).map(t => `${fmtNum(o[t])} ${plural(t, o[t])}`).join(', ') || 'nadie';
+      return r.totalAfuera > 0 ? `Adentro: ${lista(r.adentro)}. Afuera: ${lista(r.afuera)}.` : `Entran todos: ${fmtNum(r.total)} de ${LUGARES} lugares.`;
+    },
   },
   secPlata: {
     mono: { esp: 'mandril', anim: 'teclear', variar: true },
