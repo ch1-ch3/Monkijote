@@ -434,6 +434,14 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
     palabra sale de golpe en la pantalla grande, en naranja, y el globo es un aullido («¡AUUU!»), nunca la palabra.
     Son letras forzadas: no cuentan para la estadística ni para el detector. Macaco y capuchino esperan arte (F18b).
 
+- **Aspecto aprobado por el usuario (2026-12-09, para F18b):** los tres salen del títere por código, como el médico y el
+  barrendero (sin arte de Gemini). Capataz: en camisa arremangada, sin saco, casco amarillo de obra y planilla; en su
+  paseo se para junto a un mono y anota. Mayordomo: frac negro, moño, guantes blancos, paño en el brazo; camina
+  estirado con una bandeja. Virrey: casaca roja con charreteras doradas, banda cruzada, tricornio con pluma y bastón;
+  pasa lento y los monos por donde pasa se paran y aplauden. Aparecen solo si hay al menos uno comprado, más seguido
+  cuantos más haya (capataz cada 1–2 min, virrey cada 5–10). Ideas para después: el jefe se acomoda la corbata cuando
+  pasa el virrey; el mayordomo deja una banana al dormido.
+
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,
   pausar / despedir, mejor comienzo con festejo, ley con λ e Índice Cervantes, guardado en `localStorage` y progreso
