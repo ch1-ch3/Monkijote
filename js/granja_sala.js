@@ -252,10 +252,17 @@ export class GranjaSala {
     const c = this.cartel, ver = r.totalAfuera > 0;
     if (c.hidden === ver) c.hidden = !ver;
     if (!ver) { this._afuera = 0; return; }
+    // Con reclutadores la granja crece en cada cuadro: el número se reescribe a lo sumo 10 veces por segundo y el salto
+    // (que fuerza un reflujo para reiniciar la animación) a lo sumo una vez por salto (F18a: costaba ~10 fps).
+    const ahora = performance.now();
+    if (ahora - (this._tTxt || 0) < 100 && r.totalAfuera > (this._afuera || 0) && this._afuera > 0) return;
     const txt = fmtEntero(r.totalAfuera), n = c.querySelector('.n');
     if (n.textContent !== txt) {
+      this._tTxt = ahora;
       n.textContent = txt; c.querySelector('.m').textContent = r.totalAfuera === 1 ? 'mono' : 'monos';
-      if (r.totalAfuera > (this._afuera || 0)) { c.classList.remove('salta-n'); void c.offsetWidth; c.classList.add('salta-n'); }
+      if (r.totalAfuera > (this._afuera || 0) && ahora - (this._tSalto || 0) > 700) {
+        this._tSalto = ahora; c.classList.remove('salta-n'); void c.offsetWidth; c.classList.add('salta-n');
+      }
       this._afuera = r.totalAfuera;
     }
   }

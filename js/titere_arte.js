@@ -45,8 +45,9 @@ function escalado(f, sc, flip, sh = 0, forzar = false) {
   const key = f * 4096 + Math.round(sc * 512) * 2 + (flip ? 1 : 0) + Math.round(sh * 1000) * 1e9;
   let e = cache.get(key);
   if (e) { if (!forzar) { cache.delete(key); cache.set(key, e); } return e; } // el más usado queda al final
-  if (!forzar) { if (PRESUPUESTO.quedan <= 0) return null; PRESUPUESTO.quedan--; }
   const [p, x, y, w, h, ox, oy] = TIT.meta.cuadros[f];
+  if (!TIT.pag[p]) return null; // la página de esa pose todavía no llegó
+  if (!forzar) { if (PRESUPUESTO.quedan <= 0) return null; PRESUPUESTO.quedan--; }
   const u0 = ox * sc, u1 = (ox + w) * sc, v0 = oy * sc, v1 = (oy + h) * sc, s = flip ? -1 : 1;
   const l = Math.min(s * u0, s * u1), r = Math.max(s * u0, s * u1), t = v0 + Math.min(sh * u0, sh * u1), b = v1 + Math.max(sh * u0, sh * u1);
   const X = Math.floor(l), Y = Math.floor(t);
@@ -88,6 +89,7 @@ export function memoria() { let b = 0; for (const e of cache.values()) b += e.cv
 export function dibujar(ctx, f, ax, ay, sc, flip, quieto = true, sh = 0) {
   if (quieto) { const e = escalado(f, sc, flip, sh); if (e) { ctx.drawImage(e.cv, Math.round(ax) + e.X, Math.round(ay) + e.Y); return; } ax = Math.round(ax); ay = Math.round(ay); }
   const [p, x, y, w, h, ox, oy] = TIT.meta.cuadros[f];
+  if (!TIT.pag[p]) return; // sin página todavía: ese cuadro no se dibuja (antes tiraba un error)
   // 'medium' y no 'high': con 'high' el primer dibujo directo de una página en la sala frena 100–450 ms (la primera vez
   // que aparece el jefe en la sesión); con 'medium' no, y se ve igual (comparado con capturas ampliadas).
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';

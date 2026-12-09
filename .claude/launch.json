@@ -1,6 +1,21 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "random-monkeys", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.mjs"], "port": 8138 }
+    {
+      "name": "random-monkeys",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/serve.mjs"
+      ],
+      "port": 8138
+    },
+    {
+      "name": "monkijote-8139",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/serve.mjs"
+      ],
+      "port": 8139
+    }
   ]
 }
