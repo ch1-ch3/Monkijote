@@ -72,6 +72,7 @@ const JEFE = [
   ...Object.keys(DIRS).map(d => ['jteclado/' + d, 'jteclado', rango(0, 77.5, 8), { dir: d }]), // F10 (D50): repone un teclado
   ['jdar', 'jdar#0', [0], { dir: 'der' }], ['jagarra', 'jdar#1', [0], { dir: 'der' }],
   // F12: se resbala con una cáscara: en el piso mareado, se levanta (900 ms) y ruge con los brazos arriba
+  ['jreverencia', 'jreverencia', rango(0, 200, 9), { dir: 55 }], // F18b: reverencia al virrey
   ['jcaido', 'jcaido', rango(0, 100, 24), { dir: 'der' }], ['jlevanta', 'jlevanta', rango(0, 150, 7), { dir: 'der' }], ['jruge', 'jruge', rango(0, 90, 20), { dir: 55 }],
 ];
 // F10 (D50): cosas de la sala; las de las mesas de insumos se hornean apoyadas a la altura de la mesa
@@ -154,7 +155,8 @@ for (const d of Object.keys(DIRS)) anim(`barrendero/caminar/${d}`, 'resto', rang
 anim('barrendero/barre', 'resto', rango(0, 60, 10), t => puesto('barrendero', 'barrer', t, { ang: 0, cabeza: 0.45, mesa: false }), Q.mono, [0, 0, 0]);
 // F18b (DISENO §10.1): capataz, mayordomo y virrey pasean por la sala (caminan en las tres direcciones) y tienen su pose
 // de parado (vigila con la vara / asiente apoyado en el bastón / saluda apoyado en el bastón); también los usa el «?».
-const RECLUTA = { capataz: ['ccaminar', 600, 'anota', 120, 20], mayordomo: ['mcaminar', 700, 'mparado', 150, 20], virrey: ['vcaminar', 1000, 'vparado', 160, 20] };
+const RECLUTA = { capataz: ['ccaminar', 600, 'anota', 120, 20], mayordomo: ['mcaminar', 700, 'mparado', 150, 20], virrey: ['vcaminar', 1000, 'vparado', 160, 20],
+  guardia: ['gcaminar', 800, 'gparado', 150, 23] }; // el guardia de la comitiva del virrey (parpadea cada 3,3 s)
 for (const [r, [cam, per, par, paso, n]] of Object.entries(RECLUTA)) {
   for (const d of Object.keys(DIRS)) anim(`${r}/caminar/${d}`, 'resto', rango(0, per / 8, 8), t => puesto(r, cam, t, { ang: DIRS[d], cabeza: d === 'der' ? 0.45 : 0, mesa: false }), Q.mono, [0, 0, 0]);
   anim(`${r}/parado`, 'resto', rango(0, paso, n), t => puesto(r, par, t, { ang: 0, cabeza: 0.45, mesa: false }), Q.mono, [0, 0, 0]);

@@ -462,9 +462,20 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
     capataz 1–2 min (capataces de los dos tipos), mayordomo 2,5–5 min, virrey 5–10 min; con 10 de un rango, el doble de
     seguido. Comprar uno lo hace pasar ya (reemplaza al jefe de F18a).
   - Los «?» de capataz, capataz de aulladores, mayordomo y virrey muestran su títere (parado y caminando).
-  - Ideas para después (gags visuales, no tocan la matemática): comitiva que crece (el mayordomo con 2 capataces detrás;
-    el virrey con 2 mayordomos y 2 guardias con alabarda) y reacción de la sala que crece (capataz: los monos cercanos
-    teclean más rápido un momento; mayordomo: la fila se endereza; virrey: se para toda la sala y el jefe hace una reverencia).
+  - Comitiva y reacción de la sala, que crecen con el rango (hecho en F18b, pedido del usuario; gags visuales: el ritmo
+    solo cambia donde la pose no deja teclear, como en todos los eventos):
+    - Capataz, solo: los monos de alrededor del que vigila se hacen los apurados 2,8 s (teclean el doble de rápido en
+      pantalla; modificador «haciéndose el apurado ante el capataz x1»: La ley muestra que es de mentira).
+    - Mayordomo, con 2 capataces en fila detrás: la fila donde se para se endereza (pose «atento», no teclean) mientras
+      asiente; ~0,05 % de las letras con un mayordomo.
+    - Virrey, con 2 mayordomos y 2 guardias de a dos detrás (guardia: `GUARDIA`, casaca roja sin dorado, peto, morrión
+      y alabarda; ×1,06): va hasta la fila 6 (antes 9: así se ve); toda la sala se para y aplaude cuando llega a su fila y
+      sigue de pie hasta que termina de saludar. El jefe, si está libre cuando el virrey entra, sale adelante (más rápido:
+      no cruza la comitiva), lo espera al costado una fila más atrás acomodándose el saco, le hace una reverencia
+      (`jefe/jreverencia`) y se va cuando la comitiva salió (mientras está ahí, «jefe cerca» como siempre). Costo: la sala
+      parada ~560 monos·s por paseo, ~1,2 % de las letras con un virrey (antes, solo el pasillo del medio: ~0,3 %).
+    - La comitiva va por el camino del que sigue, detrás a la ida y adelante a la vuelta (no se cruzan); en la parada,
+      los de cada par se miran (los guardias cruzan las alabardas). Atlas: +25 KB (2000 KB; tope de la prueba 2050).
 
 ## 11. Primera versión jugable (propuesta de fase)
 - 1 chimpancé, plata por palabras ≥2 letras, comprar chimpancés y mandriles, un segundo sector con macaco + aullador,

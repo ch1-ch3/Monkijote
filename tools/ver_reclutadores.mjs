@@ -1,4 +1,4 @@
-// F18b: mira a capataz, mayordomo y virrey (sin hornear), al lado del jefe: caminando en las tres direcciones y en su
+// F18b: mira a capataz, mayordomo, virrey y el guardia (sin hornear), al lado del jefe (y su reverencia): caminando en las tres direcciones y en su
 // pose de parado → progreso/reclutadores.png (o la ruta que se pase).  node tools/ver_reclutadores.mjs [salida.png] [q]
 import { writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -6,12 +6,15 @@ globalThis.ImageData = class { constructor(data, width, height) { Object.assign(
 const { puesto, rasterizar, encuadre, CAM } = await import('../js/titere3d.js');
 const sal = process.argv[2] || new URL('../progreso/reclutadores.png', import.meta.url), q = +(process.argv[3] || 6);
 CAM.yaw = 0;
-const FIG = [['jefe', 'jcaminar', 'jparado', 0], ['capataz', 'ccaminar', 'anota', 0], ['mayordomo', 'mcaminar', 'mparado', 0], ['virrey', 'vcaminar', 'vparado', 2200]];
+const FIG = [['jefe', 'jcaminar', 'jparado', 0], ['capataz', 'ccaminar', 'anota', 0], ['mayordomo', 'mcaminar', 'mparado', 0], ['virrey', 'vcaminar', 'vparado', 2200], ['guardia', 'gcaminar', 'gparado', 0]];
 const celdas = [];
 for (const [esp, cam, par, tp] of FIG) {
   for (const [ang, cab] of [[0, 0.45], [90, 0], [-90, 0]]) celdas.push(puesto(esp, cam, 140, { ang, cabeza: cab, mesa: false }));
   celdas.push(puesto(esp, par, tp, { ang: 0, cabeza: 0.45, mesa: false }));
 }
+// la reverencia del jefe al virrey (de tres cuartos, como lo hornea hornear_titere.mjs)
+for (const t of [0, 500, 800]) celdas.push(puesto('jefe', 'jreverencia', t, { ang: 55, cabeza: 0.45, mesa: false }));
+celdas.push(puesto('jefe', 'jreverencia', 800, { ang: 0, cabeza: 0.45, mesa: false }));
 const imgs = celdas.map(L => rasterizar(L, encuadre(L, 1.5), q, []));
 const CW = Math.max(...imgs.map(i => i.width)), CH = Math.max(...imgs.map(i => i.height)), cols = 4, rows = Math.ceil(imgs.length / cols);
 const W = CW * cols, H = CH * rows, buf = Buffer.alloc(W * H * 4);

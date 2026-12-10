@@ -36,8 +36,8 @@ const CABLE = { teclado: 16.8, une: 7, grosor: 0.6, precinto: 1.3, color: '#2b30
 const SEP = 42;
 const MUEBLE = { tapa: '#e1e2e3', tapaInsumos: '#d3d9e1', canto: '#d9dde3', faldon: '#aab3bf', pata: '#8c96a3', pataLuz: '#b4bcc7', tapon: '#1c1d22', borde: '#484357' };
 // F4: prioridad de dibujo cuando un mono tiene varios efectos; tipos sin cartel de ritmo (son visuales); parpadeo de la luz
-export const PRI = { desmayo: 9, desmayado: 9, juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, virrey: 2, bollo: 2, molestar: 1 };
-const NO_LABEL = new Set(['atento', 'desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda', 'apoyo', 'virrey']);
+export const PRI = { desmayo: 9, desmayado: 9, juego: 5, avion: 5, papel: 5, rubik: 5, merienda: 9, robado: 6, comer: 9, caminar: 8, roto: 7, paignton: 6, susto: 6, dormido: 5, quijote: 5, bostezo: 4, mirar: 4, grito: 4, tos: 3, shh: 3, critico: 2, pantalla: 2, pantallaPie: 2, virrey: 2, erguido: 2, bollo: 2, molestar: 1, apuro: 1 };
+const NO_LABEL = new Set(['atento', 'desmayo', 'desmayado', 'juego', 'avion', 'papel', 'rubik', 'grito', 'shh', 'susto', 'bostezo', 'tos', 'caminar', 'critico', 'bollo', 'apagon', 'jefe', 'quijote', 'mirar', 'pantalla', 'pantallaPie', 'merienda', 'apoyo', 'virrey', 'erguido', 'apuro']);
 const FLICKER = [1, 0, 1, 1, 0, 0, 1, 0];
 export const MAX_PEELS = 40;
 // F5: escala de la capa de texto. D = píxeles de dispositivo por píxel lógico; f = escala entera de los glifos 8×16.
@@ -564,6 +564,8 @@ export class Scene {
       case 'robado': return ['enojado', typing ? m.phase : 0];            // F10: le robaron la banana
       case 'pantallaPie': return ['aplaudir', 0];
       case 'virrey': return ['aplaudir', Math.floor(now / 160) & 1];
+      case 'erguido': return ['parado', 0];
+      case 'apuro': return ['teclear', Math.floor(now / 60) & 1];
       case 'bollo': return ['gritar', 1];
       case 'molestar': return now - from < MOLESTAR.shoutMs ? ['gritar', Math.floor(now / 120) & 1] : ['enojado', typing ? m.phase : 0];
     }
@@ -597,6 +599,8 @@ export class Scene {
       case 'pantalla': return { a: 'pantalla#0', t };
       case 'pantallaPie': return { a: 'pantalla#' + (1 + (id & 1)), t };
       case 'virrey': return { a: estiloDe(id, 2) ? 'aplaudir#3' : 'aplaudir#0', t }; // F18b: de pie, aplauden al virrey que pasa
+      case 'erguido': return { a: 'atento', t };                       // F18b: se enderezan (y no teclean) ante el mayordomo
+      case 'apuro': return { a: 'teclear', i: Math.floor(now / 55) & 1 }; // F18b: se hacen los apurados ante el capataz
       case 'robado': return { a: 'enojado', t };
       case 'bollo': return { a: 'gritar#3', i: 1 };
       case 'molestar': return now - from < MOLESTAR.shoutMs ? { a: 'gritar#' + estiloDe(id, 4), t } : { a: 'enojado', t };
@@ -796,6 +800,7 @@ export class Scene {
     else if (b.accion === 'cae') { a = 'jcaido'; t = b.accionT; }                                   // F12: se resbaló con una cáscara
     else if (b.accion === 'levanta') { a = 'jlevanta'; t = Math.min(JLEVANTA_MS - 1, b.accionT); } // se levanta
     else if (b.accion === 'ruge') { a = 'jruge'; t = Math.min(1799, b.accionT); }                 // y ruge
+    else if (b.accion === 'reverencia') { a = 'jreverencia'; t = b.accionT; }                       // F18b: al virrey que pasa
     else if (b.accion === 'agarra') { a = 'jagarra'; flip = b.mira < b.x; }                        // F10 (D50): agarra el repuesto de la pila
     else if (b.accion === 'da' && b.visita != null) { a = 'jdar'; flip = this.center(b.visita).x < b.x; } // y se lo da al mono
     else if (b.parado && b.visita != null) { a = 'reta'; flip = this.center(b.visita).x < b.x; } // lo señala
@@ -830,7 +835,7 @@ export class Scene {
       if (w.recluta && p.pausa) { prev.dir = 'der'; if (p.pausa.x != null) prev.flip = p.pausa.x < p.x; } // F18b: parado de costado (el capataz, mirando al mono que anota)
       if (p.barre) { prev.dir = 'der'; prev.flip = false; } // barriendo: de costado, mirando la basura (a su derecha) // en la impresora o el casillero: de espaldas, mirándolo
       const f = w.barre ? cuadro(p.barre ? 'barrendero/barre' : `barrendero/caminar/${prev.dir}`, p.barre ? p.pausaT : p.now) // el barrendero: su títere con escoba
-        : w.recluta ? cuadro(p.pausa ? `${w.recluta}/parado` : `${w.recluta}/caminar/${prev.dir}`, p.pausa ? p.pausaT : p.now) // F18b: capataz, mayordomo o virrey
+        : w.recluta ? cuadro(p.pausa ? `${w.recluta}/parado` : `${w.recluta}/caminar/${prev.dir}`, p.pausa ? p.pausaT : p.now * (w.ritmo || 1)) // F18b: capataz, mayordomo, virrey o guardia (ritmo: el de la comitiva va al paso del que sigue)
         : cuadro(`${especie(v)}/${p.estado}/${p.estado === 'caido' ? 'frente' : prev.dir}`, p.estado === 'caido' ? p.now - (p.caeT ?? w.fallAt) : p.quieto ? 0 : p.now + desfase(w.id));
       if (hayCuadro(f)) {
         if (w.barre) this._montonBarrendero(c, w, p, prev, ks); // el montón que empuja va en el piso, antes que él

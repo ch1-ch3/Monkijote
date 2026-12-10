@@ -306,9 +306,11 @@ const resumen = {};
   ok(fin.every(x => x.endsWith('limpio')), 'Cada evento termina sin modificadores colgados: ' + fin.join(' · '));
 }
 
-// 9) F18b (DISENO §10.1): los reclutadores pasean. Capataz: se para atrás de un mono y anota (el mono sigue tecleando);
-// virrey: los del pasillo del medio se paran a aplaudir cuando pasa, sin teclear, y después vuelven solos; todos
-// entran y salen por la puerta.
+// 9) F18b (DISENO §10.1): los reclutadores pasean, con más comitiva y más reacción cuanto más alto el rango. Capataz
+// (solo): se para atrás de un mono y lo vigila (el mono sigue tecleando) y los de alrededor se hacen los apurados (x1);
+// mayordomo (con 2 capataces): su fila se endereza y no teclea mientras él mira; virrey (con 2 mayordomos y 2
+// guardias): toda la sala se para a aplaudir, sin teclear, y después vuelven solos. La comitiva va en fila sin cruzarse;
+// todos entran y salen por la puerta.
 {
   const w = mundo(31, false, 3, { jefe: false }); run(w, 1000);
   const c = w.ev.disparar('capataz', w.t), id = c?.mono, wc = c?.w, q = wc?.pausas[0];
@@ -319,18 +321,54 @@ const resumen = {};
   run(w, c.end + 500, { step: 50 });
   const fin = walkerPos(wc, wc.end);
   ok(c.done && limpio(w).ok && Math.hypot(fin.x - wc.pts[0].x, fin.y - wc.pts[0].y) < 1, 'Capataz: vuelve a la puerta y no deja nada colgado');
+  const apu = c.mods.map(x => x.id), apuM = [...new Set(apu)];
+  ok(apuM.length >= 2 && apuM.includes(id) && apuM.every(i => Math.abs(slots[i].wx - s.wx) <= CFG.reclutas.capataz.apuro.x && Math.abs(slots[i].wz - s.wz) <= CFG.reclutas.capataz.apuro.z)
+    && !c.comitiva.length, `Capataz (solo): ${apuM.length} monos de alrededor se hacen los apurados (x1: no cambia el número)`);
+  // la comitiva: en fila detrás del que sigue (y adelante a la vuelta), siempre en el mismo orden y separados
+  // (de a dos: los de la misma fila de la comitiva van lado a lado; malos: alguna fila no está detrás de la anterior)
+  const enCuadro = p => p.y < 355, filas = inst => { const g = new Map([[0, [inst.w]]]); for (const x of inst.comitiva) g.set(x.g, [...(g.get(x.g) || []), x]); return [...g.values()]; };
+  const enFila = (inst, t0, t1) => { let malos = 0, minSep = Infinity, n = 0; const G = filas(inst);
+    for (let t = t0; t <= t1; t += 100) { const ps = G.map(f => f.map(x => walkerPos(x, t))); if (!ps.flat().every(enCuadro)) continue; n++;
+      const ym = ps.map(f => f.reduce((a, p) => a + p.y, 0) / f.length);
+      for (let i = 1; i < ym.length; i++) if (ym[i] <= ym[i - 1]) malos++;
+      const todos = ps.flat(); for (let i = 0; i < todos.length; i++) for (let j = i + 1; j < todos.length; j++) minSep = Math.min(minSep, Math.hypot(todos[i].x - todos[j].x, todos[i].y - todos[j].y)); }
+    return { malos, minSep, n }; };
   const v = w.ev.disparar('virrey', w.t), vistos = new Set(); let maxPie = 0, tecleanDePie = 0;
+  const fv = enFila(v, v.w.t0, v.w.end), quienes = v.comitiva.map(x => x.recluta).join(',');
+  ok(quienes === 'mayordomo,mayordomo,guardia,guardia' && fv.n > 100 && fv.malos === 0 && fv.minSep > 2,
+    `Virrey: lo siguen 2 mayordomos y 2 guardias de a dos, sin cruzarse ni a la ida ni a la vuelta (${fv.n} cuadros; separados ${f1(fv.minSep)} px o más)`);
+  const libres = w.eng.monkeys.filter(m => !w.ev.ocupado(m.id, w.t)).length;
   const de = run(w, v.end + 500, { step: 50, onFrame: t => {
     let n = 0; for (const m of w.eng.monkeys) if (m.mods.some(x => x.type === 'virrey' && x.from <= t && x.until > t)) { vistos.add(m.id); n++; }
     maxPie = Math.max(maxPie, n);
   } });
   for (const e of de) { const m = w.eng.monkeys[e.monkeyId]; if (m.mods.some(x => x.type === 'virrey' && x.from <= e.t && x.until > e.t)) tecleanDePie++; }
-  const lejos = [...vistos].filter(i => Math.abs(slots[i].wx) > CFG.reclutas.virrey.radio).length;
-  ok(vistos.size >= 20 && lejos === 0, `Virrey: ${vistos.size} monos del pasillo del medio se paran a aplaudir (a la vez, hasta ${maxPie}); ninguno lejos`);
+  ok(vistos.size >= libres * 0.95, `Virrey: toda la sala se para a aplaudir (${vistos.size} de ${libres} monos libres; a la vez, hasta ${maxPie})`);
   ok(tecleanDePie === 0 && v.done && limpio(w).ok, 'Virrey: mientras aplauden no teclean, y después vuelven todos a su lugar');
-  const m = w.ev.disparar('mayordomo', w.t); run(w, m.end + 500, { step: 50 });
-  ok(m.done && limpio(w).ok && m.w.pausas.length === 1, 'Mayordomo: recorre un pasillo, hace la reverencia y se va');
+  const m = w.ev.disparar('mayordomo', w.t), fm = enFila(m, m.w.t0, m.w.end), tl = m.w.t0 + m.w.pausas[0].at;
+  const erg = new Set(); let tecleanErguidos = 0;
+  const dm = run(w, m.end + 500, { step: 50, onFrame: t => { for (const x of w.eng.monkeys) if (x.mods.some(y => y.type === 'erguido' && y.from <= t && y.until > t)) erg.add(x.id); } });
+  for (const e of dm) if (w.eng.monkeys[e.monkeyId].mods.some(x => x.type === 'erguido' && x.from <= e.t && x.until > e.t)) tecleanErguidos++;
+  const filaM = new Set([...erg].map(i => slots[i].fila));
+  ok(m.comitiva.map(x => x.recluta).join(',') === 'capataz,capataz' && fm.malos === 0 && fm.minSep > 2 && fm.n > 50, `Mayordomo: lo siguen 2 capataces en fila, sin pisarse (${fm.n} cuadros; separados ${f1(fm.minSep)} px o más)`);
+  ok(erg.size >= 4 && filaM.size === 1 && tecleanErguidos === 0 && m.done && limpio(w).ok && m.w.pausas.length === 1,
+    `Mayordomo: su fila se endereza (${erg.size} monos de la fila ${[...filaM][0] + 1}) y no teclea mientras él mira; después, todo limpio`);
   ok(w.ev.disparar('apagon', w.t) && !w.ev.disparar('virrey', w.t + 100), 'Con un apagón no entra ningún reclutador');
+}
+
+// 10) F18b: el jefe recibe al virrey: sale cuando entra el virrey (más rápido: va adelante), lo espera una fila más atrás de donde se para, le hace la
+// reverencia cuando llega y se va recién cuando la comitiva sale (no la cruza en el pasillo).
+{
+  const w = mundo(32, false, 1); run(w, 1000);
+  const v = w.ev.disparar('virrey', w.t), q = v.jefe; let rev = null, cruza = 0, visto = 0;
+  run(w, v.end + 12000, { step: 50, onFrame: t => {
+    const b = w.scene.boss; if (!b) return; visto++;
+    const pv = walkerPos(v.w, t);
+    if (b.accion === 'reverencia' && rev == null) rev = { t, pausa: !!walkerPos(v.w, t + 400).pausa, delante: b.y < pv.y };
+    if (!v.done && pv.y < 355 && b.y >= pv.y - 1) cruza++;
+  } });
+  ok(q.va && rev && rev.pausa && rev.delante && Math.abs(rev.t - q.llega) <= 100, `Jefe: recibe al virrey con una reverencia cuando llega (${rev ? f1((rev.t - v.w.t0) / 1000) : '–'} s después de que entra), una fila más atrás`);
+  ok(cruza === 0 && visto > 0 && !w.scene.boss && limpio(w).ok, 'Jefe: no cruza la comitiva en el pasillo y se va cuando el virrey salió; todo limpio');
 }
 
 mkdirSync(new URL('../progreso/', import.meta.url), { recursive: true }); writeFileSync(new URL('../progreso/F7_tests_eventos.json', import.meta.url), JSON.stringify(resumen, null, 1));

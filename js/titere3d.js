@@ -53,7 +53,10 @@ export const MAYORDOMO = { ...JEFE, nombre: 'Mayordomo', traje: '#1f2d57', traje
 export const VIRREY = { ...JEFE, nombre: 'Virrey', escala: 1.12, traje: '#b3262d', traje2: '#8a1b22', camisa: '#f6f2e6', corbata: null, pantalon: '#ece3cc',
   zapato: '#141416', botas: true, boton: '#e2b843', sinRayas: true, charreteras: '#e4b63c', banda: '#2f62b4', chorrera: true, casaca: true,
   tricornio: '#1e1d24', galon: '#e4b63c', pluma: '#f6f3ea' };
-const FIGURAS = { jefe: JEFE, medico: MEDICO, barrendero: BARRENDERO, capataz: CAPATAZ, mayordomo: MAYORDOMO, virrey: VIRREY };
+// - Guardia del virrey (la comitiva, F18b): casaca roja sin dorado con peto de acero, morrión con cresta y alabarda.
+export const GUARDIA = { ...JEFE, nombre: 'Guardia', escala: 1.06, traje: '#9b2128', traje2: '#761820', camisa: '#e9e3d6', corbata: null, pantalon: '#2a2a33',
+  zapato: '#141416', botas: true, boton: '#8b8f98', sinRayas: true, casaca: true, peto: '#aeb7c2', morrion: '#b8c1cc' };
+const FIGURAS = { jefe: JEFE, medico: MEDICO, barrendero: BARRENDERO, capataz: CAPATAZ, mayordomo: MAYORDOMO, virrey: VIRREY, guardia: GUARDIA };
 export const RECLUTADORES = ['capataz', 'mayordomo', 'virrey'];
 const BASTON = '#3b2414';
 
@@ -506,6 +509,17 @@ function pose(nombre, t, estilo) {
       const T = [25.8, 24.4], B = [27.2, 40.6]; p.baston = { arriba: T, abajo: B, s: 0.1 };
       p.manoA = [T[0], T[1] + 0.9]; p.manoF = sal ? [22.4 + s * 0.8, 5.8] : [T[0] + 0.2, T[1] + 0.5]; p.lat = sal ? [-0.6, 4.6] : [-0.6, 0.8];
       p.abreF = sal ? 1 : 0; p.ojos = sal ? 'apretados' : 'abiertos'; p.boca = sal ? 'abierta' : 'cerrada'; break; }
+    case 'gcaminar': { // el guardia: paso marcial, la alabarda derecha en la mano de adelante; la otra se balancea
+      const c = (t / 800) * Math.PI * 2, s = Math.sin(c), b = Math.abs(Math.cos(c)) * 0.45;
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4 - b]; p.cuello = [20.4, 12.2 - b]; p.cabezaD = [1.4, -5.4]; p.inclina = -0.14;
+      p.pieA = [20 - s * 3.4, 40 - Math.max(0, -Math.cos(c)) * 1.4]; p.pieF = [20 + s * 3.4, 40 - Math.max(0, Math.cos(c)) * 1.4];
+      p.alabarda = { arriba: [26.6, -9 - b], abajo: [27.2, 40.6 - b], s: 4.2 }; p.manoF = [26.7, 21.4 - b]; p.manoA = [20 - s * 3.4, 28]; p.lat = [-4.6, 4.2];
+      p.ojos = (t % 2700) < 150 ? 'cerrados' : 'enojados'; break; }
+    case 'gparado': { // firme, la alabarda plantada al costado; no se mueve (parpadea)
+      p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [19.4, 40]; p.pieF = [20.8, 40];
+      p.cuello = [20.4, 12.2]; p.cabezaD = [1.4, -5.4]; p.inclina = -0.16;
+      p.alabarda = { arriba: [26.2, -9], abajo: [26.4, 40.6], s: 3.8 }; p.manoF = [26.3, 21]; p.manoA = [20.6, 28]; p.lat = [-4.6, 3.8];
+      p.ojos = (t % 3300) < 150 ? 'cerrados' : 'enojados'; break; }
     case 'vacio': p.mono = false; break;
     // ---- el jefe: siempre de pie, derecho, serio ----
     case 'jcaminar': case 'llevar': { // camina por el pasillo con el maletín; llevar: más rápido, con un mono que lo sigue atrás
@@ -521,6 +535,12 @@ function pose(nombre, t, estilo) {
       p.escritorio = false; p.silla = null; p.cadera = [20, 23.4]; p.pieA = [19.2, 40]; p.pieF = [21.4, 40]; p.cuello = [20.6, 12.2 + tira * 0.2]; p.cabezaD = [1.6, -5.3];
       p.inclina = -0.08 + tira * 0.06; p.manoA = [24.2, 17.4 + tira * 1.6]; p.manoF = [24.4, 17.8 + tira * 1.6]; p.lat = [-1.7, 1.7];
       p.ojos = (t % 3100) < 140 ? 'cerrados' : 'enojados'; break; }
+    case 'jreverencia': { // F18b: reverencia al virrey que pasa: se inclina con una mano en la panza y la otra atrás (t: 0–1600)
+      const u = Math.sin(Math.min(1, t / 1600) * Math.PI);
+      p.escritorio = false; p.silla = null; p.cadera = [20 - u * 0.6, 23.4]; p.pieA = [19.2, 40]; p.pieF = [21.4, 40];
+      p.cuello = [20.6 + u * 4.2, 12.2 + u * 2.6]; p.cabezaD = [1.6, -5.3]; p.inclina = -0.08 + u * 0.75;
+      p.manoF = [23.6 + u * 1.6, 21.6 + u * 1.2]; p.manoA = [16.4, 24.6]; p.lat = [-1.7, 3.2];
+      p.ojos = u > 0.4 ? 'cerrados' : 'abiertos'; break; }
     case 'jcomer': { // de pie, se come una banana bien tranquilo. #0: la saca del bolsillo del saco; #1: ya la tiene (la robada).
       // Después, como el mono sentado: la mira, la pela en 3 tiras y la come en 4 mordiscos (pasos de 360 ms), sobrador.
       const bol = estilo % 2 === 0, ini = bol ? 1300 : 0, m = t % (ini + 14 * 360);
@@ -820,6 +840,11 @@ export function puesto(esp, nombre, t, o = {}) {
         for (const l of [-1, 1]) { parte('solapa', gl, cap(fr(3.3, -0.4, l * 1.3), fr(3.45, -4.4, l * 1.85), 0.3), { plano: true });
           for (const u of [-1.6, -2.9, -4.2]) parte('boton', rampa(E.boton, [90, 60, 10]), esf(fr(3.5, u, l * 2.45), 0.32), { plano: true }); }
       }
+      if (E.peto) { // peto de acero sobre el pecho de la casaca, con el borde del cuello y una línea al medio
+        const ac = rampa(E.peto, [90, 90, 110]);
+        parte('peto', ac, eli(fr(2.1, -2.7), ejes, [2.3, 3.0, 3.75]));
+        parte('peto', rampa(E.peto, [40, 40, 60]), cap(fr(4.3, -1.2), fr(4.35, -4.4), 0.22), { plano: true });
+      }
       if (E.banda) { // banda cruzada: del hombro de adelante a la cadera del otro lado, por el pecho y por la espalda
         const bd = rampa(E.banda, [8, 8, 30]), h0 = ad(cue, ad(mu(Y, -0.8), mu(S, 2.6)));
         parte('banda', bd, cap(ad(h0, mu(F, 2.9)), at(3.7, 1.4, -2.3), 0.85));
@@ -852,7 +877,7 @@ export function puesto(esp, nombre, t, o = {}) {
       if (E.traje && !E.enterizo && !E.arremangado) { const pu = ad(r.fin, mu(nz(sb(r.codo, r.fin)), 1.5)); parte('puno' + lado, rampa(E.camisa), cap(pu, ad(pu, mu(nz(sb(r.codo, r.fin)), 0.5)), 1.5)); } // puño de la camisa
       if (E.franja) { const d = sb(r.fin, r.codo), a = ad(r.codo, mu(d, 0.5)); parte('franja' + lado, rampa(E.franja), cap(a, ad(a, mu(nz(d), 0.6)), 1.8)); } // reflectiva en el antebrazo
       parte('mano' + lado, mano, esf(r.fin, 1.55)); manos[lado] = r.fin; codos[lado] = r.codo;
-      if (P.dedo && lado > 0) { const d = nz(sb(r.fin, r.codo)); parte('mano' + lado, mn, cap(r.fin, ad(r.fin, mu(d, 2.6)), 0.55)); } // el índice que señala
+      if (P.dedo && lado > 0) { const d = nz(sb(r.fin, r.codo)); parte('mano' + lado, mano, cap(r.fin, ad(r.fin, mu(d, 2.6)), 0.55)); } // el índice que señala
       if (E.flecos) for (const [a, b] of [[hombro, r.codo], [r.codo, r.fin]]) for (const k of [0.45, 0.8]) {
         const q = ad(a, mu(sb(b, a), k)); parte('brazo' + lado, c, cap(q, ad(q, ad(mu(Y, -1.8), ad(mu(S, lado * 0.4), mu(F, -0.4)))), 0.7), { pelo: true });
       }
@@ -881,6 +906,13 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('visera', rampa(E.visera, [8, 8, 20]), eli(hp(R * 0.82, -1.9), he, [2.9, 0.42, 3.3]));
       parte('gorra', rampa(E.franja), esf(hp(-0.5, -6.1), 0.55), { plano: true });
       parte('gorra', rampa(E.franja), cap(hp(R * 0.86, -3.6, -1.1), hp(R * 0.86, -3.6, 1.1), 0.42), { plano: true }); // el escudito
+    }
+    if (E.morrion) { // morrión: casco de acero con la cresta al medio y el ala que sube en punta adelante y atrás
+      const mr = rampa(E.morrion, [110, 110, 130]);
+      parte('morrion', mr, eli(hp(-0.3, -3.3), he, [R * 0.92, 3.0, R * 0.9]));
+      parte('morrion', mr, cap(hp(R * 0.55, -6.0), hp(-R * 0.95, -6.1), 0.55));
+      parte('morrion', mr, eli(hp(-0.2, -2.1), he, [R * 1.12, 0.32, R * 1.0]));
+      parte('morrion', mr, cap(hp(R * 1.05, -2.2), hp(R * 1.55, -3.6), 0.55)); parte('morrion', mr, cap(hp(-R * 1.25, -2.2), hp(-R * 1.75, -3.6), 0.55));
     }
     if (E.tricornio) { // tricornio: copa baja y el ala levantada en tres picos (uno adelante), con galón dorado y pluma
       const tc = rampa(E.tricornio, [60, 60, 90]), gl = E.galon && rampa(E.galon, [90, 60, 10]), pk = [hp(R * 1.3, -3.4), hp(-R * 0.95, -3.7, -R * 1.15), hp(-R * 0.95, -3.7, R * 1.15)];
@@ -998,6 +1030,13 @@ export function puesto(esp, nombre, t, o = {}) {
       parte('paja', rampa(PAJA, [60, 40, 10]), eli(ad(H, mu(d, 3.2)), [w, d, Sx], [2.2, 1.9, 0.9]));
     }
     // ---- F18b: lo que llevan los reclutadores ----
+    if (P.alabarda) { // alabarda: asta larga de madera y arriba la moharra de acero (punta, hacha adelante y gancho atrás)
+      const { arriba, abajo, s: ls = 3 } = P.alabarda, T = D2(arriba, ls), B = D2(abajo, ls), up = nz(sb(T, B)), ac = rampa('#c3cbd5', [110, 110, 130]);
+      parte('alabarda', rampa('#6b4524', [30, 15, 5]), cap(T, B, 0.34));
+      parte('alabarda', ac, cap(T, ad(T, mu(up, 3.4)), 0.32));
+      parte('alabarda', ac, caja(ad(ad(T, mu(F, 1.5)), mu(up, -0.4)), [F, up, S], [1.5, 1.6, 0.14]));
+      parte('alabarda', ac, cap(ad(T, mu(up, -0.2)), ad(ad(T, mu(F, -1.8)), mu(up, 0.6)), 0.24));
+    }
     if (P.vara) { // vara de mando del capataz: palo largo de madera, sin adornos (nada dorado)
       const { arriba, abajo, s: ls = 3 } = P.vara, T = D2(arriba, ls), B = D2(abajo, ls), md = rampa('#6b4524', [30, 15, 5]);
       parte('vara', md, cap(T, B, 0.4)); parte('vara', md, esf(T, 0.55));

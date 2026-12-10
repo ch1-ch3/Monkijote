@@ -34,6 +34,7 @@ export const JEFE_VISITA = { esperaMs: 10000, vel: 60, pausaMs: 1300, entrada: {
 const PASILLO = 320;
 const kDe = kDeY; // F10 (D49): perspectiva continua (js/sala.js)
 const CERCA = { x: 60, z: 36 };
+export const VIRREY_JEFE = { margenMs: 800 }; // F18b: sale a recibir al virrey si está libre hasta 0,8 s después de que el virrey entra
 export const TECLADO = { agarraMs: 800, darMs: 900, retaMs: 1500 }; // F10 (D50): agarra el repuesto, se lo da, lo reta  // unidades del mundo: de un pasillo llega a los dos monos de cada lado; ±1 fila
 // Recorrida del usuario: entra por adelante, sube por el pasillo hasta el fondo y vuelve (más lento al fondo).
 // s se acota a [0, 1]: con s < 0 (el botón anota la hora del clic y el cuadro siguiente puede traer una hora unos ms
@@ -181,6 +182,27 @@ export class Jefe {
     }
     return this._llevarAfuera(v, now);
   }
+  // F18b: recibe al virrey. Sale cuando el virrey entra (va más rápido: siempre adelante de la comitiva) a su lugar, una
+  // fila más atrás de donde el virrey se para; lo espera acomodándose el saco, le hace la reverencia cuando llega y se
+  // queda hasta que la comitiva sale (así no la cruza en el pasillo). Si está ocupado cuando el virrey entra, no va.
+  _irAVirrey(q, now) {
+    const r = this.caminarA(q.punto, now);
+    if (now > q.sale + VIRREY_JEFE.margenMs || r.fin > q.llega - VIRREY_JEFE.margenMs) { this.eventos.jefeSaleVirrey(q, now, false); return; } // ya no llega antes: no va
+    if (this.patrulla) this.patrulla.hecho += now - this.patrulla.desde;
+    this.visita = { id: null, fase: 'ida', r, kind: 'virrey', q };
+    this.log.push({ t: now, ev: 'virrey' }); this.eventos.jefeSaleVirrey(q, now);
+  }
+  _moverVirrey(v, now) {
+    const q = v.q, p = enRuta(v.r, now);
+    if (v.fase === 'ida') {
+      if (now < v.r.fin) return p;
+      v.fase = 'espera'; v.vuelta = Math.max(q.hasta + 1500, q.fin + 1500 - ruta(porPasillos(p, JEFE_VISITA.entrada), 0).fin);
+    }
+    if (now < q.llega) return { ...p, parado: true };
+    if (now < q.llega + q.reverenciaMs) return { ...p, parado: true, accion: 'reverencia', accionT: now - q.llega };
+    if (now < v.vuelta) return { ...p, parado: true };
+    this._volver(p, now); return this._mover(now);
+  }
   // F10 (D48): va al escritorio del que saca la banana, se la roba y se la come ahí parado (comerMs); después se va.
   _moverRobo(v, now) {
     if (v.fase === 'ida') {
@@ -272,6 +294,7 @@ export class Jefe {
       this._irA(this.eventos.guerraPendiente().id, p, now, 'guerra');
     }
     if (!this.visita && this.eventos?.resbalonPendiente?.()) this._irAResbalon(this.eventos.resbalonPendiente(), now); // F12
+    if (!this.visita && this.eventos?.virreyPendiente?.()) this._irAVirrey(this.eventos.virreyPendiente(), now); // F18b
     const tp = this.eventos?.tecladoPendiente?.();
     if (tp && (!this.visita || this.visita.fase === 'vuelta')) { // F10 (D50): un teclado roto, si no está ocupado con otra visita
       if (this.patrulla && !this.visita) this.patrulla.hecho += now - this.patrulla.desde;
@@ -283,6 +306,7 @@ export class Jefe {
     if (v && v.kind === 'robo') return this._moverRobo(v, now);
     if (v && v.kind === 'guerra') return this._moverGuerra(v, now);
     if (v && v.kind === 'resbalon') return this._moverResbalon(v, now);
+    if (v && v.kind === 'virrey') return this._moverVirrey(v, now);
     if (v) {
       if (v.fase === 'ida') {
         if (!this.eventos.dormido(v.id)) { this._volver(enRuta(v.r, now), now); return this._mover(now); } // ya lo despertaron

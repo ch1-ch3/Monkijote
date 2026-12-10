@@ -2,7 +2,7 @@
 // Todo efecto sobre ritmo o pesos va al motor como modificador con vencimiento (D2): La ley lo ve sola.
 // La escena solo lee lo que queda acá (globos, caminantes, objetos, oscuridad) para dibujarlo.
 import { VARIANTS } from './sprites.js';
-import { kDeY, camino, tiempos, enLugar, enPiso, enParada, piso, zDeY, distLugares, OBJETOS, CARRILES, MESA, proy, CASILLEROS, ZX, zFila, mundo } from './sala.js';
+import { kDeY, camino, tiempos, enLugar, enPiso, enParada, piso, zDeY, distLugares, OBJETOS, CARRILES, MESA, proy, CASILLEROS, ZX, zFila, mundo, U } from './sala.js';
 import { KEYS } from './engine.js';
 import { BANANA } from './interacciones.js';
 
@@ -103,13 +103,21 @@ export const CFG = {
   // puerta. vel: px/s a escala 1. llamadoMs: lo que tarda en venir desde que se juntó la basura.
   barrendero: { umbral: 10, vel: 52, barreMs: 650, llamadoMs: [3000, 6000] },
   // F18b (DISENO §10.1): los reclutadores de la granja pasean por la sala (cuándo: js/granja_sala.js, solo si la partida
-  // tiene alguno). vel: px/s a escala 1. Capataz: va hasta un mono, se para atrás de él y anota (anotaMs). Mayordomo:
-  // recorre un pasillo, estirado, y hace una reverencia al fondo. Virrey: lento por el pasillo del medio; los monos a
-  // menos de radio (unidades del mundo) de su camino se paran y aplauden cuando pasa (aplaudeMs cada uno; no teclean).
+  // tiene alguno). vel: px/s a escala 1. Una escalera de mando: cuanto más alto el rango, más comitiva y más reacción
+  // de la sala (gags visuales: el ritmo solo cambia donde la pose no deja teclear, como en todos los eventos).
+  // Capataz (solo): va hasta un mono y lo vigila (anotaMs); los de alrededor (apuro: unidades del mundo) se hacen los
+  // apurados (apuroMs; x1: es de mentira). Mayordomo, con 2 capataces detrás: por un pasillo hasta una fila; esa fila
+  // se endereza (erguido: hasta esa distancia del pasillo; no teclean) mientras asiente. Virrey, con 2 mayordomos y 2
+  // guardias detrás, de a dos: lento por el pasillo del medio hasta la fila del medio; toda la sala se para y lo aplaude
+  // cuando llega a su fila y sigue de pie hasta que termina de saludar (aplaudeMs: lo mínimo; no teclean) y el jefe, si
+  // está libre, lo espera al costado, una fila más atrás, y le hace una reverencia.
+  // comitiva: quiénes lo siguen: [rango, fila (a fila·gap unidades del mundo detrás), corrimiento a lo ancho (X)].
   reclutas: {
-    capataz: { vel: 40, anotaMs: 3600 },
-    mayordomo: { vel: 30, reverenciaMs: 3000, filas: [3, 10] },
-    virrey: { vel: 18, saludoMs: 3200, fila: 9, radio: 95, antes: 700, aplaudeMs: [2400, 3600], pGlobo: 0.3 },
+    capataz: { vel: 40, anotaMs: 3600, apuro: { x: 80, z: 40 }, apuroMs: 2800 },
+    mayordomo: { vel: 30, reverenciaMs: 3000, filas: [3, 10], erguido: 130, comitiva: [['capataz', 1, 0], ['capataz', 2, 0]] },
+    virrey: { vel: 18, saludoMs: 3200, fila: 6, antes: 700, aplaudeMs: [2400, 3600], sentarseMs: 1200, pGlobo: 0.15,
+      comitiva: [['mayordomo', 1, -10], ['mayordomo', 1, 10], ['guardia', 2, -10], ['guardia', 2, 10]], reverenciaMs: 1600, jefeAntes: 300, jefeX: 22 },
+    gap: 24, velPropia: { capataz: 40, mayordomo: 30, virrey: 18, guardia: 26 },
   },
   papel: { tomarMs: 900, dobleMs: 650, dobleMasMs: 220, forcejeoMs: 2600, tirarMs: 800, grosorMm: 0.1 },
   // Cubo de Rubik: lo gira al azar un rato; casi nunca lo arma (pArma: no es azar, ese mono sabe) y si no, lo revolea.
@@ -140,7 +148,7 @@ export const TIPOS = {
   merienda: 'por comerse una banana x0', robado: 'enojado: le robaron la banana x0,5',
   desmayo: 'desmayado sobre una tecla (solo esa)', desmayado: 'desmayado x0',
   avion: 'guerra de aviones x0', divertido: 'contento después de la guerra x1,5', papel: 'doblando un papel x0', rubik: 'con el cubo de Rubik x0',
-  virrey: 'de pie aplaudiendo al virrey x0',
+  virrey: 'de pie aplaudiendo al virrey x0', apuro: 'haciéndose el apurado ante el capataz x1', erguido: 'derechito ante el mayordomo x0',
 };
 const CON_POSE = new Set(['avion', 'papel', 'rubik', 'impresora', 'casillero', 'desmayo']); // eventos que le dicen a la escena qué pose tiene cada mono (poseDe)
 const MAX_TIRADOS = 30;
@@ -256,6 +264,7 @@ export function walkerPos(w, now) {
 // Los médicos con la camilla (desmayo): corren por el camino; en cada pausa ({ at: ms de camino, ms, tipo }) se quedan en el
 // lugar con ese estado ('quieto' cargándolo, 'cae' se les cayó la camilla). Al final quedan quietos. pausaT: ms en la pausa.
 export function rescatePos(w, now) {
+  if (w.sigue) return seguidorPos(w, now);
   const { pts, cum } = w, tot = cum[cum.length - 1];
   let e = Math.max(0, now - w.t0), estado = 'corre', pausaT = 0, pausa = null;
   for (const q of w.pausas || []) {
@@ -268,6 +277,18 @@ export function rescatePos(w, now) {
   if (w.recluta) return { x: p.x, y: p.y, k: kAt(p.y), estado: 'caminar', frame: 0, flip: false, quieto: !!pausa, pausa, pausaT }; // F18b: un reclutador (pausa: anota, reverencia, saluda)
   if (w.barre) { const barre = estado === 'barre'; return { x: p.x, y: p.y, k: kAt(p.y), estado: 'caminar', frame: 0, flip: false, quieto: barre, barre, pausaT, pausa }; } // el barrendero (pausa: la basura que barre)
   return { x: p.x, y: p.y, k: kAt(p.y), estado, frame: 0, flip: false, pausaT };
+}
+// F18b: uno de la comitiva va por el camino del que sigue (w.sigue), w.g ms de marcha detrás (y w.dx a un costado); mientras el otro se para,
+// espera ahí (de pie, mirándolo) y a la vuelta va w.g adelante (el camino de vuelta es el de ida al revés: el que
+// iba atrás queda adelante, sin cruzarse). Antes de entrar y después de salir queda en la puerta (fuera de cuadro).
+function seguidorPos(w, now) {
+  const L = w.sigue, tot = L.cum[L.cum.length - 1], q0 = L.pausas[0], s = q0 ? q0.at : tot;
+  let e = Math.max(0, now - L.t0), pausa = null, pausaT = 0;
+  for (const q of L.pausas) { if (e < q.at) break; if (e < q.at + q.ms) { pausa = q; pausaT = e - q.at; e = q.at; break; } e -= q.ms; }
+  const ef = pausa ? s - w.g : e < s ? e - w.g : Math.min(tot, e + w.g), p0 = enCamino(L.pts, L.cum, ef), m = mundo(p0);
+  const p = w.dx ? piso(m.X + w.dx, m.Z) : p0; // de a dos: corrido a lo ancho del pasillo
+  const parada = pausa ? { x: enCamino(L.pts, L.cum, s).x } : null; // mira hacia el que sigue
+  return { x: p.x, y: p.y, k: kAt(p.y), estado: 'caminar', frame: 0, flip: false, quieto: !!pausa, pausa: parada, pausaT };
 }
 // Punto del camino { pts, cum } a los e ms.
 function enCamino(pts, cum, e) {
@@ -332,7 +353,7 @@ export class Eventos {
   // Un mono está ocupado si participa de un evento o tiene un efecto activo o por venir (banana, molestar…).
   ocupado(id, now = this.last) {
     if (this.taken.has(id)) return true;
-    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe' && x.type !== 'divertido' && x.type !== 'apoyo') return true; // F18a: 'apoyo' = mono de la granja que no teclea (capuchino, macaco, aullador)
+    for (const x of this.engine.monkeys[id].mods) if (x.until > now && x.type !== 'jefe' && x.type !== 'divertido' && x.type !== 'apoyo' && x.type !== 'apuro') return true; // F18a: 'apoyo' = mono de la granja que no teclea (capuchino, macaco, aullador)
     return false;
   }
   libres(now = this.last, filtro = null) {
@@ -943,6 +964,12 @@ export class Eventos {
     }
     const w = { inst, id: -1, variant: 0, recluta, pts, cum, t0, pausas, end: t0 + acc + pausas.reduce((s, q) => s + q.ms, 0) };
     inst.w = w; inst.end = w.end; this.walkers.push(w);
+    // la comitiva, en fila detrás (cada uno con su paso al ritmo del que sigue: ritmo, para que no patine)
+    const R = this.cfg.reclutas, gms = R.gap / (vel / U) * 1000;
+    inst.comitiva = (R[recluta]?.comitiva || []).map(([r, fila, dx]) => {
+      const f = { inst, id: -1, variant: 0, recluta: r, sigue: w, g: gms * fila, dx, ritmo: vel / (R.velPropia[r] || vel), pts, cum, t0, pausas: [], end: w.end };
+      this.walkers.push(f); return f;
+    });
     this._at(w.end, inst, t => this._end(inst, t));
     return w;
   }
@@ -955,23 +982,40 @@ export class Eventos {
     const inst = this._start('capataz', [], now, Infinity, false); inst.mono = id;
     const w = this._paseo(inst, 'capataz', [{ a: enParada(s), ms: c.anotaMs, x: s.ax, y: s.ay }], c.vel, t0), q = w.pausas[0], tq = t0 + q.at;
     this.cue('entra', -1);
-    this._at(tq, inst, t => { this._bubble(inst, { walker: w }, '¡HM HM!', t + 300, t + 1500); this._bubble(inst, id, '¡IH!', t + 1000, t + 1900); });
+    this._at(tq, inst, t => {
+      this._bubble(inst, { walker: w }, '¡HM HM!', t + 300, t + 1500); this._bubble(inst, id, '¡IH!', t + 1000, t + 1900);
+      for (const o of this.slots) { // los de alrededor se hacen los apurados (x1: es de mentira; el número no cambia)
+        if (Math.abs(o.wx - s.wx) > c.apuro.x || Math.abs(o.wz - s.wz) > c.apuro.z || (o.id !== id && this.ocupado(o.id, t))) continue;
+        this._mod(inst, o.id, { type: 'apuro', rateMul: 1, from: t + 500, until: t + 500 + c.apuroMs, now: t });
+      }
+    });
     this._log(now, `Pasa el capataz y vigila al ${mono(id)}`, `Capataz: vigila a #${id + 1}`);
     return inst;
   }
   // Mayordomo: recorre un pasillo hasta una fila del medio, con el bastón de puño dorado, asiente mirando la fila y se va.
   _mayordomo(now) {
     if (this.activo('mayordomo') || this.activo('apagon')) return null;
-    const c = this.cfg.reclutas.mayordomo, carril = this._pick(CARRILES.filter(x => Math.abs(x) <= 141)), Z = zFila(Math.floor(this._u(c.filas)));
+    const c = this.cfg.reclutas.mayordomo, carril = this._pick(CARRILES.filter(x => Math.abs(x) <= 141)), fila = Math.floor(this._u(c.filas)), Z = zFila(fila);
     const inst = this._start('mayordomo', [], now, Infinity, false), t0 = now + 300;
-    const w = this._paseo(inst, 'mayordomo', [{ a: { X: carril, Z, carril }, ms: c.reverenciaMs }], c.vel, t0);
+    const w = this._paseo(inst, 'mayordomo', [{ a: { X: carril, Z, carril }, ms: c.reverenciaMs }], c.vel, t0), tl = t0 + w.pausas[0].at;
     this.cue('entra', -1);
-    this._at(t0 + w.pausas[0].at + 1800, inst, t => this._bubble(inst, { walker: w }, '¡HMM!', t, t + 1100));
-    this._log(now, 'Pasa el mayordomo con su bastón', 'Pasa el mayordomo');
+    this._at(tl, inst, t => { // la fila se endereza (no teclea) mientras él la mira
+      for (const o of this.slots) {
+        if (o.fila !== fila || Math.abs(o.wx - carril) > c.erguido || this.ocupado(o.id, t)) continue;
+        inst.ids.push(o.id); this.taken.add(o.id);
+        this._mod(inst, o.id, { type: 'erguido', rateMul: 0, from: t + 200, until: t + c.reverenciaMs, now: t });
+        this._at(t + c.reverenciaMs, inst, () => { this.taken.delete(o.id); inst.ids = inst.ids.filter(x => x !== o.id); });
+      }
+    });
+    this._at(tl + 1800, inst, t => this._bubble(inst, { walker: w }, '¡HMM!', t, t + 1100));
+    this._log(now, 'Pasa el mayordomo con dos capataces: la fila se endereza', 'Pasa el mayordomo');
     return inst;
   }
-  // Virrey: entra lento por el pasillo del medio hasta el fondo, saluda y vuelve. Los monos cerca de su camino se paran
-  // y aplauden cuando pasa (un poco antes de que llegue a su fila); no teclean mientras aplauden (modificador 'virrey').
+  // Virrey: entra lento por el pasillo del medio hasta la fila del medio con su comitiva, saluda y vuelve. Toda la sala
+  // se para y aplaude cuando llega a su fila (un poco antes; los de más al fondo, cuando llega a su parada) y sigue de pie
+  // hasta que termina de saludar; no teclean mientras aplauden (modificador 'virrey'). El jefe, si está libre, sale
+  // cuando él entra, lo espera al costado una fila más atrás y le hace una reverencia (herramientas.js: Jefe, visita
+  // 'virrey'; acá: virreyPendiente / jefeSaleVirrey).
   _virrey(now) {
     if (this.activo('virrey') || this.activo('apagon')) return null;
     const c = this.cfg.reclutas.virrey, Z = zFila(c.fila), t0 = now + 300;
@@ -982,11 +1026,10 @@ export class Eventos {
     const zs = w.pts.map(p => mundo(p).Z), cuando = z => { for (let i = 0; i < zs.length && w.cum[i] <= ida; i++) if (zs[i] >= z) return w.cum[i]; return ida; };
     let sono = -Infinity, n = 0;
     for (const s of this.slots) {
-      if (Math.abs(s.wx) > c.radio || s.wz > Z + 30) continue;
       const t = t0 + cuando(s.wz) - c.antes;
       this._at(t, inst, tt => {
         if (this.ocupado(s.id, tt)) return;
-        const fin = tt + this._u(c.aplaudeMs);
+        const fin = Math.max(tt + this._u(c.aplaudeMs), t0 + ida + c.saludoMs + this.rnd() * c.sentarseMs); // de pie hasta que termina de saludar
         inst.ids.push(s.id); this.taken.add(s.id);
         this._mod(inst, s.id, { type: 'virrey', rateMul: 0, from: tt, until: fin, now: tt });
         if (this.rnd() < c.pGlobo) this._bubble(inst, s.id, this._pick(['¡UH UH!', '¡AH AH!', '¡IIH!']), tt + 200, tt + 1300);
@@ -996,9 +1039,14 @@ export class Eventos {
       n++;
     }
     this._at(t0 + ida + 600, inst, t => this._bubble(inst, { walker: w }, '¡OOH OOH!', t, t + 1500));
-    this._log(now, `Pasa el virrey: ${n} monos del pasillo del medio se paran a aplaudir`, 'Pasa el virrey');
+    inst.jefe = { punto: { X: c.jefeX, Z: zFila(c.fila + 1), carril: 0 }, sale: t0, llega: t0 + ida - c.jefeAntes, hasta: t0 + ida + c.saludoMs, fin: w.end, salio: false, reverenciaMs: c.reverenciaMs };
+    this._log(now, `Pasa el virrey con su comitiva: toda la sala (${n} monos) se para a aplaudirlo`, 'Pasa el virrey');
     return inst;
   }
+
+  // El jefe pregunta si tiene que ir a recibir al virrey (una vez por paseo) y avisa cuando sale (o que no llega).
+  virreyPendiente() { const i = this.activos.find(x => x.name === 'virrey' && x.jefe && !x.jefe.salio); return i ? i.jefe : null; }
+  jefeSaleVirrey(q, now, va = true) { q.salio = true; q.va = va; if (va) this._log(now, 'El jefe sale a recibir al virrey', 'Jefe: recibe al virrey'); }
 
   // ---- 10. Quijote (F11, D37) ----
   // Un mono libre (filas de adelante) teclea el comienzo del Quijote, exacto, a ~3 teclas/s: letras forzadas del motor
