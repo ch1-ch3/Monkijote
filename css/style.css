@@ -271,3 +271,27 @@ b, strong { font-weight: normal; }
   .vg-abrir { min-width: 30px; min-height: 22px; }
   .vg-cerrar canvas { width: 16px !important; height: 16px !important; }
 }
+
+/* ---- Celu: solo acostado (main.js: body.girar parado, #stage.celu acostado) ---- */
+#girar { display: none; }
+body.girar #stage { visibility: hidden; }
+body.girar #girar { display: flex; position: fixed; inset: 0; z-index: 30; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; background: var(--c-fondo); color: var(--c-banana); font-size: 32px; line-height: 32px; text-transform: uppercase; text-align: center; }
+#girar p { margin: 0; }
+#girar small { font-size: 16px; line-height: 18px; color: var(--c-textoTenue); text-transform: none; }
+.girar-celu { width: 44px; height: 76px; box-sizing: border-box; border: 4px solid #dfe2e7; border-bottom-width: 10px; border-radius: 6px;
+  background: #1e2632; position: relative; animation: girarCelu 2.4s steps(1) infinite; }
+.girar-celu i { position: absolute; inset: 6px 5px; background: repeating-linear-gradient(#5fe08f 0 3px, transparent 3px 7px); opacity: .7; }
+@keyframes girarCelu { 0%, 45% { transform: rotate(0); } 50%, 95% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { .girar-celu { animation: none; transform: rotate(-90deg); } }
+
+/* Acostado: texto y botones a ~1 px CSS por «píxel de texto»; el panel va al lado de las pestañas, de arriba a abajo */
+#stage.celu #tabs { width: calc(var(--u) * 104); }
+#stage.celu #panels { top: calc(var(--k) * 4px); right: calc(var(--k) * 8px + var(--u) * 104); bottom: calc(var(--u) * 30);
+  width: min(calc(var(--u) * 340), calc(100% - var(--k) * 16px - var(--u) * 104)); }
+#stage.celu #hint, #stage.celu #tools .kbd, #stage.celu #tools .vel-lab, #stage.celu #tools .snd-vol { display: none !important; } /* el volumen, con los botones del celu */
+#stage.celu #tools { gap: calc(var(--u) * 4); }
+#stage.celu #tools button { padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 4); }
+#stage.celu #tools .vel, #stage.celu #tools .snd { margin-left: calc(var(--u) * 2); }
+#stage.celu #prueba { width: calc(var(--u) * 240); } /* modo prueba: que entre con la letra grande */
+#stage.celu #prueba.pr-cerrado { width: max-content; }
