@@ -84,12 +84,13 @@ b, strong { font-weight: normal; }
 .ley-escala { display: flex; justify-content: space-between; color: var(--tenue); }
 .ley-falta { text-align: center; font-size: calc(var(--fs) * 1.5); line-height: calc(var(--lh) * 1.5); margin-top: calc(var(--u) * 2); }
 .ley-tec { margin-top: calc(var(--u) * 8); }
-/* el teclado: 33 teclas en tiza con su letra; --a (0,15 a 1) = cuánto se aprieta, la más tecleada a pleno */
+/* el teclado: 33 teclas cuadradas. Dos cosas distintas, dos lenguajes: el BORDE y la letra en amarillo dicen «es de la
+   frase» (fijo, no cambia nunca); el RELLENO azul dice «cuánto más seguido que al azar la teclean» (--a, de 0 = apagada a 1) */
 .ley-teclado { text-align: center; line-height: calc(var(--lh) + var(--u) * 6); margin-bottom: calc(var(--u) * 2); }
-.ley-teclado .tecla { --c: 238, 242, 232; display: inline-block; width: 3ch; margin: 0 calc(var(--u) * 2); text-align: center;
-  color: rgba(var(--c), var(--a, .15)); background: rgba(var(--c), calc(var(--a, .15) * .22));
-  border: var(--u) solid rgba(var(--c), calc(var(--a, .15) * .8 + .1)); border-radius: calc(var(--u) * 2); line-height: calc(var(--lh) + var(--u) * 2); }
-.ley-teclado .tecla.frase { --c: 246, 226, 122; }
+.ley-teclado .tecla { --a: 0; display: inline-block; width: 3ch; margin: 0 calc(var(--u) * 2); text-align: center;
+  color: rgba(238, 242, 232, .5); background: rgba(90, 170, 255, calc(var(--a) * .75));
+  border: var(--u) solid rgba(238, 242, 232, .22); border-radius: calc(var(--u) * 2); line-height: calc(var(--lh) + var(--u) * 2); }
+.ley-teclado .tecla.frase { color: #f6e27a; border-color: #f6e27a; }
 .law-full { margin-top: calc(var(--u) * 12); border-top: var(--u) dashed rgba(238, 242, 232, .5); padding-top: calc(var(--u) * 4); }
 .law-full summary { cursor: pointer; color: var(--resalta); list-style: none; }
 .law-full summary::-webkit-details-marker { display: none; }

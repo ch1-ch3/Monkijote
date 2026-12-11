@@ -258,11 +258,11 @@ export const AYUDAS = {
   teclado: {
     mono: { esp: 'chimpance', anim: 'teclear', variar: true },
     titulo: 'El teclado iluminado',
-    corto: 'Cuánto se aprieta cada tecla: más brillo, más seguido.',
+    corto: 'Cuánto más seguido que al azar se aprieta cada tecla.',
     puntos: () => [
-      'En amarillo, las teclas que usa la frase.',
-      'Todas igual de prendidas: el mono teclea parejo.',
-      'El cartel del macaco prende más las amarillas; molestar a un mono, las de cerca de donde aporrea.',
+      'Borde y letra amarillos: la tecla es de la frase. Eso no cambia nunca.',
+      'Relleno azul: cuánto más seguido que al azar la teclean. Apagado, tecleo parejo.',
+      'El cartel del macaco rellena las de la frase; molestar a un mono, las de cerca de donde aporrea.',
     ],
   },
   entropia: {

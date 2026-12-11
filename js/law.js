@@ -110,7 +110,7 @@ export class LawPanel {
         <canvas class="ley-camino" width="200" height="32"></canvas>
         <div class="ley-escala"><span data-f="desde"></span><span>1 día</span></div>
         <div class="ley-falta">faltan <b data-f="faltan"></b></div>
-        <div class="ley-tec"><div class="ley-teclado">${KEYS.map((ch, i) => `${i && i % 11 === 0 ? '<br>' : ''}<span class="tecla${new Set(target).has(ch) ? ' frase' : ''}">${ch === ' ' ? '_' : ch}</span>`).join('')}</div><div class="law-dim">el teclado de los monos: más brillo, más seguido; en amarillo, las de la frase («_» es el espacio)${A('teclado', 'el teclado iluminado')}</div></div>
+        <div class="ley-tec"><div class="ley-teclado">${KEYS.map((ch, i) => `${i && i % 11 === 0 ? '<br>' : ''}<span class="tecla${new Set(target).has(ch) ? ' frase' : ''}">${ch === ' ' ? '_' : ch}</span>`).join('')}</div><div class="law-dim">borde amarillo: la tecla es de la frase («_» es el espacio) · relleno azul: tus monos la tocan más seguido que al azar${A('teclado', 'el teclado iluminado')}</div></div>
       </div>
       <details class="law-full"><summary>Ver la cuenta completa</summary>
       <div class="law-body">
@@ -222,10 +222,15 @@ export class LawPanel {
     f.salaNota.textContent = 'Lo que sigue es la pantalla de la sala: los monos que ves teclear, una muestra de tu granja. El tiempo de arriba es el de la granja entera.';
   }
 
-  // El teclado en tiza: 33 teclas en 3 filas de 11; brillo según la probabilidad (la más tecleada, a pleno).
+  // El teclado en tiza: 33 teclas en 3 filas de 11. Las de la frase llevan borde amarillo (fijo); el relleno azul arranca apagado y sube
+  // según cuánto más seguido que al azar (1/N) las toca la granja: 0 = igual que al azar, 1 = lo más que se puede llegar
+  // (todo el tecleo repartido entre las teclas de la frase, N / letras distintas de la frase veces el azar).
   _teclado(p) {
-    let max = 0; for (const x of p) if (x > max) max = x;
-    this.teclas.forEach((el, i) => { const a = (max > 0 ? 0.15 + 0.85 * p[i] / max : 0.15).toFixed(2); if (el._a !== a) { el.style.setProperty('--a', a); el._a = a; } });
+    const N = p.length, ref = N / new Set(this.target).size;
+    this.teclas.forEach((el, i) => {
+      const a = Math.max(0, Math.min(1, (p[i] * N - 1) / (ref - 1))).toFixed(2);
+      if (el._a !== a) { el.style.setProperty('--a', a); el._a = a; }
+    });
   }
 
   // El camino del mono: se llama en cada cuadro con la pizarra abierta. Cuando la espera baja, el mono camina hacia el
