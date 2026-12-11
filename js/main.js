@@ -22,6 +22,8 @@ import { Medidor } from './medidor.js';
 import { VistaGrande } from './vista.js';
 import { montarTienda, leerGuardado } from './incremental/tienda.js';
 import { GranjaSala } from './granja_sala.js';
+import { iniciarMedicion } from './medir.js';
+iniciarMedicion();
 
 // MODO PRUEBA (temporal): botonera para disparar los eventos al toque. Para sacarla: false.
 const MODO_PRUEBA = true;

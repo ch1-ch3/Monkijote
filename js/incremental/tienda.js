@@ -9,6 +9,7 @@ import { CLAVE_BASE, mostrarCartel, yaVisto } from './cartel.js';
 import { coma, fmtNum, fmtLg, fmtT, fmtEsperaLg, fmtDur } from './formato.js';
 import { botonAyuda, mostrarAyuda } from './ayudas.js';
 import { efectoCompra, efectoTinta } from './compra.js';
+import { medir } from '../medir.js';
 
 export const CLAVE = CLAVE_BASE;
 export const HTML = `
@@ -180,7 +181,7 @@ export function montarTienda(root, ganchos = {}) {
           if (!o || o.precio > p.plata) return;
           const efecto = efectoCompra(p, o); // antes de comprar: la copia lleva la compra, p todavía no
           if (G.comprar(p, o)) {
-            dibujar(); saltar(b.querySelector('.nom')); saltar($('plata'));
+            dibujar(); saltar(b.querySelector('.nom')); saltar($('plata')); medir('compra_' + o.id);
             ganchos.alComprar?.(o, efecto, b);
           }
         });
@@ -287,7 +288,7 @@ export function montarTienda(root, ganchos = {}) {
     if (!G.puedeTirar(p)) return;
     if (!gags.tiroAntes && !confirm('Tirar el borrador: se pierden los maravedís, los monos y los reclutadores. Quedan el mejor comienzo y 1 tinta. ¿Seguro?')) return;
     gags.tiroAntes = true;
-    G.tirarBorrador(p);
+    G.tirarBorrador(p); medir('borrador_tirado_' + p.borradores.length);
     anotar(`Borrador tirado (van ${p.borradores.length}). Una gota de tinta para la próxima versión.`, 'bien');
     if (p.borradores.length === 1) anotar('Cervantes también tachaba. Y escribía con la derecha: la izquierda le quedó inútil en Lepanto.', 'gag');
     dibujar(); guardar();
@@ -299,6 +300,7 @@ export function montarTienda(root, ganchos = {}) {
     if (p.tinta < 1) return;
     const efecto = efectoTinta(p, k);
     if (!G.gastarTinta(p, k)) return;
+    medir('tinta_' + k);
     if (k === 'imprenta') gagUnaVez('cuesta', 'Juan de la Cuesta, impresor, a su servicio. (Imprimió la primera edición del Quijote en Madrid, 1605.)');
     if (k === 'pluma') gagUnaVez('pluma', 'Pluma de ganso nueva. Los monos no saben escribir, pero ahora no saben escribir más rápido.');
     if (k === 'silbato') gagUnaVez('silbato', 'El silbato del capataz se oye hasta en el Toboso.');
@@ -307,7 +309,7 @@ export function montarTienda(root, ganchos = {}) {
   });
   $('borrarPartida').addEventListener('click', () => {
     if (!confirm('Borrar la partida guardada y empezar de cero. Esto no se puede deshacer. ¿Seguro?')) return;
-    localStorage.removeItem(CLAVE);
+    localStorage.removeItem(CLAVE); medir('partida_borrada');
     if (ganchos.alBorrar) { arrancar(true); ganchos.alBorrar(); } else location.replace(location.pathname);
   });
 
@@ -346,7 +348,7 @@ export function montarTienda(root, ganchos = {}) {
   function arrancar(deCero = false) {
     const guardado = !deCero && cargar();
     if (!guardado) {
-      p = G.primeraPartida(); diario = []; gags = {};
+      p = G.primeraPartida(); diario = []; gags = {}; medir('partida_iniciada');
       anotar(`Una sala vacía, una máquina de escribir y ${fmtNum(p.plata)} maravedís. Comprá el primer chimpancé: la meta es el Quijote entero. Empezamos por la primera línea.`);
     } else ponerseAlDia(guardado);
     dibujarDiario(); dibujar();
