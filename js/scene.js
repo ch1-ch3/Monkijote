@@ -57,7 +57,7 @@ export const TONOS_FONDO = {
   terracota: { arriba: '#d9ab8e', medio: '#cd9c7e', abajo: '#bd8b6c', junta: 'rgba(110,50,30,.22)', luz: 'rgba(255,236,222,.45)', zocalo: '#74493a', zocaloLuz: '#9a6c5a' },
 };
 export const PARED_FONDO = { ...TONOS_FONDO.azul };
-const RELOJ = { z: 500, h: 76, r: 11 };              // reloj en la pared izquierda
+const RELOJ = { z: 500, h: 80, r: 16 };              // reloj en la pared izquierda (r 11 → 16: marca el jornal y tiene que notarse)
 const CUADRO = { z0: 505, z1: 560, h0: 54, h1: 96 };  // cuadro en la pared derecha (z0: el borde de adelante) // F10: hasta acá llega la pared del dibujo; el piso lo dibuja la escena
 // F10 (D46): títere 3D horneado. U: px lógicos por unidad del títere por cada k (silla + mesa ≈ 31 u ≈ 18 px por k).
 // El ancla de un mono sentado es su lugar en el piso (s.ax, s.ay); la mesa larga la dibuja la escena (_mesa).
@@ -365,7 +365,10 @@ export class Scene {
   _decorado(c, now) {
     const D = this.SD;
     // reloj: caja redonda que sale 2 unidades de la pared, esfera con números y agujas
-    { const XW = -PARED, zc = RELOJ.z, hc = RELOJ.h, r = RELOJ.r, pt = (X, h, z) => { const p = proy(X, h, z); return [p.x, p.y]; };
+    // Jornal (2026-12-11, js/granja_sala.js pone this.jornal = { frac, suena }): la esfera se va pintando de rojo en los
+    // 5 minutos, como un temporizador, y cuando se llena el reloj tiembla mientras suena la paga.
+    const J = this.jornal, tiembla = J && now < J.suena ? Math.sin(now / 18) * 0.9 : 0;
+    { const XW = -PARED, zc = RELOJ.z + tiembla, hc = RELOJ.h + Math.abs(tiembla) * 0.4, r = RELOJ.r, pt = (X, h, z) => { const p = proy(X, h, z); return [p.x, p.y]; };
       const aro = (X, rr) => { c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2; const q = pt(X, hc + Math.sin(a) * rr, zc + Math.cos(a) * rr); i ? c.lineTo(...q) : c.moveTo(...q); } c.closePath(); };
       c.fillStyle = 'rgba(56,52,70,.22)'; aro(XW, r + 1.2); c.fill();
       for (let d = 0; d <= 2.4; d += 0.4) { aro(XW + d, r); c.fillStyle = d < 2.4 ? '#2c2a36' : '#4a4658'; c.fill(); }
@@ -373,6 +376,13 @@ export class Scene {
       c.fillStyle = '#f7f3e8'; aro(XW + 2.5, r * 0.84); c.fill();
       const cara = (a, rr) => pt(XW + 2.6, hc + Math.cos(a) * rr, zc - Math.sin(a) * rr); // a: ángulo del reloj (0 arriba, horario)
       c.strokeStyle = '#2c2a36';
+      if (J && J.frac > 0) {
+        const fin = Math.min(1, J.frac) * Math.PI * 2, n = Math.max(2, Math.ceil(fin / (Math.PI / 30)));
+        c.fillStyle = J.frac >= 0.9 ? 'rgba(208,52,43,.62)' : 'rgba(208,52,43,.38)';
+        c.beginPath(); c.moveTo(...cara(0, 0));
+        for (let i = 0; i <= n; i++) c.lineTo(...cara(fin * i / n, r * 0.8));
+        c.closePath(); c.fill();
+      }
       for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, big = i % 5 === 0; c.lineWidth = big ? 1.4 / D : 0.8 / D; if (!big && D < 2) continue; c.beginPath(); c.moveTo(...cara(a, r * (big ? 0.62 : 0.72))); c.lineTo(...cara(a, r * 0.78)); c.stroke(); }
       const d = new Date(), h = (d.getHours() % 12 + d.getMinutes() / 60) * Math.PI / 6, m = (d.getMinutes() + d.getSeconds() / 60) * Math.PI / 30, sg = (d.getSeconds() + (now % 1000) / 1000) * Math.PI / 30;
       c.lineCap = 'round';

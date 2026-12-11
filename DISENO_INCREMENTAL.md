@@ -505,3 +505,14 @@ Detalles y la cuenta de por qué la esperanza es exacta: `js/granja_sala.js` (Co
   `plataInicial` 20 → 60, vuelve a 5,8 min (p10–p90: 1,2–11,7). La peor espera de la primera hora queda en ~5 min
   (antes 1,2): eso es propio del cobro por palabra y no se arregla con plata inicial.
 - En la sala (100 chimpancés, 5.955 letras): 144 palabras de 2 letras (esperadas 153), 6 de 3 (7), 1 de 4 (1,6).
+
+### Jornal cada 5 minutos (2026-12-11, pedido del usuario)
+
+Con el cobro por palabra, ver la plata bajar de a poquito por los sueldos se sentía mal. Ahora los sueldos se juntan
+(`p.deuda`) y se pagan todos juntos cada `CONF.jornal` = 300 s: mismo total, otro momento. La tienda muestra «Jornal en
+3:42, −14» (en rojo si hoy no alcanzaría), con su «?». El reloj de la pared de la sala (más grande: r 11 → 16) se va
+pintando de rojo en los 5 minutos; al pagar tiembla, suena una campanilla y unos monos festejan (o protestan si no
+alcanzó). Si no alcanza: se paga lo que hay, el resto se pierde y renuncia el que más cobra, y siguen de a uno
+mientras la granja pierda plata (reemplaza la renuncia cada 10 s con plata en 0).
+Medido: el jugador automático guarda lo del próximo jornal; la compra 10 pasa de 5,8 a 7,2 min y a las 24 h la granja
+está igual de cerca de la línea (log10 λ −10,9 con jornal de 1 s o de 300 s).

@@ -40,9 +40,20 @@ export const AYUDAS = {
     puntos: () => [
       'Cada palabra paga según su largo: 2 letras, <b>1</b>; 3 letras, <b>10</b>; 4, <b>100</b>; 5, <b>1.000</b>.',
       'Las largas salen muy de vez en cuando: por eso la plata llega a saltos.',
-      'Los monos de la sala cobran cada palabra que escriben (el «+1» que sube). Los de afuera, lo que dan en promedio.',
-      'Los sueldos se descuentan todo el tiempo. El «+…/s» de al lado es lo que entra por segundo en promedio.',
+      'Los de la sala cobran cada palabra que escriben; los de afuera, lo que dan en promedio.',
+      'Los sueldos se pagan juntos en el jornal. El «≈+…/s» es lo que queda por segundo, en promedio.',
     ],
+  },
+  jornal: {
+    mono: { esp: 'chimpance', anim: 'atento', variar: true },
+    titulo: 'Jornal',
+    corto: `Cada ${G.CONF.jornal / 60} minutos se pagan juntos los sueldos de todos los monos.`,
+    puntos: () => [
+      'El reloj de la pared se va pintando de rojo. Cuando se llena, suena y se paga.',
+      'Guardá plata para el jornal: si no alcanza, renuncia el que más cobra.',
+      'En total es lo mismo que pagar de a poquito: solo cambia cuándo.',
+    ],
+    ahora: p => `El próximo: −${fmtNum(G.jornalProx(p))} maravedís, en ${Math.ceil(G.jornalFalta(p))} segundos.`,
   },
   lambda: {
     mono: { esp: 'chimpance', anim: 'atento', variar: true },

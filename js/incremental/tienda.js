@@ -15,8 +15,9 @@ export const HTML = `
 <header id="cabecera">
   <h1>MONKIJOTE <small>la granja</small></h1>
   <div id="caja">
-    <div><span class="etq">Maravedís${botonAyuda('maravedis', 'los maravedís')}</span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
+    <div><span class="etq">Maravedís <button type="button" class="ayuda" data-ayuda="maravedis" aria-label="Qué son los maravedís">?</button></span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
     <div><span class="etq">Tinta</span> <b id="tinta">0</b></div>
+    <div id="jornal-fila"><span class="etq">Jornal <button type="button" class="ayuda" data-ayuda="jornal" aria-label="Qué es el jornal">?</button></span> <span id="jornal" class="tenue"></span></div>
   </div>
 </header>
 <section id="hoja" aria-label="Mejor comienzo">
@@ -326,9 +327,15 @@ export function montarTienda(root, ganchos = {}) {
   function dibujar() {
     $('plata').textContent = fmtNum(p.plata);
     const ing = G.ingreso(p);
-    $('ingreso').textContent = `≈${ing >= 0 ? '+' : ''}${fmtNum(ing)}/s`; $('ingreso').title = 'En promedio: las palabras pagan a saltos y los sueldos se descuentan todo el tiempo';
+    $('ingreso').textContent = `≈${ing >= 0 ? '+' : ''}${fmtNum(ing)}/s`; $('ingreso').title = 'En promedio: las palabras pagan a saltos y los sueldos se pagan juntos en el jornal';
     $('ingreso').className = ing >= 0 ? 'tenue' : 'mal';
     $('tinta').textContent = fmtNum(p.tinta);
+    const j = $('jornal');
+    if (j) { // en 3:42, −14 (en rojo si hoy no alcanzaría)
+      const f = Math.ceil(G.jornalFalta(p)), monto = G.jornalProx(p);
+      j.textContent = `en ${Math.floor(f / 60)}:${String(f % 60).padStart(2, '0')}, −${fmtNum(monto)}`;
+      j.className = p.plata < monto ? 'mal' : 'tenue';
+    }
     dibujarComienzo(); dibujarTienda(); dibujarReparto(); dibujarMonos(); dibujarLey(); dibujarBorrador();
   }
 

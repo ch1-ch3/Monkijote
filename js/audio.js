@@ -229,6 +229,9 @@ export class Audio {
       case 'compraGrande': for (const [i, n] of [784, 988, 1175, 1568].entries()) this._tono({ x: W / 2, tipo: 'square', f: [n, n], dur: i === 3 ? 0.22 : 0.08, cuando: i * 0.07, gain: 0.035, filtro: 3200 }); break;
       // Cobro por palabra (2026-12-11): un tic de moneda chiquito, desde el mono que la escribió (3 letras); con 4 o más,
       // tres notas que suben (un premio, más corto y más bajo que el de comprar)
+      // Jornal: el reloj de la pared suena (campanilla que alterna dos notas) y, si se pagó, la moneda de siempre
+      case 'jornal': for (let i = 0; i < 10; i++) this._tono({ x: 40, tipo: 'triangle', f: [i % 2 ? 1760 : 1568, i % 2 ? 1760 : 1568], dur: 0.07, cuando: i * 0.08, gain: 0.03, filtro: 4000 }); this._cue('compra', null); break;
+      case 'jornalSinPaga': for (let i = 0; i < 10; i++) this._tono({ x: 40, tipo: 'triangle', f: [i % 2 ? 1760 : 1568, i % 2 ? 1760 : 1568], dur: 0.07, cuando: i * 0.08, gain: 0.03, filtro: 4000 }); this._tono({ x: 40, tipo: 'square', f: [220, 140], dur: 0.5, cuando: 0.85, gain: 0.035, filtro: 900 }); break;
       case 'palabra': this._tono({ id, tipo: 'square', f: [1568, 1568], dur: 0.05, gain: 0.02, filtro: 3200 }); break;
       case 'palabraGrande': for (const [i, n] of [1047, 1319, 1760].entries()) this._tono({ id, tipo: 'square', f: [n, n], dur: i === 2 ? 0.18 : 0.06, cuando: i * 0.06, gain: 0.03, filtro: 3400 }); break;
       // impresora, casilleros, pollo de goma y almohadón pedorro: sintetizados (osciladores y ruido)

@@ -35,7 +35,7 @@ G.configurar({
   pluma: { efecto: num('P_EF', C.pluma.efecto) }, silbato: { efecto: num('S_EF', C.silbato.efecto) },
   imprenta: { efecto: num('I_EF', C.imprenta.efecto) },
   reparto: E.REP === '0' ? false : E.REP ? true : C.reparto, valor: num('VALOR', C.valor), jefeFila: num('JEFE', C.jefeFila),
-  capuExp: E.CAPU != null ? +E.CAPU : C.capuExp, plataInicial: num('PLATA0', C.plataInicial),
+  capuExp: E.CAPU != null ? +E.CAPU : C.capuExp, plataInicial: num('PLATA0', C.plataInicial), jornal: num('JORNAL', C.jornal),
 });
 // Precios de los monos (js/incremental/modelo.js, los mismos del juego): PRECIO_macaco=400, CRECE_macaco=1.2, etc.
 for (const [k, v] of Object.entries(E)) {
@@ -97,8 +97,9 @@ function valorar(p, op, base = ingreso(p), lgL = lgTasa(p, L), plazo = Math.max(
 function decidir(p) {
   const base = ingreso(p), lgL = lgTasa(p, L), plazo = Math.max(3600, 0.5 * (p.t - p.tBorr));
   let mejorPlata = null, mejorCaza = null;
+  const libre = p.plata - G.jornalProx(p); // guarda lo del próximo jornal (lo que muestra la tienda)
   for (const op of todas(p)) {
-    if (op.precio > p.plata) continue;
+    if (op.precio > libre) continue;
     const { pb, v } = valorar(p, op, base, lgL, plazo);
     if (pb != null && (!mejorPlata || pb < mejorPlata.pb)) mejorPlata = { op, pb };
     if (v != null && (!mejorCaza || v > mejorCaza.v)) mejorCaza = { op, v };

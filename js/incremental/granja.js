@@ -23,7 +23,7 @@ export const CONF = {
   silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
   imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
   plataInicial: 60, // 20 → 60 (2026-12-11): con el cobro por palabra el arranque va a saltos; así la compra 10 sigue a ~6 min
-  renuncia: 10,     // con la plata en 0 y sueldos sin pagar, cada tantos segundos renuncia el de sueldo más alto
+  jornal: 300,      // (2026-12-11, pedido del usuario) los sueldos se juntan y se pagan todos juntos cada tantos segundos
   // Reparto (D66, ajustado en F17: DISENO §7.7): los capataces traen contratos por valor (maravedís de precio base por
   // segundo, `valor` por capataz) y el jugador los reparte entre especies (p.rep). jefeFila: el mandril multiplica el
   // ritmo de su sector por (1 + mandriles)^jefeFila (0 = como siempre). capuExp: plata del sector ×(1 + capuchinos)^capuExp
@@ -43,7 +43,7 @@ export function nuevaGranja(p) {
     plata: CONF.plataInicial, ganado: 0, tBorr: p.t || 0,
     sec: { plata: { monos: { chimpance: 1 } }, palabras: { monos: {} }, biblioteca: { monos: {}, memoria: 0 } },
     compras: {}, bananas: 0, capataz: 0, capCompras: 0, gerente: 0, gerCompras: 0, virrey: 0, capP: 0,
-    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0, repFrac: {}, sinPaga: 0,
+    gerFrac: 0, capFrac: 0, chimpFrac: 0, aullFrac: 0, repFrac: {}, deuda: 0, jornalT: (p.t || 0) + CONF.jornal,
   });
   return p;
 }
@@ -54,7 +54,9 @@ export function prepararPartida(p) {
   if (!p.rep || typeof p.rep !== 'object') p.rep = { ...CONF.repDefecto };
   for (const t of REPARTIBLES) if (!(p.rep[t] >= 0)) p.rep[t] = 0;
   if (!p.repFrac || typeof p.repFrac !== 'object') p.repFrac = {};
-  if (!(p.sinPaga >= 0)) p.sinPaga = 0;
+  if (!(p.deuda >= 0)) p.deuda = 0;
+  if (!(p.jornalT > 0)) p.jornalT = (p.t || 0) + CONF.jornal;
+  delete p.sinPaga;
   return p;
 }
 // Partida de quien entra por primera vez: la sala vacía y la plata justa para comprar el primer chimpancé (más los 20 de
@@ -99,6 +101,17 @@ export function sueldos(p) {
 }
 export function bruto(p) { let s = 0; for (const h of hojas(p)) s += M.plataPorSeg(h); return s * multPlata(p); }
 export const ingreso = p => bruto(p) - sueldos(p);
+// Jornal: lo que se va a pagar en el próximo (lo ya juntado más los sueldos de ahora hasta esa hora) y cuánto falta.
+export const jornalProx = p => (p.deuda || 0) + sueldos(p) * Math.max(0, (p.jornalT ?? 0) - p.t);
+export const jornalFalta = p => Math.max(0, (p.jornalT ?? 0) - p.t);
+// Paga el jornal. Si no alcanza, se paga lo que hay, el resto se pierde y renuncia el que más cobra (y siguen, de a
+// uno, mientras la granja pierda plata: «huelga del sindicato simio», §5.1). Así una compra de más nunca la traba.
+function pagarJornal(p) {
+  const monto = p.deuda; p.deuda = 0;
+  if (p.plata >= monto) { p.plata -= monto; p.ultimoJornal = { t: p.t, monto, pago: true }; return; }
+  p.plata = 0; p.ultimoJornal = { t: p.t, monto, pago: false };
+  if (renunciar(p)) while (ingreso(p) < 0 && renunciar(p));
+}
 // El que más cobra deja la granja (nunca el último chimpancé). Lo anota en p.renuncias (el juego lo pasa a la bitácora).
 const RECLUTADORES = { virrey: 'virrey', gerente: 'gerente', capP: 'capatazP', capataz: 'capataz' };
 export function renunciar(p) {
@@ -185,14 +198,11 @@ export function avanzar(p, dt, rnd) {
   }
   p.aullFrac += p.capP * CONF.capatazP.tasa * r * dt; const na = Math.floor(p.aullFrac); p.aullFrac -= na;
   p.sec.palabras.monos.aullador = (p.sec.palabras.monos.aullador || 0) + na;
-  const ing = ingreso(p);
-  p.plata = Math.max(0, p.plata + ing * dt); if (ing > 0) p.ganado += ing * dt;
-  // Sin blanca (§5.1, «huelga del sindicato simio»): si los sueldos no se pagan, renuncia de a uno el que más cobra,
-  // hasta que la granja vuelva a cerrar en positivo. Así una compra de más nunca deja la partida trabada en 0.
-  if (p.plata <= 0 && ing < 0) {
-    p.sinPaga = (p.sinPaga || 0) + dt;
-    while (p.sinPaga >= CONF.renuncia && ingreso(p) < 0 && renunciar(p)) p.sinPaga -= CONF.renuncia;
-  } else p.sinPaga = 0;
+  // Las palabras pagan ahora; los sueldos se juntan y se pagan en el jornal (cada CONF.jornal s): mismo total, otro
+  // momento. ganado (para tirar el borrador) cuenta lo neto, como antes.
+  const b = bruto(p), s = sueldos(p);
+  p.plata += b * dt; p.deuda = (p.deuda || 0) + s * dt; if (b > s) p.ganado += (b - s) * dt;
+  for (const fin = p.t + dt; p.jornalT <= fin; p.jornalT += CONF.jornal) pagarJornal(p);
   const antes = p.mejor, U = rnd();
   for (let k = L; k > p.mejor; k--) {
     const lam = Math.pow(10, lgTasa(p, k));

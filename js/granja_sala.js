@@ -61,6 +61,7 @@ const PAL = { sets: [], max: 0 };
 for (const w of DICC_OK) { (PAL.sets[w.length] ||= new Set()).add(w); PAL.max = Math.max(PAL.max, w.length); }
 const ES_LETRA = /^[A-ZÑ]$/;
 const BANANA_GLOBOS = ['¡UH UH!', '¡AH AH!', '¡UUH!', '¡IH IH!'];
+const PROTESTA = ['¡UUUH!', '¡GRR!', '¡AUU!', '¡UH-UH-UH!'];
 // F18b (DISENO §10.1): los reclutadores pasean por la sala (eventos.js: _capataz, _mayordomo, _virrey) solo si la
 // partida tiene alguno de ese rango, y más seguido cuantos más haya: cada ms ÷ (1 + log10 n) (con 1, el rango tal cual;
 // con 10, la mitad; con 100, un tercio). campo: dónde los cuenta la partida (el mayordomo es «gerente» en el código).
@@ -137,6 +138,7 @@ export class GranjaSala {
     }
     this._ritmos(p);
     this.hp = G.hojas(p)[0]?.plata ?? 1; this.mp = G.multPlata(p);
+    this._jornal(p, now);
     this._cartel(r);
   }
 
@@ -303,6 +305,24 @@ export class GranjaSala {
     if (this.m == null) return;
     this.engine.setRate(id, Math.min(TOPE_RITMO, M.TIPOS[esp].ritmo * this.m));
     this.engine.setWeights(id, this.w);
+  }
+  // Jornal (pedido del usuario, 2026-12-11): el reloj de la pared cuenta los 5 minutos (scene.jornal) y, cuando se
+  // paga, suena y los monos festejan; si no alcanzó, protestan (y los que renuncian salen caminando, por sincronizar).
+  // Si pasaron varios jornales de golpe (la pestaña dormida, sin conexión), no se festeja: solo se pone al día.
+  _jornal(p, now) {
+    const J = G.CONF.jornal, frac = 1 - G.jornalFalta(p) / J, sc = this.scene.jornal ||= { frac: 0, suena: 0 };
+    sc.frac = frac;
+    const antes = this._jT; this._jT = p.jornalT;
+    if (antes == null || !(p.jornalT > antes) || p.jornalT - antes > J * 1.5 || !p.ultimoJornal) return;
+    sc.suena = now + 1600;
+    const pago = p.ultimoJornal.pago;
+    this.cue(pago ? 'jornal' : 'jornalSinPaga', null);
+    const sentados = this.lug.map((L, id) => (L.estado === 'sentado' ? id : -1)).filter(id => id >= 0 && !this.eventos.ocupado(id, now));
+    for (let i = 0; i < Math.min(6, sentados.length); i++) {
+      const j = i + Math.floor(Math.random() * (sentados.length - i)); [sentados[i], sentados[j]] = [sentados[j], sentados[i]];
+      const t = now + 300 + i * 140, g = pago ? BANANA_GLOBOS : PROTESTA;
+      this.eventos._bubble(null, sentados[i], g[i % g.length], t, t + 1400, pago ? 'normal' : 'grito', true);
+    }
   }
   // Lo cobrado por palabra y lo que esos monos habrían cobrado en promedio, desde la última vez (lo lee la tienda en
   // cada tic: suma `pagado` y descuenta `esperado`).
