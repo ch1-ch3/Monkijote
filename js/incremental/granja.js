@@ -57,6 +57,12 @@ export function prepararPartida(p) {
   if (!(p.sinPaga >= 0)) p.sinPaga = 0;
   return p;
 }
+// Partida de quien entra por primera vez: la sala vacía y la plata justa para comprar el primer chimpancé (más los 20 de
+// siempre). Ese primer mono no cuenta como compra (regalo): después de comprarlo, la partida es igual a nuevaPartida().
+export function primeraPartida() {
+  const p = nuevaPartida(); p.sec.plata.monos.chimpance = 0; p.plata += precioMono(p, 'chimpance'); p.regalo = 'chimpance';
+  return p;
+}
 export function nuevaPartida() {
   return nuevaGranja({ t: 0, mejor: 0, linea: null, hitos: [], tinta: 0, pluma: 0, silbato: 0, imprenta: 0,
     releidas: 0, borradores: [], rep: { ...CONF.repDefecto } });
@@ -115,7 +121,8 @@ export function lgTasa(p, k) { let lg = -Infinity; for (const h of hojas(p)) lg 
 export function opciones(p) {
   const o = [];
   const mono = (t, sec, nombre) => ({ id: `${t}@${sec}`, nombre, tipo: t, sec, precio: precioMono(p, t), aplicar: q => {
-    q.sec[sec].monos[t] = (q.sec[sec].monos[t] || 0) + 1; q.compras[t] = nCompras(q, t) + 1; } });
+    q.sec[sec].monos[t] = (q.sec[sec].monos[t] || 0) + 1;
+    if (q.regalo === t) delete q.regalo; else q.compras[t] = nCompras(q, t) + 1; } }); // el primero (partida nueva) no encarece el siguiente
   o.push(mono('chimpance', 'plata', 'Chimpancé'), mono('mandril', 'plata', 'Mandril'),
     mono('capuchino', 'plata', 'Capuchino'), mono('macaco', 'plata', 'Macaco (cartel)'));
   o.push(mono('aullador', 'palabras', 'Aullador'), mono('macaco', 'palabras', 'Macaco (cartel de palabras)'));

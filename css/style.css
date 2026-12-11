@@ -176,7 +176,7 @@ b, strong { font-weight: normal; }
 /* ---- MODO PRUEBA (temporal, js/prueba.js): botonera para disparar eventos. Se borra con el modo prueba. ---- */
 /* debajo de las pestañas; cerrado es una solapa del ancho de las pestañas (así no tapa la pantalla) */
 #prueba { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 119); /* F18a: 5 pestañas */ width: calc(var(--k) * 160px);
-  box-sizing: border-box; z-index: 2; padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2);
+  box-sizing: border-box; z-index: 3; padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2); /* encima del botón de la pantalla grande (z 2) */
   background: rgba(21, 27, 36, .93); border: calc(var(--u) * 2) dashed var(--c-naranja); }
 #prueba .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: calc(var(--u) * 2); }
 #prueba .pr-tit { color: var(--c-naranja); text-transform: uppercase; }

@@ -334,8 +334,8 @@ export function montarTienda(root, ganchos = {}) {
   function arrancar(deCero = false) {
     const guardado = !deCero && cargar();
     if (!guardado) {
-      p = G.nuevaPartida(); diario = []; gags = {};
-      anotar('Un chimpancé, una máquina de escribir y 20 maravedís. La meta: el Quijote entero. Empezamos por la primera línea.');
+      p = G.primeraPartida(); diario = []; gags = {};
+      anotar('Una sala vacía, una máquina de escribir y 30 maravedís. Comprá el primer chimpancé: la meta es el Quijote entero. Empezamos por la primera línea.');
     } else ponerseAlDia(guardado);
     dibujarDiario(); dibujar();
   }

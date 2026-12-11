@@ -160,7 +160,7 @@ const paneles = new Paneles(document.getElementById('tabs'), document.getElement
 // pestaña Granja (la sala se vacía y queda el chimpancé del principio). Sin partida, la sala de siempre con sus 100.
 granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id) });
 let tienda = null;
-function abrirGranja() {
+function abrirGranja(animar) {
   if (tienda) return tienda;
   const habia = !!leerGuardado();
   tienda = montarTienda(granjaEl, {
@@ -175,7 +175,7 @@ function abrirGranja() {
     alBorrar: () => granja.sincronizar(tienda.p),
     alTic: () => granja.sincronizar(tienda.p),
   });
-  granja.activar(tienda.p, { animar: !habia });
+  granja.activar(tienda.p, { animar: animar ?? !habia });
   if (window.RM) window.RM.granja = { tienda, sala: granja };
   return tienda;
 }
@@ -298,4 +298,6 @@ requestAnimationFrame(loop);
 
 window.RM = { engine, scene, screen, law, debug, KEYS, detector, quijote, wordsPanel, state, save, tools, hallazgos, INTER, eventos,
   paneles, velocidad, bitacora, ui, PAL, faltantes, fuenteOk, audio: null, cues, activarSonido, audioPrefs, controlesAudio, prueba, medidor, vista };
-if (leerGuardado() || paneles.abierto === 'granja') abrirGranja(); // F18a: ya había partida: modo granja desde el arranque
+// Siempre en modo granja (la sala clásica quedó en la rama estatico). Quien entra por primera vez: la sala vacía, la
+// tienda abierta y la plata justa para su primer chimpancé (G.primeraPartida); sin animar, así no se ven irse los 100.
+if (leerGuardado()) abrirGranja(); else { abrirGranja(false); paneles.open('granja'); }
