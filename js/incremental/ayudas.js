@@ -21,6 +21,8 @@ const SIM = new Set(M.LINEA).size;
 const plural = (t, k) => M.TIPOS[t].nombre.toLowerCase() + (k >= 2 ? (t === 'mandril' || t === 'aullador' ? 'es' : 's') : '');
 const porSector = (p, sec) => Object.entries(p.sec[sec].monos).filter(([, k]) => k >= 1)
   .map(([t, k]) => `${fmtNum(Math.floor(k))} ${plural(t, k)}`).join(', ') || 'nadie todavía';
+const NOMBRE_RECL = { capataz: k => k >= 2 ? 'capataces' : 'capataz', capatazP: k => k >= 2 ? 'capataces de aulladores' : 'capataz de aulladores', gerente: k => k >= 2 ? 'mayordomos' : 'mayordomo', virrey: k => k >= 2 ? 'virreyes' : 'virrey' };
+const nomDe = (q, k) => q in M.TIPOS ? plural(q, k) : NOMBRE_RECL[q](k);
 const pot = (base, e) => c2(Math.pow(base, e));
 
 export const AYUDAS = {
@@ -47,13 +49,15 @@ export const AYUDAS = {
   jornal: {
     mono: { esp: 'chimpance', anim: 'atento', variar: true },
     titulo: 'Jornal',
-    corto: `Cada ${G.CONF.jornal / 60} minutos se pagan juntos los sueldos de todos los monos.`,
+    corto: `Cada ${G.CONF.jornal / 60} minutos se paga, todo junto, el sueldo de cada mono y de cada reclutador.`,
     puntos: () => [
-      'El reloj de la pared se va pintando de rojo. Cuando se llena, suena y se paga.',
-      'Guardá plata para el jornal: si no alcanza, renuncia el que más cobra.',
-      'En total es lo mismo que pagar de a poquito: solo cambia cuándo.',
+      `Cada uno tiene su sueldo: lo dice su compra («Sueldo: ${fmtNum(M.TIPOS.chimpance.sueldo * G.CONF.jornal)} cada ${G.CONF.jornal / 60} min» el chimpancé).`,
+      'Lo que debés se va juntando («van 8 de 14») y el reloj de la pared se pinta de rojo.',
+      'Cuando se llena, suena y se paga. Si no alcanza, renuncia el que más cobra.',
     ],
-    ahora: p => `El próximo: −${fmtNum(G.jornalProx(p))} maravedís, en ${Math.ceil(G.jornalFalta(p))} segundos.`,
+    ahora: p => { const d = G.sueldosDetalle(p), tot = d.reduce((a, x) => a + x.jornal, 0);
+      return d.map(x => `${fmtNum(Math.floor(x.n))} ${nomDe(x.quien, x.n)}: ${fmtNum(x.jornal)}`).join(' · ') +
+        `. Total del jornal: ${fmtNum(tot)}. Ya van ${fmtNum(p.deuda || 0)}, faltan ${Math.ceil(G.jornalFalta(p))} s.`; },
   },
   lambda: {
     mono: { esp: 'chimpance', anim: 'atento', variar: true },
@@ -196,7 +200,7 @@ export const AYUDAS = {
     corto: 'Te trae monos solo, sin que los compres.',
     puntos: () => [
       G.CONF.reparto ? 'Vos elegís qué especies trae, en el Reparto.' : `Trae ${fmtNum(G.CONF.capataz.tasa)} chimpancés por segundo.`,
-      `Cobra sueldo: ${G.CONF.capataz.sueldo} maravedís por segundo.`,
+      `Sueldo: ${fmtNum(G.CONF.capataz.sueldo * G.CONF.jornal)} maravedís cada ${G.CONF.jornal / 60} minutos (el jornal).`,
     ],
   },
   capatazP: {

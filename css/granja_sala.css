@@ -21,6 +21,8 @@
   background: #1e2632; padding: calc(var(--u) * 2) 0; }
 #granja #caja { display: flex; gap: calc(var(--u) * 14); flex-wrap: wrap; }
 #granja #caja b { font-size: calc(var(--u) * 23); }
+#granja #caja .ancho { flex-basis: 100%; }
+#granja #sueldos { font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 17); }
 #granja #hoja { text-align: center; }
 #granja #comienzo { font-family: 'VGA', monospace; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); white-space: pre; overflow-x: auto; }
 #granja #comienzo .ya { color: #fff; } #granja #comienzo .falta { color: #3a4556; }

@@ -20,6 +20,8 @@ b { font-weight: normal; color: #fff; }
 #cabecera { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 #caja { display: flex; gap: 24px; flex-wrap: wrap; }
 #caja b { font-size: 24px; line-height: 26px; }
+#caja .ancho { flex-basis: 100%; }
+#sueldos { font-size: 17px; line-height: 19px; }
 
 section { background: var(--panel); border: 2px solid var(--borde); padding: 8px 10px; }
 #hoja { margin-bottom: 10px; text-align: center; }

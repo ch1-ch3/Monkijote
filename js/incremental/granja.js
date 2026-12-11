@@ -103,6 +103,14 @@ export function bruto(p) { let s = 0; for (const h of hojas(p)) s += M.plataPorS
 export const ingreso = p => bruto(p) - sueldos(p);
 // Jornal: lo que se va a pagar en el próximo (lo ya juntado más los sueldos de ahora hasta esa hora) y cuánto falta.
 export const jornalProx = p => (p.deuda || 0) + sueldos(p) * Math.max(0, (p.jornalT ?? 0) - p.t);
+// Quién cobra cuánto: [{ quien (especie o reclutador, como en TIPOS/CONF), n, jornal (lo de todos ellos por jornal) }],
+// de mayor a menor. Suma lo mismo que sueldos(p) × CONF.jornal.
+export function sueldosDetalle(p) {
+  const n = {}, porSeg = {};
+  for (const x of Object.values(p.sec)) for (const [t, k] of Object.entries(x.monos)) if (k > 0) { n[t] = (n[t] || 0) + k; porSeg[t] = M.TIPOS[t].sueldo; }
+  for (const [k, c] of [['capataz', 'capataz'], ['capP', 'capatazP'], ['gerente', 'gerente'], ['virrey', 'virrey']]) if (p[k] > 0) { n[c] = p[k]; porSeg[c] = CONF[c].sueldo; }
+  return Object.keys(n).map(q => ({ quien: q, n: n[q], jornal: n[q] * porSeg[q] * CONF.jornal })).filter(x => x.jornal > 0).sort((a, b) => b.jornal - a.jornal);
+}
 export const jornalFalta = p => Math.max(0, (p.jornalT ?? 0) - p.t);
 // Paga el jornal. Si no alcanza, se paga lo que hay, el resto se pierde y renuncia el que más cobra (y siguen, de a
 // uno, mientras la granja pierda plata: «huelga del sindicato simio», §5.1). Así una compra de más nunca la traba.

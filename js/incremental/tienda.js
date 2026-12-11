@@ -17,7 +17,7 @@ export const HTML = `
   <div id="caja">
     <div><span class="etq">Maravedís <button type="button" class="ayuda" data-ayuda="maravedis" aria-label="Qué son los maravedís">?</button></span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
     <div><span class="etq">Tinta</span> <b id="tinta">0</b></div>
-    <div id="jornal-fila"><span class="etq">Jornal <button type="button" class="ayuda" data-ayuda="jornal" aria-label="Qué es el jornal">?</button></span> <span id="jornal" class="tenue"></span></div>
+    <div id="jornal-fila" class="ancho"><span class="etq">Jornal <button type="button" class="ayuda" data-ayuda="jornal" aria-label="Qué es el jornal">?</button></span> <span id="jornal" class="tenue"></span><div id="sueldos" class="tenue"></div></div>
   </div>
 </header>
 <section id="hoja" aria-label="Mejor comienzo">
@@ -100,6 +100,7 @@ export function montarTienda(root, ganchos = {}) {
     macaco: ['macaco', 'macacos'], aullador: ['aullador', 'aulladores'], orangutan: ['orangután', 'orangutanes'],
     capataz: ['capataz', 'capataces'], capatazP: ['capataz de aulladores', 'capataces de aulladores'],
     gerente: ['mayordomo', 'mayordomos'], virrey: ['virrey', 'virreyes'] };
+  const nombreDe = (q, k) => (QUIEN[q] ?? [q, q])[k >= 2 ? 1 : 0];
   function contarRenuncias() {
     if (!p.renuncias?.length) return;
     const n = {}; for (const q of p.renuncias) n[q] = (n[q] || 0) + 1; p.renuncias = [];
@@ -189,7 +190,7 @@ export function montarTienda(root, ganchos = {}) {
       b.querySelector('.nom').textContent = `${op.nombre} · ${fmtNum(cuantos(op))}`;
       b.querySelector('.precio').textContent = fmtNum(op.precio);
       const su = op.tipo ? M.TIPOS[op.tipo].sueldo : G.CONF[op.id]?.sueldo;
-      const d = (op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '') + (su ? ` Cobra ${fmtNum(su)}/s.` : '');
+      const d = (op.tipo ? (PODER[op.tipo]?.() ?? M.TIPOS[op.tipo].poder) : DESC[op.id]?.() ?? '') + (su ? ` Sueldo: ${fmtNum(su * G.CONF.jornal)} cada ${G.CONF.jornal / 60} min.` : '');
       const desc = b.querySelector('.desc'); if (desc.textContent !== d) desc.textContent = d;
       b.disabled = op.precio > p.plata;
     }
@@ -331,10 +332,12 @@ export function montarTienda(root, ganchos = {}) {
     $('ingreso').className = ing >= 0 ? 'tenue' : 'mal';
     $('tinta').textContent = fmtNum(p.tinta);
     const j = $('jornal');
-    if (j) { // en 3:42, −14 (en rojo si hoy no alcanzaría)
+    if (j) { // «en 3:42: van 8,3 de 14» (lo juntado crece hasta el total; en rojo si hoy no alcanzaría) y quién cobra cuánto
       const f = Math.ceil(G.jornalFalta(p)), monto = G.jornalProx(p);
-      j.textContent = `en ${Math.floor(f / 60)}:${String(f % 60).padStart(2, '0')}, −${fmtNum(monto)}`;
+      j.textContent = `en ${Math.floor(f / 60)}:${String(f % 60).padStart(2, '0')}: van ${fmtNum(p.deuda || 0)} de ${fmtNum(monto)}`;
       j.className = p.plata < monto ? 'mal' : 'tenue';
+      const txt = 'Sueldos por jornal: ' + G.sueldosDetalle(p).map(x => `${fmtNum(Math.floor(x.n))} ${nombreDe(x.quien, x.n)} ${fmtNum(x.jornal)}`).join(' · ');
+      if ($('sueldos').textContent !== txt) $('sueldos').textContent = txt;
     }
     dibujarComienzo(); dibujarTienda(); dibujarReparto(); dibujarMonos(); dibujarLey(); dibujarBorrador();
   }
