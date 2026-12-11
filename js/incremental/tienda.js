@@ -326,7 +326,7 @@ export function montarTienda(root, ganchos = {}) {
   function dibujar() {
     $('plata').textContent = fmtNum(p.plata);
     const ing = G.ingreso(p);
-    $('ingreso').textContent = `${ing >= 0 ? '+' : ''}${fmtNum(ing)}/s`;
+    $('ingreso').textContent = `≈${ing >= 0 ? '+' : ''}${fmtNum(ing)}/s`; $('ingreso').title = 'En promedio: las palabras pagan a saltos y los sueldos se descuentan todo el tiempo';
     $('ingreso').className = ing >= 0 ? 'tenue' : 'mal';
     $('tinta').textContent = fmtNum(p.tinta);
     dibujarComienzo(); dibujarTienda(); dibujarReparto(); dibujarMonos(); dibujarLey(); dibujarBorrador();

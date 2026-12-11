@@ -30,6 +30,11 @@ export function grid(D, f) {
 }
 // F13: número chico para cada color (las firmas de celda son enteros)
 const COLORES = new Map();
+// Cobro por palabra (2026-12-11, pedido del usuario): las palabras que cobran los monos de la granja, por largo, con
+// letra y fondo propios. kind 3 = 2 letras (amarillo), 4 = 3 (naranja), 5 = 4 (rojo), 6 = 5 (azul), 7 = 6 o más
+// (violeta). La marca más larga gana (una de 2 adentro de una de 4 se ve roja).
+export const COBRADA = { 3: ['#ffe14d', '#4a4215'], 4: ['#ff9b3d', '#4f2c10'], 5: ['#ff5a4a', '#55181a'], 6: ['#5aa8ff', '#16304f'], 7: ['#c27dff', '#3a1f55'] };
+export const kindCobrada = largo => 1 + Math.min(largo, 6);
 function colorId(c) { let i = COLORES.get(c); if (i === undefined) { i = COLORES.size; COLORES.set(c, i); } return i; }
 // Valores de referencia (escala ×2, 1280×720) para las pruebas sin navegador.
 { const g = grid(2, 1); SCR.cols = g.cols; SCR.rows = g.rows; }
@@ -61,7 +66,7 @@ export class Screen {
   }
   get cols() { return this.g.cols; }
   get rows() { return this.g.rows; }
-  // Resalta las letras [inicio, fin] del flujo: kind 1 = palabra destacada, 2 = palabra rara (≥5 letras).
+  // Resalta las letras [inicio, fin] del flujo: kind 1 = palabra destacada, 2 = palabra rara (≥5 letras), 3–7 = cobradas.
   mark(inicio, fin, kind = 1, now = performance.now()) {
     this.marks.push({ a: inicio, b: fin, kind, t0: now, gone: false });
     if (this.marks.length > 64) this.marks.shift();
@@ -127,9 +132,9 @@ export class Screen {
           mk = forz ? 0 : cells[r * g.cols + col]; // F11: una forzada nunca es parte de una palabra
           k = eng.keyAt(i);
           if (k !== SPACE || mk) { // espacio sin marca: nada que dibujar
-            color = mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
+            color = mk >= 3 ? COBRADA[mk][0] : mk === 2 ? PAL.rara : mk === 1 ? PAL.banana : age < golpe ? FOSF.golpe : age < 2 * g.cols ? FOSF.texto : FOSF.viejo;
             if (tintOn && !mk && age >= golpe) { const tc = forz ? (tint.get('f' + eng.monkeyAt(i)) ?? tint.get('forzadas')) : tint.get(eng.monkeyAt(i)); if (tc) color = tc; } // F18a: 'f'+id = forzadas de un mono con color propio (el aullador)
-            firma = 1 + (k | mk << 8 | colorId(color) << 10);
+            firma = 1 + (k | mk << 8 | colorId(color) << 11);
           }
         }
         const j = slot * g.cols + col;
@@ -139,7 +144,7 @@ export class Screen {
         if (b) {
           b.clearRect(x, y, cw, ch);
           if (!firma) continue;
-          if (mk) { b.fillStyle = mk === 2 ? PAL.raraFondo : PAL.bananaFondo; b.fillRect(x, y, cw, ch); }
+          if (mk) { b.fillStyle = mk >= 3 ? COBRADA[mk][1] : mk === 2 ? PAL.raraFondo : PAL.bananaFondo; b.fillRect(x, y, cw, ch); }
           if (k !== SPACE) drawMini(b, KEYS[k], color, f, x, y);
         }
       }

@@ -11,6 +11,7 @@
 //   y con los pesos de tecla reales del cartel del macaco (modelo.pTecla). Capuchino, macaco y aullador no teclean letras
 //   (en el juego tampoco): se sientan quietos con un modificador 'apoyo' ×0 que no los saca de los eventos.
 import { KEYS, KEY_INDEX } from './engine.js';
+import { kindCobrada } from './screen.js';
 import { camino, tiempos, enLugar, enPiso } from './sala.js';
 import * as M from './incremental/modelo.js';
 import * as G from './incremental/granja.js';
@@ -75,8 +76,8 @@ export const cuantos = (p, rango) => PASEOS[rango].campos.reduce((s, k) => s + (
 export const esperaPaseo = (rango, n, u = Math.random()) => { const [a, b] = PASEOS[rango].ms; return (a + (b - a) * u) / (1 + Math.log10(n)); };
 
 export class GranjaSala {
-  constructor({ engine, scene, eventos, stage, cue = () => {} }) {
-    Object.assign(this, { engine, scene, eventos, stage, cue });
+  constructor({ engine, scene, eventos, stage, screen = null, cue = () => {} }) {
+    Object.assign(this, { engine, scene, eventos, stage, screen, cue });
     this.prox = { capataz: null, mayordomo: null, virrey: null }; // cuándo pasa cada reclutador (null: la partida no tiene)
     this.activo = false;
     this.orden = orden(scene.slots);
@@ -307,10 +308,10 @@ export class GranjaSala {
   // cada tic: suma `pagado` y descuenta `esperado`).
   cobro() { const c = this.cob; if (!c) return null; const r = { pagado: c.pagado, esperado: c.esperado }; c.pagado = c.esperado = 0; return r; }
   _cobrar(now) {
-    const e = this.engine, c = this.cob ||= { next: e.count, run: '', t: now, pagado: 0, esperado: 0 };
+    const e = this.engine, c = this.cob ||= { next: e.count, run: '', idx: [], t: now, pagado: 0, esperado: 0 };
     const dt = now - c.t; c.t = now;
     // pestaña dormida o un salto del reloj: esas letras no se cobran acá (la tienda pagó el promedio)
-    if (!(dt > 0) || dt > 2000 || e.count - c.next > e.cap || this.m == null) { c.next = e.count; c.run = ''; return; }
+    if (!(dt > 0) || dt > 2000 || e.count - c.next > e.cap || this.m == null) { c.next = e.count; c.run = ''; c.idx.length = 0; return; }
     const S = this._S ||= new Set(); S.clear();
     let Rm = 0, Re = 0;
     for (const [id, L] of this.lug.entries()) {
@@ -326,13 +327,14 @@ export class GranjaSala {
       const i = c.next;
       if (e.forcedAt(i) || !S.has(e.monkeyAt(i))) continue; // transparentes: no cortan la racha
       const ch = KEYS[e.keyAt(i)];
-      if (!ES_LETRA.test(ch)) { c.run = ''; continue; }
-      c.run = (c.run + ch).slice(-PAL.max);
+      if (!ES_LETRA.test(ch)) { c.run = ''; c.idx.length = 0; continue; }
+      c.run = (c.run + ch).slice(-PAL.max); c.idx.push(i); if (c.idx.length > PAL.max) c.idx.shift();
       for (let len = 2; len <= c.run.length; len++) {
         const w = c.run.slice(-len);
         if (!PAL.sets[len]?.has(w)) continue;
         const monto = M.valor(len) * F * k;
         c.pagado += monto; this._verCobro(e.monkeyAt(i), monto, w, now);
+        this.screen?.mark(c.idx[c.idx.length - len], i, kindCobrada(len), now); // en la pantalla grande, del color de su largo
       }
     }
   }

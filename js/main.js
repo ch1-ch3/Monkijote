@@ -167,7 +167,7 @@ const paneles = new Paneles(document.getElementById('tabs'), document.getElement
 // F18a (D65, D70): la granja dentro de la sala. La tienda es la de juego.html (js/incremental/tienda.js), con la misma
 // partida guardada. Modo granja: si ya hay partida, desde el arranque (los monos aparecen sentados); si no, al abrir la
 // pestaña Granja (la sala se vacía y queda el chimpancé del principio). Sin partida, la sala de siempre con sus 100.
-granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id) });
+granja = new GranjaSala({ engine, scene, eventos, stage, screen, cue: (n, id) => eventos.cue(n, id) });
 let tienda = null;
 // La ley: con la granja activa, la pizarra calcula con la granja entera (el mismo modelo que la tienda); si no, la sala.
 law.granja = () => (granja?.activo && tienda ? tienda.p : null);
@@ -296,7 +296,7 @@ function cuadro(now) {
   tools.update(now);
   for (const h of detector.poll()) {
     const rare = h.palabra.length >= RARE_LEN;
-    screen.mark(h.inicio, h.fin, rare ? 2 : 1, now); // F11: fin real (si en el medio cayó una letra forzada, la saltea)
+    if (!granja?.activo) screen.mark(h.inicio, h.fin, rare ? 2 : 1, now); // con la granja, la pantalla marca las cobradas (granja_sala.js) // F11: fin real (si en el medio cayó una letra forzada, la saltea)
     wordsPanel.add(h); hallazgos.add(h, rare, now);
     eventos.onWord(h.palabra, now);
   }
