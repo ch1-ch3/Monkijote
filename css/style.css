@@ -30,7 +30,7 @@ b, strong { font-weight: normal; }
 
 /* ---- Paneles: cosas de la oficina (pizarrón, cuaderno, corcho, hoja). Cerrados no existen (hidden) ---- */
 #panels { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 119); /* F18a: 5 pestañas */
-  bottom: calc(var(--k) * 18px); width: min(calc(var(--u) * 500), calc(100% - var(--k) * 8px)); z-index: 3; pointer-events: none;
+  bottom: calc(var(--k) * 18px); width: min(calc(var(--u) * 500), calc(100% - var(--k) * 8px)); z-index: 4; /* encima de la botonera de prueba (z 3) */ pointer-events: none;
   display: flex; flex-direction: column; align-items: stretch; }
 .panel { pointer-events: auto; box-sizing: border-box; max-height: 100%; display: flex; flex-direction: column; --tinta: #2a2433; --tenue: #6d6478; --resalta: #b8860b;
   color: var(--tinta); border-radius: calc(var(--u) * 3); box-shadow: calc(var(--u) * 4) calc(var(--u) * 5) 0 rgba(30, 24, 40, .35); }
@@ -70,6 +70,37 @@ b, strong { font-weight: normal; }
 #panel-ley .law-bars { background: rgba(0, 0, 0, .18); border: var(--u) dashed rgba(238, 242, 232, .5); }
 #panel-ley .panel-body a { color: #9fd0ff; }
 #panel-ley .panel-body { scrollbar-color: #a8743f #2b4a3e; }
+/* La ley en 4 partes: titular grande, el mejor intento, la cuenta en una línea y el camino del mono */
+#panel-ley .law-top .law-sec:first-of-type { margin-top: calc(var(--u) * 10); }
+.ley-titular { font-size: calc(var(--fs) * 2); line-height: calc(var(--lh) * 2); color: var(--tinta); }
+.ley-titular .ley-frase { display: block; color: var(--resalta); }
+.ley-titular .ley-sale { color: var(--tinta); }
+.ley-compara { color: var(--tenue); margin-top: calc(var(--u) * 2); }
+.ley-mejor { font-size: calc(var(--fs) * 1.5); line-height: calc(var(--lh) * 1.5); letter-spacing: 0; white-space: pre; }
+.ley-mejor .si { color: var(--resalta); }
+.ley-mejor .no { color: rgba(238, 242, 232, .38); }
+.ley-cuenta b { white-space: nowrap; }
+.ley-camino { display: block; width: 100%; height: auto; margin-top: calc(var(--u) * 4); }
+.ley-escala { display: flex; justify-content: space-between; color: var(--tenue); }
+.ley-falta { text-align: center; font-size: calc(var(--fs) * 1.5); line-height: calc(var(--lh) * 1.5); margin-top: calc(var(--u) * 2); }
+.ley-tec { margin-top: calc(var(--u) * 8); }
+/* el teclado: 33 teclas en tiza con su letra; --a (0,15 a 1) = cuánto se aprieta, la más tecleada a pleno */
+.ley-teclado { text-align: center; line-height: calc(var(--lh) + var(--u) * 6); margin-bottom: calc(var(--u) * 2); }
+.ley-teclado .tecla { --c: 238, 242, 232; display: inline-block; width: 3ch; margin: 0 calc(var(--u) * 2); text-align: center;
+  color: rgba(var(--c), var(--a, .15)); background: rgba(var(--c), calc(var(--a, .15) * .22));
+  border: var(--u) solid rgba(var(--c), calc(var(--a, .15) * .8 + .1)); border-radius: calc(var(--u) * 2); line-height: calc(var(--lh) + var(--u) * 2); }
+.ley-teclado .tecla.frase { --c: 246, 226, 122; }
+.law-full { margin-top: calc(var(--u) * 12); border-top: var(--u) dashed rgba(238, 242, 232, .5); padding-top: calc(var(--u) * 4); }
+.law-full summary { cursor: pointer; color: var(--resalta); list-style: none; }
+.law-full summary::-webkit-details-marker { display: none; }
+.law-full summary::before { content: '► '; } .law-full[open] summary::before { content: '▼ '; }
+#panel-ley .f2 { grid-template-columns: 15ch 1fr; }
+#panel-ley .ayuda { display: inline-grid; place-items: center; width: calc(var(--u) * 16); height: calc(var(--u) * 16); padding: 0;
+  margin-left: calc(var(--u) * 4); border-radius: 50%; border: var(--u) solid rgba(238, 242, 232, .7); background: #24403a;
+  font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 14); color: #f6e27a; vertical-align: var(--u); cursor: help; text-transform: none;
+  font-family: inherit; }
+#panel-ley .ayuda:hover { color: #fff; }
+.ley-titular .ayuda { vertical-align: calc(var(--u) * 6); }
 
 /* Bitácora: cuaderno de renglones azules con margen rojo */
 #panel-bitacora { --tinta: #26304e; --tenue: #8a7d66; --resalta: #b03a2e; background-color: #fbf6e6;
@@ -175,29 +206,40 @@ b, strong { font-weight: normal; }
 
 /* ---- MODO PRUEBA (temporal, js/prueba.js): botonera para disparar eventos. Se borra con el modo prueba. ---- */
 /* debajo de las pestañas; cerrado es una solapa del ancho de las pestañas (así no tapa la pantalla) */
+/* Por debajo de los paneles abiertos (#panels va en z 4): un panel abierto la tapa entera, nunca se superponen. */
 #prueba { position: absolute; right: calc(var(--k) * 4px); top: calc(var(--k) * 4px + var(--u) * 119); /* F18a: 5 pestañas */ width: calc(var(--k) * 160px);
-  box-sizing: border-box; z-index: 3; padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2); /* encima del botón de la pantalla grande (z 2) */
-  background: rgba(21, 27, 36, .93); border: calc(var(--u) * 2) dashed var(--c-naranja); }
-#prueba .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: calc(var(--u) * 2); }
-#prueba .pr-tit { color: var(--c-naranja); text-transform: uppercase; }
-#prueba .pr-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: calc(var(--u) * 2); }
-#prueba button { all: unset; box-sizing: border-box; cursor: pointer; height: calc(var(--u) * 19); padding: 0 calc(var(--u) * 3);
-  white-space: nowrap; overflow: hidden; text-align: center; background: var(--c-panel); color: var(--c-texto);
-  border: calc(var(--u) * 2) solid var(--c-borde); }
-#prueba button:hover { background: var(--c-hover); border-color: var(--c-bordeClaro); color: #fff; }
-#prueba button:active { background: var(--c-naranja); color: var(--c-etiquetaTexto); }
-#prueba button.pr-tit { all: unset; cursor: pointer; color: var(--c-naranja); text-transform: uppercase; white-space: nowrap; }
-#prueba.pr-cerrado { width: calc(var(--k) * 88px); }
-#prueba.pr-cerrado .pr-grid, #prueba.pr-cerrado .pr-estado, #prueba.pr-cerrado .pr-auto { display: none; }
-#prueba.pr-cerrado .pr-head { margin-bottom: 0; }
+  box-sizing: border-box; z-index: 3; padding: calc(var(--u) * 4) calc(var(--u) * 6) calc(var(--u) * 5); /* encima del botón de la pantalla grande (z 2) */
+  background: linear-gradient(#232b38, #171d27); border: var(--u) solid #0b0e14; border-radius: calc(var(--u) * 4);
+  box-shadow: inset 0 0 0 var(--u) #3a4658, inset 0 calc(var(--u) * 3) 0 var(--c-naranja), calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(10, 12, 18, .35); }
+#prueba .pr-head { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 6); margin: calc(var(--u) * 2) 0 calc(var(--u) * 2); }
+#prueba .pr-lab { color: var(--c-naranja); text-transform: uppercase; margin: calc(var(--u) * 5) 0 calc(var(--u) * 3);
+  border-bottom: var(--u) dashed rgba(255, 159, 67, .5); }
+#prueba .pr-grid { display: grid; gap: calc(var(--u) * 4); }
+#prueba .pr-g3 { grid-template-columns: repeat(3, 1fr); }
+#prueba .pr-g2 { grid-template-columns: repeat(2, 1fr); }
+#prueba [data-ev="resbalonJefe"] { grid-column: span 2; } /* el nombre más largo: con él, la última fila queda llena */
+/* los botones, como los de la barra de abajo: teclas claras con borde de abajo grueso */
+#prueba button { all: unset; box-sizing: border-box; cursor: pointer; height: calc(var(--u) * 22); padding: 0 calc(var(--u) * 3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; line-height: calc(var(--u) * 17);
+  background: linear-gradient(#f4f5f7, #dfe2e7); color: #2a2433; border: var(--u) solid #484357; border-bottom-width: calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 3); box-shadow: inset 0 var(--u) 0 #fff; }
+#prueba button:hover { background: linear-gradient(#ffffff, #eceef2); }
+#prueba button:active { transform: translateY(calc(var(--u) * 2)); border-bottom-width: calc(var(--u) * 2); background: linear-gradient(#ffe46a, #f3c93a); }
 #prueba button:focus-visible { outline: calc(var(--u) * 2) solid var(--c-led); outline-offset: calc(var(--u) * 1); }
-#prueba .pr-lab { grid-column: span 2; align-self: center; color: #ff7a7f; padding-left: calc(var(--u) * 2); }
-#prueba .pr-grit { border-color: #8a2a30; }
-#prueba .pr-grit:hover { border-color: #ff7a7f; }
-#prueba .pr-auto { height: calc(var(--u) * 17); }
-#prueba .pr-auto[aria-pressed="true"] { color: var(--c-led); }
-#prueba .pr-auto[aria-pressed="false"] { color: var(--c-peor); border-color: var(--c-peor); }
-#prueba .pr-estado { margin-top: calc(var(--u) * 2); color: var(--c-textoTenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#prueba .pr-avion { background: linear-gradient(#e6f1ff, #c7dcf5); border-color: #2c4a7a; color: #1d3358; }
+#prueba .pr-avion:hover { background: linear-gradient(#f3f8ff, #d9e8fa); }
+#prueba .pr-grit { background: linear-gradient(#ffe8e6, #f5c6c2); border-color: #8a2a30; color: #5a1418; }
+#prueba .pr-grit:hover { background: linear-gradient(#fff3f2, #fad8d5); }
+#prueba button.pr-tit { all: unset; cursor: pointer; color: var(--c-naranja); text-transform: uppercase; white-space: nowrap; }
+#prueba button.pr-tit:hover { color: #ffc58a; }
+#prueba .pr-auto { flex: none; height: calc(var(--u) * 20); line-height: calc(var(--u) * 15); padding: 0 calc(var(--u) * 6); border-bottom-width: calc(var(--u) * 3); }
+#prueba .pr-auto[aria-pressed="true"] { background: linear-gradient(#9ff0b5, #5fd682); color: #08150d; border-color: #1f5a30; }
+#prueba .pr-auto[aria-pressed="false"] { background: linear-gradient(#ffb3a8, #f0806f); color: #3a0d08; border-color: #7a2418; }
+#prueba.pr-cerrado { width: calc(var(--k) * 88px); padding-bottom: calc(var(--u) * 3); }
+#prueba.pr-cerrado .pr-cuerpo, #prueba.pr-cerrado .pr-estado, #prueba.pr-cerrado .pr-auto { display: none; }
+#prueba.pr-cerrado .pr-head { margin-bottom: 0; }
+#prueba .pr-estado { margin-top: calc(var(--u) * 6); padding-top: calc(var(--u) * 3); border-top: var(--u) solid #3a4658;
+  color: var(--c-textoTenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #prueba .pr-estado.pr-error { color: var(--c-peor); }
 #arriba button { padding: 0 calc(var(--u) * 5); }
 @media (pointer: coarse) { /* en el celu, del tamaño de un dedo */

@@ -47,8 +47,13 @@ export class PanelPrueba {
     this.bAuto.title = 'Pausar o reanudar los eventos que salen solos (para mirar uno sin que se cruce otro)';
     this.bAuto.addEventListener('click', () => { eventos.auto = !eventos.auto; this.render(); });
     head.append(this.bAuto);
-    const grid = document.createElement('div'); grid.className = 'pr-grid';
-    const boton = (label, title, ev, opts, cls = '') => {
+    // tres secciones con su título: los eventos sueltos, las guerras de aviones (2 × 2) y la gritadera (una fila de 3)
+    const cuerpo = document.createElement('div'); cuerpo.className = 'pr-cuerpo';
+    const seccion = (titulo, cls) => {
+      const t = document.createElement('div'); t.className = 'pr-lab'; t.textContent = titulo;
+      const g = document.createElement('div'); g.className = 'pr-grid ' + cls; cuerpo.append(t, g); return g;
+    };
+    const boton = (grid, label, title, ev, opts, cls = '') => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.dataset.ev = ev + (opts.super ? ':super' : opts.nivel ? ':' + opts.nivel : '');
       if (cls) b.className = cls;
       b.addEventListener('click', () => {
@@ -58,13 +63,14 @@ export class PanelPrueba {
       });
       grid.append(b);
     };
-    for (const [ev, label, title] of EVENTOS) boton(label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : ev === 'resbalonJefe' ? { preparar: true } : {});
-    const labA = document.createElement('span'); labA.className = 'pr-lab'; labA.textContent = 'Aviones:'; grid.append(labA);
-    for (const [nivel, label, title] of AVIONES) boton(label, 'Guerra de aviones: ' + title, 'avion', nivel === 'super' ? { super: true } : { nivel }, 'pr-grit');
-    const lab = document.createElement('span'); lab.className = 'pr-lab'; lab.textContent = 'Gritadera:'; grid.append(lab);
-    for (const [nivel, label, title] of GRITADERA) boton(label, 'Gritadera: ' + title, 'gritadera', { nivel }, 'pr-grit');
+    const gEv = seccion('Eventos', 'pr-g3');
+    for (const [ev, label, title] of EVENTOS) boton(gEv, label, title, ev, ev === 'critico' ? { palabra: 'BANANA' } : ev === 'resbalonJefe' ? { preparar: true } : {});
+    const gAv = seccion('Aviones de papel', 'pr-g2');
+    for (const [nivel, label, title] of AVIONES) boton(gAv, label, 'Guerra de aviones: ' + title, 'avion', nivel === 'super' ? { super: true } : { nivel }, 'pr-avion');
+    const gGr = seccion('Gritadera', 'pr-g3');
+    for (const [nivel, label, title] of GRITADERA) boton(gGr, label, 'Gritadera: ' + title, 'gritadera', { nivel }, 'pr-grit');
     this.estado = document.createElement('div'); this.estado.className = 'pr-estado';
-    box.append(head, grid, this.estado); root.append(box); this.box = box;
+    box.append(head, cuerpo, this.estado); root.append(box); this.box = box;
     this.abrir(abierto, false);
     this.render();
   }

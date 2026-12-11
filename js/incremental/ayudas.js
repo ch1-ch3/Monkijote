@@ -199,6 +199,104 @@ export const AYUDAS = {
       'Aparece cuando tenés 5 mayordomos.',
     ],
   },
+  // La ley (pizarra de la sala): un «?» por término, también en «Ver la cuenta completa».
+  acertar: {
+    mono: { esp: 'chimpance', anim: 'pantalla#0', variar: true },
+    titulo: 'Acertar las letras',
+    corto: '«1 en 10^34» quiere decir: de cada 10^34 intentos, uno sale bien.',
+    puntos: () => [
+      `Cada letra tiene que salir justo la de la frase entre ${N} teclas.`,
+      'Un intento es cada lugar de la hoja donde podría empezar la frase.',
+      'Con el cartel del macaco o el orangután, la puntería mejora (es un promedio de todos tus monos).',
+    ],
+  },
+  prueban: {
+    mono: { esp: 'chimpance', anim: 'teclear', variar: true },
+    titulo: 'Prueban por segundo',
+    corto: 'Cuántos intentos hacen tus monos en un segundo, todos juntos.',
+    puntos: () => [
+      'Cada letra nueva es un intento: ahí puede terminar la frase.',
+      'Cada palabra que grita un aullador también es un intento.',
+      'El tiempo esperado es: intentos que hacen falta ÷ intentos por segundo.',
+    ],
+  },
+  camino: {
+    mono: { esp: 'chimpance', anim: 'aplaudir#0', variar: true },
+    titulo: 'El camino del mono',
+    corto: 'Lo que tus compras ya acercaron la frase, en un dibujo.',
+    puntos: () => [
+      'A la izquierda, la espera al empezar la partida; a la derecha, el libro: 1 día.',
+      'Cada marquita es dividir la espera por 10.',
+      'Cuando una compra baja la espera, el mono da pasos hacia el libro.',
+    ],
+  },
+  teclado: {
+    mono: { esp: 'chimpance', anim: 'teclear', variar: true },
+    titulo: 'El teclado iluminado',
+    corto: 'Cuánto se aprieta cada tecla: más brillo, más seguido.',
+    puntos: () => [
+      'En amarillo, las teclas que usa la frase.',
+      'Todas igual de prendidas: el mono teclea parejo.',
+      'El cartel del macaco prende más las amarillas; molestar a un mono, las de cerca de donde aporrea.',
+    ],
+  },
+  entropia: {
+    mono: { esp: 'chimpance', anim: 'enojado', variar: true },
+    titulo: 'Entropía',
+    corto: 'Qué tan parejo teclean: más bits, más al azar.',
+    puntos: () => [
+      `Con las ${N} teclas igual de seguidas, es la más alta: ${c2(Math.log2(N))} bits.`,
+      'Si un mono aporrea siempre la misma zona, baja.',
+      'Más baja no es mejor: solo ayuda si las que más salen son las de la frase.',
+    ],
+  },
+  intentos: {
+    mono: { esp: 'chimpance', anim: 'pantalla#1', variar: true },
+    titulo: 'Intentos',
+    corto: 'Cuántas veces ya pudo haber salido la frase en la pantalla.',
+    puntos: () => [
+      'Cada letra nueva cierra un intento: las últimas 24 letras.',
+      'Los intentos se pisan (comparten letras), pero cuenta cada uno.',
+    ],
+  },
+  noEscrito: {
+    mono: { esp: 'chimpance', anim: 'dormir', variar: true },
+    titulo: 'No escrito',
+    corto: 'La chance de que, con todos los intentos que hubo, todavía no haya salido.',
+    puntos: () => [
+      'Empieza en 1 (seguro que no) y baja de a poquito con cada intento.',
+      'Con la frase tan difícil, sigue pegado a 1 por muchísimo tiempo.',
+    ],
+  },
+  ritmo: {
+    mono: { esp: 'mandril', anim: 'teclear', variar: true },
+    titulo: 'Ritmo',
+    corto: 'Cuántas letras por segundo teclea la sala entera.',
+    puntos: () => [
+      'Con 1x, cada mono aprieta más o menos una tecla por segundo.',
+      'La banana lo sube; dormir o comer lo baja un rato.',
+      '«Medido» es lo que salió en los últimos segundos: se mueve por el azar.',
+    ],
+  },
+  modificadores: {
+    mono: { esp: 'chimpance', anim: 'comer', variar: true },
+    titulo: 'Modificadores',
+    corto: 'Lo que hoy cambia cómo teclea algún mono: banana, molestarlo, el jefe cerca, un evento.',
+    puntos: () => [
+      'Unos cambian la velocidad (la banana, ×2).',
+      'Otros cambian qué teclas aprieta (molestarlo: aporrea una zona).',
+      'Duran un rato y se van solos.',
+    ],
+  },
+  probFrase: {
+    mono: { esp: 'chimpance', anim: 'atento', variar: true },
+    titulo: 'P de la frase',
+    corto: 'La chance de que un intento salga justo la frase.',
+    puntos: () => [
+      `Con las teclas parejas: 1 en ${N} por letra, multiplicado 24 veces.`,
+      'Si una letra de la frase sale más seguido, P sube; si alguna no sale nunca, P es 0.',
+    ],
+  },
   borrador: {
     mono: { esp: 'chimpance', anim: 'tirar#bollo', variar: true },
     titulo: 'Borrador',

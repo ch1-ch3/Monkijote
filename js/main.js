@@ -160,6 +160,8 @@ const paneles = new Paneles(document.getElementById('tabs'), document.getElement
 // pestaña Granja (la sala se vacía y queda el chimpancé del principio). Sin partida, la sala de siempre con sus 100.
 granja = new GranjaSala({ engine, scene, eventos, stage, cue: (n, id) => eventos.cue(n, id) });
 let tienda = null;
+// La ley: con la granja activa, la pizarra calcula con la granja entera (el mismo modelo que la tienda); si no, la sala.
+law.granja = () => (granja?.activo && tienda ? tienda.p : null);
 function abrirGranja(animar) {
   if (tienda) return tienda;
   const habia = !!leerGuardado();
@@ -292,6 +294,7 @@ function cuadro(now) {
   prueba?.update(now);
   debug.frame(dt, now);
   if (paneles.abierto === 'ley' && now - lawT > 250) { lawT = now; law.update(now); }
+  if (paneles.abierto === 'ley') law.cuadro(now); // el mono del camino camina en cada cuadro
 }
 law.update(performance.now()); status(performance.now());
 requestAnimationFrame(loop);
