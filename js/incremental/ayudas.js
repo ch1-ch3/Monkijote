@@ -200,7 +200,6 @@ export const AYUDAS = {
     corto: 'Te trae monos solo, sin que los compres.',
     puntos: () => [
       G.CONF.reparto ? 'Vos elegís qué especies trae, en el Reparto.' : `Trae ${fmtNum(G.CONF.capataz.tasa)} chimpancés por segundo.`,
-      `Sueldo: ${fmtNum(G.CONF.capataz.sueldo * G.CONF.jornal)} maravedís cada ${G.CONF.jornal / 60} minutos (el jornal).`,
     ],
   },
   capatazP: {
@@ -335,6 +334,12 @@ export const AYUDAS = {
     ],
   },
 };
+// El sueldo de cada mono y reclutador, en su «?», igual para todos (pedido del usuario, 2026-12-11): el último renglón.
+for (const k of ['chimpance', 'mandril', 'capuchino', 'macaco', 'aullador', 'capataz', 'capatazP', 'gerente', 'virrey']) {
+  const a = AYUDAS[k]; if (!a) continue;
+  const porSeg = () => M.TIPOS[k]?.sueldo ?? G.CONF[k].sueldo, antes = a.puntos;
+  a.puntos = p => [...antes(p), `Sueldo: <b>${fmtNum(porSeg() * G.CONF.jornal)}</b> maravedís cada ${G.CONF.jornal / 60} minutos (se paga en el jornal).`];
+}
 
 // El cuerpo del panfleto en HTML (la frase, los puntos y el recuadro «Ahora»). Sin p, sin recuadro.
 export function cuerpo(id, p) {
