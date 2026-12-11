@@ -485,3 +485,23 @@ formatos pasaron a `js/incremental/formato.js` y los números menores que 1 se m
   menos de 1 día y la línea con una mediana de ~2 semanas (D64), menos del 2 % de horas vacías, y el jugador automático compra algo al menos una vez por
   hora de juego. El usuario la juega 30 min y dice si engancha.
 - Entran también los Borradores (§7.5–7.6) y la tinta, el virrey y los maravedís. Hecho antes: Borradores en el simulador (F16).
+
+## Cobro por palabra (2026-12-11, pedido del usuario)
+
+**Problema:** la plata entraba como un sueldo fijo (el promedio de `plataPorSeg`) aunque no saliera ninguna palabra:
+«empiezo a ganar sin haber hecho ninguna palabra». La mitad de ese promedio viene de palabras de 4 o más letras que
+con un mono tardan horas.
+
+**Cambio:** los monos que teclean sentados en la sala cobran cada palabra del diccionario que de verdad sale en sus
+letras (cualquier tramo, como cuenta `plataPorLetra`): 10^(largo−2) × capuchinos × imprenta, con un «+N» sobre el mono
+(con la palabra si tiene 4 o más letras) y un sonido corto desde 3 letras. La economía deja de pagarles el promedio
+(la tienda descuenta `esperado`). Los de afuera, los que caminan y la pestaña dormida siguen con el promedio.
+Detalles y la cuenta de por qué la esperanza es exacta: `js/granja_sala.js` (Cobro por palabra).
+
+**Medido (simulador, `tools/simular_partida.mjs`, ahora con POR_PALABRA por defecto):**
+- La granja a las 24 h es idéntica con o sin el cambio (tiempo esperado de la línea: 877.000 d en los dos): la línea
+  sigue en ~2 semanas (D64).
+- El arranque se vuelve desparejo: con 20 maravedís de entrada la compra 10 pasaba de 5,3 a 10–11 min. Con
+  `plataInicial` 20 → 60, vuelve a 5,8 min (p10–p90: 1,2–11,7). La peor espera de la primera hora queda en ~5 min
+  (antes 1,2): eso es propio del cobro por palabra y no se arregla con plata inicial.
+- En la sala (100 chimpancés, 5.955 letras): 144 palabras de 2 letras (esperadas 153), 6 de 3 (7), 1 de 4 (1,6).

@@ -15,7 +15,7 @@ import { camino, tiempos, enLugar, enPiso } from './sala.js';
 import * as M from './incremental/modelo.js';
 import * as G from './incremental/granja.js';
 import { repartir, ESPECIES_SALA, LUGARES } from './incremental/asientos.js';
-import { fmtEntero } from './incremental/formato.js';
+import { fmtEntero, fmtNum } from './incremental/formato.js';
 import { botonAyuda } from './incremental/ayudas.js';
 
 const ENTRADA = { x: 320, y: 372 };          // la puerta (la misma de los eventos y del jefe)
@@ -46,6 +46,19 @@ function orden(slots) {
   const frente = o.filter(visible).sort((p, q) => slots[q].ay - slots[p].ay).slice(0, PRIMEROS);
   return [...frente, ...o.filter(id => !frente.includes(id))];
 }
+// Cobro por palabra (pedido del usuario, 2026-12-11): los monos que teclean sentados en la sala cobran cada palabra del
+// diccionario que de verdad sale en sus letras (cualquier tramo, también una adentro de otra, como cuenta
+// modelo.plataPorLetra), valor(largo) = 10^(largo-2), × capuchinos × imprenta. Su parte del promedio la deja de pagar la
+// economía (la tienda descuenta `esperado`), así que en promedio se gana lo mismo que antes: solo cambia cuándo llega.
+// Rigor: cuentan solo las letras al azar de los monos con los pesos de la granja (sin modificadores de pesos ni letras
+// forzadas); esas letras son independientes y con la misma distribución que el modelo, a ritmo Re (el del motor: con
+// la velocidad de la sala, el tope y los eventos). El modelo dice que esos monos escriben a Rm; cada palabra se paga ×
+// Rm/Re, y la esperanza da exacta: Re · P(w) · valor · Rm/Re = Rm · P(w) · valor. La granja de afuera, los que caminan
+// y la pestaña dormida siguen con el promedio.
+const COBRO = { verMs: 220, vivos: 10, sonidoMs: 260 };
+const PAL = { sets: [], max: 0 };
+for (const w of DICC_OK) { (PAL.sets[w.length] ||= new Set()).add(w); PAL.max = Math.max(PAL.max, w.length); }
+const ES_LETRA = /^[A-ZÑ]$/;
 const BANANA_GLOBOS = ['¡UH UH!', '¡AH AH!', '¡UUH!', '¡IH IH!'];
 // F18b (DISENO §10.1): los reclutadores pasean por la sala (eventos.js: _capataz, _mayordomo, _virrey) solo si la
 // partida tiene alguno de ese rango, y más seguido cuantos más haya: cada ms ÷ (1 + log10 n) (con 1, el rango tal cual;
@@ -122,6 +135,7 @@ export class GranjaSala {
       if (animar) this.cola.push(id); else this._sentar(id, now, false);
     }
     this._ritmos(p);
+    this.hp = G.hojas(p)[0]?.plata ?? 1; this.mp = G.multPlata(p);
     this._cartel(r);
   }
 
@@ -145,6 +159,7 @@ export class GranjaSala {
       this._entrar(id, now); caminan++; this._proximo = now + ESCALON;
     }
     this._aullar(now);
+    this._cobrar(now);
     this._paseos(now);
     // el pelaje lo pone la especie: si un evento (el Quijote) cambió el mono del lugar, al sentarse vuelve el de la granja
     if ((this._n = (this._n || 0) + 1) % 30 === 0) for (const [id, L] of this.lug.entries()) {
@@ -280,13 +295,59 @@ export class GranjaSala {
     const c = p.sec.plata.monos, f = G.CONF.jefeFila && c.mandril ? Math.pow(1 + c.mandril, G.CONF.jefeFila) : 1;
     const m = G.mult(p) * f, q = M.qMacacos(c.macaco || 0), clave = m + ':' + q;
     if (clave === this.clave) return;
-    this.clave = clave; this.m = m; this.w = KEYS.map(ch => M.pTecla(ch, q, null));
+    this.clave = clave; this.m = m; this.w = KEYS.map(ch => M.pTecla(ch, q, null)); this.ppl = M.plataPorLetra(q, null);
     for (const [id, L] of this.lug.entries()) if (L.estado === 'sentado' && TECLEAN.has(L.esp)) this._ritmo(id, L.esp);
   }
   _ritmo(id, esp) {
     if (this.m == null) return;
     this.engine.setRate(id, Math.min(TOPE_RITMO, M.TIPOS[esp].ritmo * this.m));
     this.engine.setWeights(id, this.w);
+  }
+  // Lo cobrado por palabra y lo que esos monos habrían cobrado en promedio, desde la última vez (lo lee la tienda en
+  // cada tic: suma `pagado` y descuenta `esperado`).
+  cobro() { const c = this.cob; if (!c) return null; const r = { pagado: c.pagado, esperado: c.esperado }; c.pagado = c.esperado = 0; return r; }
+  _cobrar(now) {
+    const e = this.engine, c = this.cob ||= { next: e.count, run: '', t: now, pagado: 0, esperado: 0 };
+    const dt = now - c.t; c.t = now;
+    // pestaña dormida o un salto del reloj: esas letras no se cobran acá (la tienda pagó el promedio)
+    if (!(dt > 0) || dt > 2000 || e.count - c.next > e.cap || this.m == null) { c.next = e.count; c.run = ''; return; }
+    const S = this._S ||= new Set(); S.clear();
+    let Rm = 0, Re = 0;
+    for (const [id, L] of this.lug.entries()) {
+      if (L.estado !== 'sentado' || !TECLEAN.has(L.esp)) continue;
+      const mk = e.monkeys[id];
+      if (!(mk.rate > 0) || mk.forced || mk.mods.some(x => x.weights)) continue;
+      S.add(id); Rm += M.TIPOS[L.esp].ritmo * this.m; Re += mk.rate;
+    }
+    const k = this.hp * this.mp;
+    if (Rm > 0) c.esperado += Rm * dt / 1000 * this.ppl * k;
+    const F = Re > 0 ? Rm / Re : 0;
+    for (; c.next < e.count; c.next++) {
+      const i = c.next;
+      if (e.forcedAt(i) || !S.has(e.monkeyAt(i))) continue; // transparentes: no cortan la racha
+      const ch = KEYS[e.keyAt(i)];
+      if (!ES_LETRA.test(ch)) { c.run = ''; continue; }
+      c.run = (c.run + ch).slice(-PAL.max);
+      for (let len = 2; len <= c.run.length; len++) {
+        const w = c.run.slice(-len);
+        if (!PAL.sets[len]?.has(w)) continue;
+        const monto = M.valor(len) * F * k;
+        c.pagado += monto; this._verCobro(e.monkeyAt(i), monto, w, now);
+      }
+    }
+  }
+  // El «+N» que sube del mono que cerró la palabra. Las de 2 letras, de a una cada tanto (con muchos monos son varias
+  // por segundo); las más largas, siempre, con su sonido.
+  _verCobro(id, monto, w, now) {
+    const gordo = w.length >= 4;
+    if (!gordo && (now - (this._tVer || 0) < COBRO.verMs || this.stage.querySelectorAll('.granja-cobro').length >= COBRO.vivos)) return;
+    this._tVer = now;
+    const s = this.scene.center(id), d = document.createElement('div');
+    d.className = 'granja-cobro' + (gordo ? ' gordo' : w.length === 3 ? ' medio' : '');
+    d.style.left = `calc(var(--k) * ${s.x.toFixed(1)}px)`; d.style.top = `calc(var(--k) * ${(s.y - 14 * s.k).toFixed(1)}px)`;
+    d.textContent = (gordo ? w + ' ' : '') + '+' + fmtNum(monto);
+    this.stage.append(d); setTimeout(() => d.remove(), gordo ? 2200 : 1100);
+    if (w.length >= 3 && now - (this._tSon || 0) > COBRO.sonidoMs) { this._tSon = now; this.cue(gordo ? 'palabraGrande' : 'palabra', id); }
   }
   _cartel(r) {
     const c = this.cartel, ver = r.totalAfuera > 0;

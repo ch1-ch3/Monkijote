@@ -15,7 +15,7 @@ export const HTML = `
 <header id="cabecera">
   <h1>MONKIJOTE <small>la granja</small></h1>
   <div id="caja">
-    <div><span class="etq">Maravedís</span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
+    <div><span class="etq">Maravedís${botonAyuda('maravedis', 'los maravedís')}</span> <b id="plata">0</b> <span id="ingreso" class="tenue"></span></div>
     <div><span class="etq">Tinta</span> <b id="tinta">0</b></div>
   </div>
 </header>
@@ -59,7 +59,9 @@ export function leerGuardado(almacen = globalThis.localStorage) {
 }
 
 // ganchos: alComprar(op, efecto) tras cada compra (efecto: compra.js), alTinta(cual, efecto), alTirar(), alBorrar()
-// (si no está, recarga la página), alTic(nuevas) en cada tic de 100 ms.
+// (si no está, recarga la página), alTic(nuevas) en cada tic de 100 ms. cobroSala(): lo que los monos de la sala
+// cobraron por palabra desde el último tic y lo que esos mismos monos habrían cobrado en promedio (js/granja_sala.js):
+// se suma lo uno y se descuenta lo otro (la economía, G.avanzar, sigue pagando el promedio de todos).
 export function montarTienda(root, ganchos = {}) {
   const qs = new URLSearchParams(location.search);
   const VEL = Math.max(0, +qs.get('vel') || 1);
@@ -134,7 +136,7 @@ export function montarTienda(root, ganchos = {}) {
     ultimaNueva = { k, desde: k - nuevas, t: performance.now() };
   }
   function gagsDePlata() {
-    if (p.plata >= 34) gagUnaVez('real', 'Tu granja juntó un real (34 maravedís). Con medio real se compraban los cuadernos de Cide Hamete en Toledo.');
+    if (p.ganado >= 34) gagUnaVez('real', 'Tu granja juntó un real (34 maravedís). Con medio real se compraban los cuadernos de Cide Hamete en Toledo.');
     if (p.plata >= 375) gagUnaVez('ducado', '¡Tu granja ya vale un ducado! (375 maravedís)');
     if (p.plata >= 290.5 && gags.ducado) gagUnaVez('tasa', 'La primera edición del Quijote se tasó en 290 maravedís y medio (83 pliegos a 3 y medio cada uno). Ya podés comprarte uno. No lo vas a leer: tenés monos que lo escriben.');
     if (p.plata < 1 && G.ingreso(p) <= 0) gagUnaVez('blanca' + p.borradores.length, 'Estás sin blanca: la blanca era medio maravedí, y no tenés ni eso.');
@@ -335,7 +337,7 @@ export function montarTienda(root, ganchos = {}) {
     const guardado = !deCero && cargar();
     if (!guardado) {
       p = G.primeraPartida(); diario = []; gags = {};
-      anotar('Una sala vacía, una máquina de escribir y 30 maravedís. Comprá el primer chimpancé: la meta es el Quijote entero. Empezamos por la primera línea.');
+      anotar(`Una sala vacía, una máquina de escribir y ${fmtNum(p.plata)} maravedís. Comprá el primer chimpancé: la meta es el Quijote entero. Empezamos por la primera línea.`);
     } else ponerseAlDia(guardado);
     dibujarDiario(); dibujar();
   }
@@ -346,6 +348,8 @@ export function montarTienda(root, ganchos = {}) {
     const ahora = performance.now(), dt = (ahora - ult) / 1000 * VEL; ult = ahora;
     // si la compu durmió, se pone al día igual (como sin conexión), en a lo sumo 20.000 pasos
     const nuevas = correrTiempo(dt, Math.max(0.1, Math.min(60, dt / 20), dt / 20000));
+    const c = ganchos.cobroSala?.();
+    if (c && (c.pagado || c.esperado)) { const d = c.pagado - c.esperado; p.plata = Math.max(0, p.plata + d); p.ganado += d; }
     if (nuevas > 0) festejar(nuevas);
     gagsDePlata();
     dibujar();

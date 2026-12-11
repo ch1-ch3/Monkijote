@@ -33,6 +33,17 @@ export const AYUDAS = {
       'Sale por azar. Ninguna compra pone letras: dan más intentos o mejor puntería.',
     ],
   },
+  maravedis: {
+    mono: { esp: 'capuchino', anim: 'atento', variar: true },
+    titulo: 'Maravedís',
+    corto: 'La plata de la granja: la ganan las palabras que salen por azar.',
+    puntos: () => [
+      'Cada palabra paga según su largo: 2 letras, <b>1</b>; 3 letras, <b>10</b>; 4, <b>100</b>; 5, <b>1.000</b>.',
+      'Las largas salen muy de vez en cuando: por eso la plata llega a saltos.',
+      'Los monos de la sala cobran cada palabra que escriben (el «+1» que sube). Los de afuera, lo que dan en promedio.',
+      'Los sueldos se descuentan todo el tiempo. El «+…/s» de al lado es lo que entra por segundo en promedio.',
+    ],
+  },
   lambda: {
     mono: { esp: 'chimpance', anim: 'atento', variar: true },
     titulo: 'Tasa λ',

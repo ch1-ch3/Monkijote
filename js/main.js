@@ -185,6 +185,7 @@ function abrirGranja(animar) {
     alTirar: () => granja.sincronizar(tienda.p),
     alBorrar: () => granja.sincronizar(tienda.p),
     alTic: () => granja.sincronizar(tienda.p),
+    cobroSala: () => granja.cobro(),
   });
   granja.activar(tienda.p, { animar: animar ?? !habia });
   if (window.RM) window.RM.granja = { tienda, sala: granja };

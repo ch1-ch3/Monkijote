@@ -1,6 +1,9 @@
 // Simulador de partida del modo incremental: un jugador automático (codicioso) compra y mide cuándo llega cada
 // letra del mejor comienzo y la línea entera. Sirve para ajustar precios con números (DISENO_INCREMENTAL.md §6).
 // Uso: node tools/simular_partida.mjs [corridas=5] [días=30] [--sin-borradores] [--detalle]
+// Cobro por palabra (2026-12-11, js/granja_sala.js): los monos de la sala (hasta VISIBLES=100 de los que teclean)
+// cobran cada palabra real; acá se sortea con Poisson por largo de palabra (exacto con letras independientes).
+// POR_PALABRA=0 vuelve al promedio para todos. Al final, «PRIMEROS MINUTOS»: cuándo llega cada compra.
 // El azar de los hitos es exacto: con tasas λ_k (apariciones/s del comienzo de largo k, decrecientes en k) el mejor
 // comienzo nuevo en un paso dt es max{k : U < 1 - e^(-λ_k·dt)} con un único U (acoplamiento monótono: ver un comienzo
 // de largo k implica ver todos los más cortos). La plata usa su valor esperado (son miles de palabras por paso).
@@ -43,6 +46,30 @@ for (const [k, v] of Object.entries(E)) {
 const leerRep = x => Object.fromEntries(x.split(',').map(y => y.split(':')).map(([t, w]) => [t, +w]));
 const REP = !C.reparto ? null : E.REP && E.REP !== '0' && E.REP !== '1' ? leerRep(E.REP) : { ...C.repDefecto }, REP2 = E.REP2 ? leerRep(E.REP2) : null, CAMBIO = num('CAMBIO', 1e9) * 3600;
 // El jugador automático reparte la tinta en ciclo (i imprenta, p pluma, s silbato).
+const POR_PALABRA = E.POR_PALABRA !== '0', VISIBLES = num('VISIBLES', 100);
+let s2 = 987654321; // mulberry32: un generador malo (LCG con inversión de Poisson) se quedaba en un ciclo y trababa la partida
+const rnd2 = () => { s2 = (s2 + 0x6D2B79F5) >>> 0; let t = s2; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return (((t ^ (t >>> 14)) >>> 0) + 0.5) / 4294967296; };
+const porLargoQ = new Map();
+function porLargo(q) { // [[largo, apariciones esperadas por letra, valor]] para el cartel q
+  if (porLargoQ.has(q)) return porLargoQ.get(q);
+  const by = {}; for (const w of M.DICC) { let lp = 1; for (const ch of w) lp *= M.pTecla(ch, q, null); by[w.length] = (by[w.length] || 0) + lp; }
+  const r = Object.entries(by).map(([l, P]) => [+l, P, M.valor(+l)]); porLargoQ.set(q, r); return r;
+}
+const gauss = () => Math.sqrt(-2 * Math.log(rnd2())) * Math.cos(2 * Math.PI * rnd2());
+function poisson(m) { if (m > 50) return Math.max(0, Math.round(m + Math.sqrt(m) * gauss())); const L = Math.exp(-m); let k = 0, pr = 1; do { k++; pr *= rnd2(); } while (pr > L); return k - 1; }
+// Después de G.avanzar (que pagó el promedio de todos): la parte de los de la sala, cambiada por lo que salió.
+function porPalabra(p, dt) {
+  let N = 0; for (const s of Object.values(p.sec)) N += (s.monos.chimpance || 0) + (s.monos.mandril || 0);
+  const share = N > 0 ? Math.min(1, VISIBLES / N) : 0, mp = G.multPlata(p);
+  let delta = 0;
+  for (const h of G.hojas(p)) {
+    let R = 0; for (const m of h.letras) if (m.t !== 'orangutan') R += m.r;
+    const Rv = R * share; if (!(Rv > 0)) continue;
+    let real = 0; for (const [, P, v] of porLargo(h.q)) { const n = poisson(Rv * P * dt); if (n) real += n * v; }
+    delta += (real - Rv * M.plataPorLetra(h.q, h.teclado) * dt) * h.plata * mp;
+  }
+  p.plata = Math.max(0, p.plata + delta); p.ganado += delta;
+}
 const CICLO = E.CICLO ?? 'ipis';
 const { ingreso, lgTasa, mult, reclut } = G;
 
@@ -121,7 +148,7 @@ function correr(semilla) {
   while (p.t < fin && !p.linea) {
     if (CON_BORRADORES && quiereTirar(p)) { tirar(p); p.acciones.push(p.t); }
     let compro = false;
-    for (let i = 0; i < 20 && decidir(p); i++) compro = true;
+    for (let i = 0; i < 20; i++) { const id = decidir(p); if (!id) break; compro = true; (p.tc ||= []).push(p.t); }
     if (compro) p.acciones.push(p.t);
     if (p.t >= proxHora) { p.horas.push({ t: p.t, ...sobrante(p), hi: horasIng(p), plata: p.plata, ...multsPlata(p) }); proxHora += 3600; }
     if (p.t >= proxLog) { log.push({ t: p.t, plata: p.plata, ing: ingreso(p), lgL: lgTasa(p, L), mejor: p.mejor,
@@ -129,7 +156,7 @@ function correr(semilla) {
       nb: p.borradores.length, pl: p.pluma, si: p.silbato, rel: p.releidas }); proxLog += num("LOG_MIN", 360) * 60; }
     const tr = p.t - p.tBorr;
     if (REP) p.rep = REP2 && tr >= CAMBIO ? REP2 : REP;
-    G.avanzar(p, dt, rnd);
+    G.avanzar(p, dt, rnd); if (POR_PALABRA) porPalabra(p, dt);
     dt = tr < 600 ? 1 : tr < 7200 ? 10 : 60;
   }
   p.alFinal = multsPlata(p);
@@ -205,3 +232,10 @@ for (const p of res) {
   const orden = [...res].sort((a, b) => (a.linea ?? Infinity) - (b.linea ?? Infinity)), pm = orden[Math.floor(orden.length / 2)];
   console.log(`Multiplicador de plata al final (línea o fin): macacos ×mediana ${e(q(res.map(p => p.alFinal.mac), 0.5))} (máx ${e(q(res.map(p => p.alFinal.mac), 1))}) · capuchinos ×mediana ${e(q(res.map(p => p.alFinal.cap), 0.5))}`);
   console.log(`Partida mediana (línea ${fmt(pm.linea)}): macacos ×${e(pm.alFinal.mac)} · capuchinos ×${e(pm.alFinal.cap)} · ${pm.alFinal.mac <= pm.alFinal.cap ? 'macacos ≤ capuchinos' : 'MACACOS > CAPUCHINOS'} · monos del sector ${JSON.stringify(pm.sec.plata.monos)}`); }
+
+// Primeros minutos: cuándo llega cada compra (mediana y p10–p90 entre partidas) y la peor espera de la primera hora.
+{ const q = (a, f) => { const v = [...a].sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(f * v.length))]; };
+  console.log(`\nPRIMEROS MINUTOS (${POR_PALABRA ? 'la sala cobra por palabra' : 'todo en promedio'}):`);
+  console.log([1, 2, 3, 5, 10, 20].map(k => { const t = res.map(p => p.tc?.[k - 1] ?? Infinity); return `compra ${k}: ${fmt(q(t, .5))} [${fmt(q(t, .1))}–${fmt(q(t, .9))}]`; }).join(' · '));
+  const gaps = res.map(p => { let g = 0, a = 0; for (const t of (p.tc || []).filter(t => t < 3600)) { g = Math.max(g, t - a); a = t; } return g; });
+  console.log(`peor espera entre compras en la 1.ª hora: mediana ${fmt(q(gaps, .5))} · p90 ${fmt(q(gaps, .9))}`); }

@@ -22,7 +22,7 @@ export const CONF = {
   pluma: { efecto: 1.1 },                                   // ritmo de todos los monos
   silbato: { efecto: 1.3 },                                 // ritmo de los reclutadores
   imprenta: { efecto: 2 },                                  // maravedís (no toca ritmo ni P)
-  plataInicial: 20,
+  plataInicial: 60, // 20 → 60 (2026-12-11): con el cobro por palabra el arranque va a saltos; así la compra 10 sigue a ~6 min
   renuncia: 10,     // con la plata en 0 y sueldos sin pagar, cada tantos segundos renuncia el de sueldo más alto
   // Reparto (D66, ajustado en F17: DISENO §7.7): los capataces traen contratos por valor (maravedís de precio base por
   // segundo, `valor` por capataz) y el jugador los reparte entre especies (p.rep). jefeFila: el mandril multiplica el

@@ -227,6 +227,10 @@ export class Audio {
       // F18a (D70): comprar en la granja: dos notas cortas que suben, como una moneda en la alcancía
       case 'compra': this._tono({ x: W / 2, tipo: 'square', f: [988, 988], dur: 0.07, gain: 0.035, filtro: 3000 }); this._tono({ x: W / 2, tipo: 'square', f: [1319, 1319], dur: 0.16, cuando: 0.07, gain: 0.035, filtro: 3000 }); break;
       case 'compraGrande': for (const [i, n] of [784, 988, 1175, 1568].entries()) this._tono({ x: W / 2, tipo: 'square', f: [n, n], dur: i === 3 ? 0.22 : 0.08, cuando: i * 0.07, gain: 0.035, filtro: 3200 }); break;
+      // Cobro por palabra (2026-12-11): un tic de moneda chiquito, desde el mono que la escribió (3 letras); con 4 o más,
+      // tres notas que suben (un premio, más corto y más bajo que el de comprar)
+      case 'palabra': this._tono({ id, tipo: 'square', f: [1568, 1568], dur: 0.05, gain: 0.02, filtro: 3200 }); break;
+      case 'palabraGrande': for (const [i, n] of [1047, 1319, 1760].entries()) this._tono({ id, tipo: 'square', f: [n, n], dur: i === 2 ? 0.18 : 0.06, cuando: i * 0.06, gain: 0.03, filtro: 3400 }); break;
       // impresora, casilleros, pollo de goma y almohadón pedorro: sintetizados (osciladores y ruido)
       case 'impresora': for (let i = 0; i < 4; i++) this._tono({ id, tipo: 'sawtooth', f: [180, 240], dur: 0.38, cuando: i * 0.62, gain: 0.05, filtro: 900, trino: 32 }); this.tocar('papel', { id, gain: NIVEL.papel * 0.5, rate: 0.8, cuando: 2.2 }); break;
       case 'atasco': for (let i = 0; i < 3; i++) this._tono({ id, tipo: 'square', f: [140, 90], dur: 0.12, cuando: i * 0.16, gain: 0.045, filtro: 700 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.55, gain: 0.03 }); this._tono({ id, tipo: 'square', f: [880, 880], dur: 0.09, cuando: 0.75, gain: 0.03 }); break;

@@ -80,3 +80,14 @@
 .granja-afuera[hidden] { display: none; }
 .granja-afuera .n { display: block; color: #ffe46a; font-size: calc(var(--u) * 24); line-height: calc(var(--u) * 24); }
 .granja-afuera.salta-n .n { animation: salta .45s cubic-bezier(.3, 1.6, .5, 1); }
+
+/* Cobro por palabra (2026-12-11): el «+N» que sube del mono que cerró una palabra. Las de 3 letras, en amarillo; las
+   de 4 o más, más grandes y con la palabra («MESA +100»). */
+.granja-cobro { position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -100%); white-space: nowrap;
+  font-family: 'Jersey', 'VGA', monospace; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 17); color: #f4e4bc;
+  text-shadow: var(--u) var(--u) 0 #2a2433, calc(var(--u) * -1) 0 0 #2a2433, 0 calc(var(--u) * -1) 0 #2a2433;
+  animation: cobroSube 1.1s steps(11) forwards; }
+.granja-cobro.medio { color: #ffe46a; }
+.granja-cobro.gordo { color: #ffe46a; font-size: calc(var(--u) * 23); line-height: calc(var(--u) * 23); animation-duration: 2.2s; animation-timing-function: steps(22); }
+@keyframes cobroSube { 0% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: calc(var(--k) * -14px); } }
+@media (prefers-reduced-motion: reduce) { .granja-cobro { animation-timing-function: steps(1); } }
