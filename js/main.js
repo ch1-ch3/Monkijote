@@ -190,13 +190,13 @@ function resize() {
   const vv = globalThis.visualViewport, innerWidth = vv ? Math.min(vv.width, globalThis.innerWidth) : globalThis.innerWidth, innerHeight = vv ? Math.min(vv.height, globalThis.innerHeight) : globalThis.innerHeight;
   const ratio = Math.min(innerWidth / W, innerHeight / H), dpr = devicePixelRatio || 1;
   k = ratio >= 2 ? Math.floor(ratio) : Math.max(0.3, Math.floor(ratio * 100) / 100); // en el celu, más chico que 1: que entre entera
-  // Celu: se juega solo acostado (parado, un cartel pide girarlo). Acostado, el texto y los botones van a 0,65 px CSS por
+  // Celu: se juega solo acostado (parado, un cartel pide girarlo). Acostado, el texto y los botones van a 0,6 px CSS por
   // «píxel de texto» (letra de ~10 px), en vez de 1 píxel del dispositivo (con dpr 3 quedaba en letra de 5 px). 1 px era demasiado.
   const celu = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
   const parado = celu && innerHeight > innerWidth;
   stage.classList.toggle('celu', celu && !parado);
   document.body.classList.toggle('girar', parado);
-  const D = k * dpr, f = celu && !parado ? 0.65 * dpr : escalaTexto(D);
+  const D = k * dpr, f = celu && !parado ? 0.6 * dpr : escalaTexto(D);
   const sw = W * k, sh = H * k;
   // el escenario arranca en un píxel entero del dispositivo: así la capa de texto no se remuestrea (nítida)
   const left = Math.round((innerWidth - sw) / 2 * dpr) / dpr, top = Math.round((innerHeight - sh) / 2 * dpr) / dpr;
