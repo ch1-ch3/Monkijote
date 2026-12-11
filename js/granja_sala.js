@@ -33,11 +33,18 @@ const AULLA = { tinta: '#ff9f43', letrasSeg: 1e5, graznidoMs: 1300, topeSeg: 1, 
 const sinTecla = w => [...w].every(ch => KEY_INDEX.has(ch));
 const DICC_OK = M.DICC.filter(sinTecla), FILTRADO_OK = M.FILTRADO.filter(sinTecla);
 // El orden en que se llenan los lugares: al azar pero fijo (si no, se llenan por filas y la sala queda torcida).
-function orden(n) {
+// Los primeros (PRIMEROS) van adelante y a la vista: de cara a la cámara, en las filas de adelante y del lado izquierdo
+// o el centro (la tienda abierta tapa la derecha). Así el primer mono de una partida nueva se ve entrar y teclear.
+const PRIMEROS = 6;
+function orden(slots) {
+  const n = slots.length;
   let a = 1605; const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
   const o = [...Array(n).keys()];
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
-  return o;
+  const xs = slots.map(s => s.ax), x0 = Math.min(...xs), x1 = Math.max(...xs), ancho = x1 - x0 || 1;
+  const visible = id => { const s = slots[id], f = (s.ax - x0) / ancho; return s.cara && f > 0.15 && f < 0.55; };
+  const frente = o.filter(visible).sort((p, q) => slots[q].ay - slots[p].ay).slice(0, PRIMEROS);
+  return [...frente, ...o.filter(id => !frente.includes(id))];
 }
 const BANANA_GLOBOS = ['¡UH UH!', '¡AH AH!', '¡UUH!', '¡IH IH!'];
 // F18b (DISENO §10.1): los reclutadores pasean por la sala (eventos.js: _capataz, _mayordomo, _virrey) solo si la
@@ -59,7 +66,7 @@ export class GranjaSala {
     Object.assign(this, { engine, scene, eventos, stage, cue });
     this.prox = { capataz: null, mayordomo: null, virrey: null }; // cuándo pasa cada reclutador (null: la partida no tiene)
     this.activo = false;
-    this.orden = orden(scene.slots.length);
+    this.orden = orden(scene.slots);
     this.lug = scene.slots.map(() => ({ esp: null, estado: 'vacio', w: null }));
     this.cola = [];            // lugares que esperan para entrar caminando
     this.clave = '';           // ritmo y pesos aplicados (si cambian, se recalculan)
