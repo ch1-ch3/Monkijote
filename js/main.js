@@ -94,6 +94,15 @@ function activarSonido() {
   controlesAudio.render(false, true);
   const ctx = new AC({ latencyHint: 'interactive' });
   const a = new Audio(ctx, { engine, eventos, scene, vol: volReal() });
+  // Al salir del juego (otra app, celu bloqueado, otra pestaña) el sonido se pausa; al volver, sigue. Sin esto, en el
+  // celu los ronquidos y el ambiente seguían sonando con la pantalla apagada. Si el navegador no deja reanudar solo
+  // (Safari), vuelve con el primer toque.
+  const enPantalla = () => document.visibilityState === 'visible';
+  const pausar = () => { if (enPantalla()) ctx.resume().catch(() => {}); else ctx.suspend().catch(() => {}); };
+  document.addEventListener('visibilitychange', pausar);
+  addEventListener('pagehide', () => ctx.suspend().catch(() => {}));
+  addEventListener('pageshow', pausar);
+  addEventListener('pointerdown', () => { if (enPantalla() && ctx.state === 'suspended') ctx.resume().catch(() => {}); });
   activando = (async () => {
     try { await ctx.resume(); await a.cargar(); } catch (e) { console.info('No se pudo cargar el sonido:', e.message); activando = null; controlesAudio.render(false); return null; }
     audio = a; window.RM.audio = a;
